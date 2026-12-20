@@ -2,7 +2,7 @@
 M0-01,设计核心契约与隔离边界,M0,首批试用,契约,通过,1,,M0-02 M0-04 M1-01,R14 R42 R44 R54,docs/01-architecture.md docs/04-data-models.md,初始化 Python 主包与锁文件，在主包内建立 contracts 和 core，在仓库根目录建立 tests。定义 Document、Candidate、Query、Trace、错误和执行上下文,contracts 可独立导入，公共对象往返序列化,在未安装 Agent 和厂商 SDK 时导入 contracts，越界区间与重复字段被拒绝,,docs/verification/M0-01.md
 M0-02,解析多层配置与 Profile,M0,首批试用,配置,通过,2,M0-01,M0-03,R07 R55,docs/02-configuration.md,实现合并、别名、类型校验、密钥引用和配置摘要,demo、local、cloud、test 各有解析样例,覆盖顺序测试通过，关闭云端后删除密钥仍可启动，输出不泄漏原值,,docs/verification/M0-02.md
 M0-03,注册并组装外部组件,M0,首批试用,插件,通过,3,M0-02,M0-05 M1-02 M1-03 M1-04 M2-02 M3-02 M3-03 M4-03 M5-02 M6-02,R06 R08 R49,docs/03-plugin-system.md,实现 Registry、能力描述、依赖校验、资源管理与最小 Stage Runner,外部 fixture 仅用配置加入并在阶段列表中执行,测试重名、缺字段、取消、序列化和复用，不兼容配置在模型调用前拦截,,docs/verification/M0-03.md
-M0-04,注入追踪与结构化事件,M0,首批试用,观测,待开发,2,M0-01,M0-05 M4-01 M5-02,R25 R36 R38,docs/10-observability.md,建立 Event Dispatcher、根 Trace、Span、NoOp 与脱敏写入,一次成功、一次失败均产生配对事件,注入坏订阅者仍返回相同业务结果，检查错误、取消终态以及敏感哨兵值,,
+M0-04,注入追踪与结构化事件,M0,首批试用,观测,通过,2,M0-01,M0-05 M4-01 M5-02,R25 R36 R38,docs/10-observability.md,建立 Event Dispatcher、根 Trace、Span、NoOp 与脱敏写入,一次成功、一次失败均产生配对事件,注入坏订阅者仍返回相同业务结果，检查错误、取消终态以及敏感哨兵值,,docs/verification/M0-04.md
 M0-05,最小 CLI 与持续集成,M0,首批试用,工程,待开发,4,M0-03 M0-04,M1-05,R47 R51 R52,docs/13-testing.md docs/14-deployment.md,提供 init、doctor 基础检查和测试插件执行入口，配置静态检查与单元测试,在仓库外可运行命令，对测试插件输出 trace_id,全新临时环境运行示例并关闭追踪再跑一次，返回值一致,,
 M1-01,加载 Markdown 与 TXT,M1,首批试用,摄取,待开发,2,M0-01,M1-02,R02 R14,docs/04-data-models.md docs/05-ingestion.md,按版本规范化原文，识别标题、段落与代码,可用偏移量回读对应原文,混合文字、CRLF、emoji、空文件及标题嵌套用例通过,,
 M1-02,构建两类切分器,M1,首批试用,摄取,待开发,4,M1-01 M0-03,M1-05 M2-01 M3-01 M4-03,R15 R16,docs/05-ingestion.md,实现递归和结构优先切分，以及标题增强与输入预算,返回带区间与标题路径的 Chunk Set,超长块不会死循环，原文与检索文本分离，长度含增强内容,,
