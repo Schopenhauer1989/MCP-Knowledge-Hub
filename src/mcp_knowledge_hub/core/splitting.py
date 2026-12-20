@@ -3,7 +3,7 @@ import re
 from collections.abc import Callable, Iterator
 from dataclasses import dataclass
 from hashlib import sha256
-from typing import Protocol
+from typing import Protocol, runtime_checkable
 
 from ..contracts import Chunk, ChunkSet, DocumentBlock, DocumentVersion, SourceRange
 
@@ -16,6 +16,12 @@ class TokenCounter(Protocol):
     def max_input_tokens(self) -> int: ...
 
     def count(self, text: str, *, add_special_tokens: bool) -> int: ...
+
+
+@runtime_checkable
+class BoundedTokenCounter(TokenCounter, Protocol):
+    @property
+    def max_chars_per_token(self) -> int: ...
 
 
 def _identity(*parts: str | int) -> str:
@@ -84,10 +90,14 @@ class Splitter:
             len(text) - end, lambda n: self._fits(prefix + text[start : end + n])
         )
         if not width:
-            for candidate in range(end + 2, len(text) + 1):
+            limit_tokens = min(self.chunk_size, self.counter.max_input_tokens)
+            last = len(text)
+            if isinstance(self.counter, BoundedTokenCounter):
+                max_chars = limit_tokens * self.counter.max_chars_per_token
+                last = min(last, start + max_chars - len(prefix))
+            for candidate in range(end + 2, last + 1):
                 if self._fits(prefix + text[start:candidate]):
                     return candidate
-            limit_tokens = min(self.chunk_size, self.counter.max_input_tokens)
             raise ValueError(
                 f"split: no room for body within token budget of {limit_tokens}"
             )

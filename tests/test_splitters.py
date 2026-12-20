@@ -12,6 +12,7 @@ PROFILE = Path(__file__).resolve().parents[1] / "examples/config/test.yaml"
 class CodePoints:
     fingerprint = "code-points/1"
     max_input_tokens = 1024
+    max_chars_per_token = 1
 
     def count(self, text: str, *, add_special_tokens: bool) -> int:
         return len(text) + (2 if add_special_tokens else 0)
@@ -286,19 +287,27 @@ def test_indented_code_with_literal_backticks_can_use_small_budget(tmp_path: Pat
     assert all(c.retrieval_text.startswith("code\n") for c in chunks[1:])
 
 
-class EmojiPairs(CodePoints):
+class EmojiPairs:
     fingerprint = "emoji-pairs/1"
+    max_input_tokens = 1024
 
     def count(self, text: str, *, add_special_tokens: bool) -> int:
         tokens = text.replace("❤️", "x").replace("❤", "xx")
-        return super().count(tokens, add_special_tokens=add_special_tokens)
+        return CodePoints().count(tokens, add_special_tokens=add_special_tokens)
+
+
+class BoundedEmojiPairs(EmojiPairs):
+    max_chars_per_token = 2
 
 
 @pytest.mark.parametrize("provider", ["recursive", "structure_aware"])
-def test_longer_prefix_can_fit_after_token_merge(tmp_path: Path, provider: str):
+@pytest.mark.parametrize("counter", [EmojiPairs(), BoundedEmojiPairs()])
+def test_longer_prefix_can_fit_after_token_merge(
+    tmp_path: Path, provider: str, counter: TokenCounter
+):
     version = load(tmp_path, "❤️x")
     chunks = (
-        configured(provider, counter=EmojiPairs(), chunk_size=3, overlap=0)
+        configured(provider, counter=counter, chunk_size=3, overlap=0)
         .split(version)
         .chunks
     )
@@ -312,3 +321,25 @@ def test_reject_duplicate_chunk_id_in_restored_set(tmp_path: Path):
     second["id"] = first["id"]
     with pytest.raises(ValueError, match="duplicate chunk ID"):
         type(result).model_validate(payload)
+
+
+class MeteredCodePoints(CodePoints):
+    characters = 0
+
+    def count(self, text: str, *, add_special_tokens: bool) -> int:
+        self.characters += len(text)
+        return super().count(text, add_special_tokens=add_special_tokens)
+
+
+@pytest.mark.parametrize("provider", ["recursive", "structure_aware"])
+def test_no_body_budget_has_linear_counting_cost(tmp_path: Path, provider: str):
+    def work(size: int) -> int:
+        version = load(tmp_path, "# Title\n" + "語" * size)
+        meter = MeteredCodePoints()
+        splitter = configured(provider, counter=meter, chunk_size=8, overlap=7)
+        with pytest.raises(ValueError, match="split.*body.*budget"):
+            splitter.split(version)
+        return meter.characters
+
+    small, large = work(2000), work(4000)
+    assert 0 < large <= 2 * small
