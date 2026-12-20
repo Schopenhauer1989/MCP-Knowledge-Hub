@@ -30,14 +30,13 @@ For `implement` and `tdd`, read the ticket's `## 测试边界` before writing te
 
 ## Implementation progress
 
-Keep `Status:` for triage. Track implementation separately with `Progress:` using the [milestone states](../../planning/milestones.md#状态约定). Use `pending` (待开发), `in-progress` (进行中), `verifying` (待验证), `blocked` (受阻) or `completed` (通过). A dependency is satisfied when its progress is `completed`.
+Keep `Status:` for triage. For milestone tickets, start the title with the ticket number and task ID, as in `# 03: M0-03`. Start with `Progress: pending` and put checkboxes under `## 验收条件`.
 
-1. When starting an unblocked ticket, set `Progress: in-progress`. Switch to `verifying` for acceptance.
-2. After review and fixes, run `make check` and the ticket-specific checks. Tick only verified criteria. Record failures and unverified items under `## Comments`.
-3. Mark `Progress: completed` once every criterion passes. Record the implementation and fix hashes on `Commits:` and the repository-relative evidence path on `Verification:`. For outstanding criteria, keep `verifying` or use `blocked` with the blocker and next step.
-4. Mirror progress and evidence in the corresponding [task sheet](../../planning/tasks.csv) row and milestone task section. Run `uv run --locked pytest -q tests/test_issue_tracker.py` after editing all three records. Commit the tracker update separately so it can reference the reviewed commits.
+From the repository root, run `uv run --locked python -m tools.progress TASK STATE` to sync the ticket, [task sheet](../../planning/tasks.csv) and milestone. Add `--dry-run` to validate and preview the diff. The command runs the [tracker check](../../tests/test_issue_tracker.py) before and after writing. For manual edits run `uv run --locked pytest -q tests/test_issue_tracker.py`.
 
-For milestone tickets, start the title with the ticket number and task ID, as in `# 03: M0-03`. Put checkboxes under `## 验收条件`. For completed tasks, list comma-separated commit hashes on `Commits:` and link the milestone's `通过` label to the same file as `Verification:` and the CSV evidence column. The [tracker check](../../tests/test_issue_tracker.py) runs in `make check` and accepts pending plan entries without tickets. It checks hash format only so it also works in shallow clones and source archives.
+1. Set `in-progress` when starting a ticket whose dependencies are all `completed`. Switch to `verifying` for acceptance.
+2. After review and fixes, run `make check` and the ticket-specific checks. Tick only verified criteria in both the ticket and milestone. Record failures and unverified items under `## Comments`. Keep `verifying` or use `blocked` with the blocker and next step.
+3. Once every criterion passes, supply the reviewed implementation and fix hashes and the repository-relative evidence path using `completed --commits HASH[,HASH...] --evidence PATH`. The check validates hash format only so it works in shallow clones and source archives. Commit the tracker update separately.
 
 ## Wayfinding
 

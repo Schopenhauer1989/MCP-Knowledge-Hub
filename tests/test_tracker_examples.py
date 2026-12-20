@@ -2,7 +2,7 @@ from pathlib import Path
 
 import pytest
 
-from tests.test_issue_tracker import check_tracker
+from tools.issue_tracker import check_tracker
 
 HEADER = "Progress: completed\nCommits: abcdef0\nVerification: proof.md\n"
 ACCEPTANCE = "## 验收条件\n- [x] ok\n"
