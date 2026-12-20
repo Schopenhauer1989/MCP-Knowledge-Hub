@@ -24,10 +24,17 @@ class TextRange(Contract):
             raise ValueError("expected 0 <= start < end")
         return self
 
-    def read(self, text: str) -> str:
+    def check_bounds(self, text: str) -> None:
         if self.end > len(text):
             raise ValueError("range exceeds text")
+
+    def read(self, text: str) -> str:
+        self.check_bounds(text)
         return text[self.start : self.end]
+
+
+class SourceRange(TextRange):
+    block_id: str
 
 
 class DocumentBlock(Contract):
@@ -57,13 +64,18 @@ class DocumentVersion(Contract):
         if len({block.block_id for block in self.blocks}) != len(self.blocks):
             raise ValueError("duplicate block ID")
         for block in self.blocks:
-            if block.range.end > len(text):
-                raise ValueError("block exceeds version text")
+            block.range.check_bounds(text)
         return self
 
-
-class SourceRange(TextRange):
-    block_id: str
+    def read_ranges(self, ranges: tuple[SourceRange, ...]) -> tuple[str, ...]:
+        blocks = {block.block_id: block.range for block in self.blocks}
+        parts = []
+        for span in ranges:
+            block = blocks.get(span.block_id)
+            if block is None or span.start < block.start or span.end > block.end:
+                raise ValueError("range outside referenced block")
+            parts.append(span.read(self.normalized_text))
+        return tuple(parts)
 
 
 class Excerpt(Contract):
@@ -73,12 +85,7 @@ class Excerpt(Contract):
     def _verify(self, version: DocumentVersion, visible: str) -> tuple[str, ...]:
         if version.id != self.document_version_id:
             raise ValueError("document version mismatch")
-        blocks = {block.block_id: block.range for block in version.blocks}
-        for span in self.source_ranges:
-            block = blocks.get(span.block_id)
-            if block is None or span.start < block.start or span.end > block.end:
-                raise ValueError("range outside referenced block")
-        parts = tuple(span.read(version.normalized_text) for span in self.source_ranges)
+        parts = version.read_ranges(self.source_ranges)
         if "".join(parts) != visible:
             raise ValueError("visible text differs from source ranges")
         return parts

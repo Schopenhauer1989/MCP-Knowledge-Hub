@@ -1,6 +1,6 @@
 from threading import Event
 
-from pydantic import AwareDatetime, NonNegativeFloat, NonNegativeInt, PrivateAttr
+from pydantic import AwareDatetime, Field, NonNegativeFloat, NonNegativeInt, PrivateAttr
 
 from .base import Contract
 
@@ -29,7 +29,7 @@ class TraceEvent(Contract):
 class Trace(Contract):
     trace_id: str
     run_id: str | None = None
-    status: str
+    status: str = Field(pattern=r"\S")
     events: tuple[TraceEvent, ...] = ()
 
 

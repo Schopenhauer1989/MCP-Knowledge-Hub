@@ -5,13 +5,12 @@ from pydantic import BaseModel, ConfigDict
 from typing_extensions import Self
 
 
-def _unique_fields(pairs: list[tuple[str, object]]) -> dict[str, object]:
-    fields = {}
-    for name, value in pairs:
+def _check_unique_fields(pairs: list[tuple[str, object]]) -> None:
+    fields: set[str] = set()
+    for name, _ in pairs:
         if name in fields:
             raise ValueError(f"duplicate field: {name}")
-        fields[name] = value
-    return fields
+        fields.add(name)
 
 
 class Contract(BaseModel):
@@ -21,5 +20,5 @@ class Contract(BaseModel):
     def model_validate_json(
         cls, json_data: str | bytes | bytearray, **kwargs: Any
     ) -> Self:
-        data = json.loads(json_data, object_pairs_hook=_unique_fields)
-        return cls.model_validate(data, **kwargs)
+        json.loads(json_data, object_pairs_hook=_check_unique_fields)
+        return super().model_validate_json(json_data, **kwargs)

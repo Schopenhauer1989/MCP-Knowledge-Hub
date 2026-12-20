@@ -138,7 +138,7 @@ def test_query_keeps_route_scores_and_exact_visible_ranges(
     result = QueryResult(
         trace_id="trace1",
         snapshot_id=query.snapshot_id,
-        status="ok",
+        status="success",
         candidates=(candidate,),
         context=(context,),
         warnings=("budget",),
@@ -193,4 +193,18 @@ def test_ambiguous_block_id_is_rejected(version: DocumentVersion):
     with pytest.raises(ValueError):
         DocumentVersion.model_validate(
             {**version.model_dump(), "blocks": version.blocks * 2}
+        )
+
+
+def test_one_evidence_id_cannot_cite_two_versions(context: ContextItem):
+    second = ContextItem.model_validate(
+        {**context.model_dump(), "document_version_id": "v2"}
+    )
+    with pytest.raises(ValueError, match="evidence_id"):
+        QueryResult(
+            trace_id="t1",
+            snapshot_id="s1",
+            status="success",
+            candidates=(),
+            context=(context, second),
         )

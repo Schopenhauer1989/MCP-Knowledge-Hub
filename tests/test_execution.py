@@ -29,7 +29,7 @@ def test_failed_trace_keeps_event_identity_and_safe_error():
         error=error,
     )
     trace = Trace(trace_id="t1", run_id="r1", status="failed", events=(event,))
-    restored = Trace.model_validate_json(trace.model_dump_json())
+    restored = Trace.model_validate_json(trace.model_dump_json(), strict=True)
     assert restored == trace
     assert restored.events[0].error == error
     assert error.model_dump() == {
