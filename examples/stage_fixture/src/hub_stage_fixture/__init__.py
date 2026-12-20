@@ -64,7 +64,12 @@ class Seed(Stage[StageParams]):
         return StageData(fields={"text": data.fields["query"]})
 
 
-class Broken(Append):
+class _FaultStage(Append):
+    def capabilities(self) -> tuple[str, ...]:
+        return ()
+
+
+class Broken(_FaultStage):
     def run(
         self, data: StageData, context: ExecutionContext, resources: Resources
     ) -> Any:
@@ -79,7 +84,7 @@ class Broken(Append):
         raise RuntimeError("SECRET-SENTINEL")
 
 
-class Cancel(Append):
+class Cancel(_FaultStage):
     def run(
         self, data: StageData, context: ExecutionContext, resources: Resources
     ) -> StageData:

@@ -12,6 +12,8 @@
 
 ## 公共契约回归
 
+新增支持某项能力的实现时，把它加入该能力的参数化契约测试。用相同输入检查实例的能力声明和实际输出，预期值独立于插件实现。参见 [`test_uppercase_capability_contract`](../tests/test_stages.py)。
+
 在 `contracts.__all__` 导出新 DTO 时，向[往返样本](../tests/test_roundtrip.py)添加一条固定 JSON 输入。检查会核对样本覆盖范围，并用严格模式读写每个 DTO。字典和数组字段应覆盖嵌套写入失败，JSON 输出保持对象和数组格式。跨对象约束用成对样本验证，例如[同一引用 ID 不能指向两个集合或版本](../tests/test_evidence.py)。
 
 ## 脱敏回归

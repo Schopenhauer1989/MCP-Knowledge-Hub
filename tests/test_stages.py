@@ -251,15 +251,40 @@ def test_cancelled_request_with_all_stages_disabled_does_not_report_success():
     assert result.code == "CANCELLED"
 
 
-def test_lazy_model_honours_its_advertised_capability():
+@pytest.mark.parametrize(
+    "implementation", ["hub_stage_fixture.Append", "hub_stage_fixture.Loaded"]
+)
+@pytest.mark.parametrize(
+    ("model", "supports_uppercase", "expected"),
+    [("upper", True, "XA"), ("plain", False, "xa")],
+)
+def test_uppercase_capability_contract(
+    implementation, model, supports_uppercase, expected
+):
     entry = plugin(
-        implementation="hub_stage_fixture.Loaded",
-        params={"model": "upper", "suffix": "a"},
-        required_capabilities=["uppercase"],
+        implementation=implementation,
+        params={"model": model, "suffix": "a"},
+        required_capabilities=["uppercase"] if supports_uppercase else [],
     )
     with registry(entry) as selected:
+        (description,) = selected.descriptions
+        assert ("uppercase" in description.capabilities) is supports_uppercase
         result = selected.runner(input_fields={"text"}).run(
             StageData(fields={"text": "x"}), ExecutionContext(trace_id="t")
         )
         assert isinstance(result, StageData)
-        assert result.fields["text"] == "XA"
+        assert result.fields["text"] == expected
+
+
+@pytest.mark.parametrize(
+    "implementation", ["hub_stage_fixture.Broken", "hub_stage_fixture.Cancel"]
+)
+def test_fault_stages_cannot_satisfy_required_uppercase(implementation):
+    entry = plugin(
+        implementation=implementation,
+        params={"model": "upper", "suffix": "a"},
+        required_capabilities=["uppercase"],
+    )
+    with pytest.raises(ConfigError, match="uppercase") as error:
+        registry(entry)
+    assert error.value.path == "plugins.0.required_capabilities.0"
