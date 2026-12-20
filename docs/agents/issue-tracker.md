@@ -19,7 +19,9 @@ Keep `Status:` for triage. Track implementation separately with `Progress:` usin
 1. When starting an unblocked ticket, set `Progress: in-progress`. Switch to `verifying` for acceptance.
 2. After review and fixes, run `make check` and the ticket-specific checks. Tick only verified criteria. Record failures and unverified items under `## Comments`.
 3. Mark `Progress: completed` once every criterion passes. Record the implementation and fix hashes on `Commits:` and the repository-relative evidence path on `Verification:`. For outstanding criteria, keep `verifying` or use `blocked` with the blocker and next step.
-4. Mirror progress and evidence in the corresponding [task sheet](../../planning/tasks.csv) row and milestone task section. Commit the tracker update separately so it can reference the reviewed commits.
+4. Mirror progress and evidence in the corresponding [task sheet](../../planning/tasks.csv) row and milestone task section. Run `uv run --locked pytest -q tests/test_issue_tracker.py` after editing all three records. Commit the tracker update separately so it can reference the reviewed commits.
+
+For milestone tickets, start the title with the ticket number and task ID, as in `# 03: M0-03`. Put checkboxes under `## 验收条件`. For completed tasks, list comma-separated commit hashes on `Commits:` and link the milestone's `通过` label to the same file as `Verification:` and the CSV evidence column. The [tracker check](../../tests/test_issue_tracker.py) runs in `make check` and accepts pending plan entries without tickets. It checks hash format only so it also works in shallow clones and source archives.
 
 ## Wayfinding
 
