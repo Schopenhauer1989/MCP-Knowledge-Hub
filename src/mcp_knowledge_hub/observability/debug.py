@@ -5,7 +5,7 @@ from datetime import timedelta
 from threading import Lock
 
 from ..contracts import Query
-from .redaction import query_preview
+from .redaction import identifier, query_preview
 
 
 @dataclass(frozen=True)
@@ -37,11 +37,11 @@ class LocalDebug:
     def capture(self, trace_id: str, query: Query) -> None:
         with self._lock:
             if self._active():
-                self._queries[trace_id] = QueryDetail(
+                self._queries[identifier(trace_id)] = QueryDetail(
                     len(query.text.encode()),
                     query_preview(query.text) if self._authorized else None,
                 )
 
     def get(self, trace_id: str) -> QueryDetail | None:
         with self._lock:
-            return self._queries.get(trace_id) if self._active() else None
+            return self._queries.get(identifier(trace_id)) if self._active() else None

@@ -1,8 +1,11 @@
+import asyncio
+import concurrent.futures
 from asyncio import CancelledError
 from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from threading import Barrier
+from typing import Any
 
 import pytest
 
@@ -21,6 +24,7 @@ from mcp_knowledge_hub.observability import (
     NoOpTracer,
     Span,
     Tracer,
+    trace_key,
 )
 from tests.redaction import SENTINEL, assert_redacted
 
@@ -30,7 +34,7 @@ def read_events(path: Path, trace_id: str) -> list[TraceEvent]:
         TraceEvent.model_validate_json(line, strict=True)
         for line in path.read_text(encoding="utf-8").splitlines()
     )
-    return [event for event in records if event.trace_id == trace_id]
+    return [event for event in records if event.trace_id == trace_key(trace_id)]
 
 
 def fixed_operation(
@@ -60,6 +64,14 @@ def fixed_operation(
     )
 
 
+def assert_paired(events: list[TraceEvent]):
+    root, stage, stage_end, root_end = events
+    assert root.span_id == root_end.span_id != stage.span_id == stage_end.span_id
+    assert root.parent_span_id is root_end.parent_span_id is None
+    assert stage.parent_span_id == stage_end.parent_span_id == root.span_id
+    assert root.kind == stage.kind == "start"
+
+
 def test_local_events_pair_root_and_stage_by_trace_id(tmp_path: Path):
     path = tmp_path / "events.jsonl"
     dispatcher = EventDispatcher(JsonlWriter(path))
@@ -77,10 +89,7 @@ def test_local_events_pair_root_and_stage_by_trace_id(tmp_path: Path):
         ("transform", "success", 3),
         ("root", "success", 4),
     ]
-    root, stage, stage_end, root_end = events
-    assert root.span_id == root_end.span_id != stage.span_id == stage_end.span_id
-    assert root.parent_span_id is root_end.parent_span_id is None
-    assert stage.parent_span_id == stage_end.parent_span_id == root.span_id
+    assert_paired(events)
     assert all(e.error is None for e in events)
     other = read_events(path, "second")
     assert [e.seq for e in other] == [1, 2, 3, 4]
@@ -102,10 +111,9 @@ def test_terminal_error_on_stage_and_root(tmp_path: Path, outcome: str, code: st
         with pytest.raises(CancelledError if outcome == "cancelled" else TimeoutError):
             fixed_operation(Tracer(), dispatcher, context, outcome)
     assert context.cancellation.is_set() == (outcome == "cancelled")
-    root, stage, stage_end, root_end = read_events(path, "t")
-    assert root.kind == stage.kind == "start"
-    assert root.span_id == root_end.span_id != stage.span_id == stage_end.span_id
-    for event in (stage_end, root_end):
+    events = read_events(path, "t")
+    assert_paired(events)
+    for event in events[2:]:
         assert event.kind == outcome
         assert event.error and event.error.safe_message
         assert event.error.trace_id == "t" and event.error.code == code
@@ -225,7 +233,10 @@ def test_standard_only_records_identifiers_ranges_and_safe_summaries(tmp_path: P
     assert observed == events
     assert events[0].query_length == 13
     assert events[0].run_id == "batch" and events[0].snapshot_id == "v1"
-    assert events[1].source_ranges == (source,)
+    ranges: Any = events[1].source_ranges
+    assert ranges == (source,)
+    with pytest.raises(TypeError):
+        ranges[0] = source
     assert events[2].error and events[2].error.code == "STAGE_FAILED"
     assert_redacted(
         *events, path.read_text(), sentinels=(query.text, SENTINEL, "Authorization")
@@ -344,3 +355,142 @@ def test_clock_failure_cannot_mask_a_business_error_or_taint_next_trace(
     fixed_operation(tracer, dispatcher, ExecutionContext(trace_id="next"))
     assert not read_events(path, "next")[-1].incomplete
     assert_redacted(path.read_text(), caplog.text)
+
+
+@pytest.mark.parametrize(
+    "timeout", [asyncio.TimeoutError, concurrent.futures.TimeoutError]
+)
+def test_standard_library_timeouts_preserve_the_exception(
+    tmp_path: Path, timeout: type[Exception]
+):
+    path = tmp_path / "events.jsonl"
+    error = timeout()
+
+    def fail(span: Span):
+        raise error
+
+    with pytest.raises(timeout) as caught:
+        Tracer().trace(
+            ExecutionContext(trace_id="t"),
+            EventDispatcher(JsonlWriter(path)),
+            lambda root: root.run("search", fail),
+        )
+    assert caught.value is error
+    assert [event.kind for event in read_events(path, "t")] == [
+        "start",
+        "start",
+        "timeout",
+        "timeout",
+    ]
+
+
+@pytest.mark.parametrize("debug_enabled", [False, True])
+def test_supplementary_events_cannot_bypass_redaction(
+    tmp_path: Path, debug_enabled: bool
+):
+    path = tmp_path / "events.jsonl"
+    observed: list[TraceEvent] = []
+    writer = JsonlWriter(path)
+    dispatcher = EventDispatcher(writer, (observed.append,))
+    token = "eyJhbGciOiJIUzI1NiJ9.eyJzdWIiOiIxMjM0NTY3ODkwIn0.synthetic"
+    credential = "xoxb-123456789012-123456789012-Abcdefghijklmno"
+    header = f"Authorization: Bearer {SENTINEL}"
+    debug = (
+        LocalDebug(ttl=timedelta(minutes=1), allow_query_text=True)
+        if debug_enabled
+        else None
+    )
+
+    def fixed(root: Span):
+        event = TraceEvent(
+            trace_id="extra",
+            event_id="e",
+            seq=1,
+            span_id="s",
+            stage=header,
+            timestamp=datetime.now(timezone.utc),
+            kind="failed",
+            error=ContractError(
+                code=SENTINEL,
+                stage="s",
+                trace_id="extra",
+                safe_message=header,
+                retryable=False,
+            ),
+        )
+        dispatcher.publish(event)
+        JsonlWriter(tmp_path / "extra.jsonl")(event)
+        return StageData(fields={})
+
+    Tracer(debug=debug).trace(
+        ExecutionContext(trace_id="t", run_id=token, snapshot_id=credential),
+        dispatcher,
+        fixed,
+        query=Query(text=token, collection_id="docs", snapshot_id="v"),
+    )
+    assert len(observed) == 3
+    if debug:
+        detail = debug.get("t")
+        assert detail and detail.query_text is None
+    assert_redacted(
+        path.read_text(),
+        (tmp_path / "extra.jsonl").read_text(),
+        *observed,
+        sentinels=(token, credential, SENTINEL),
+    )
+
+
+def test_local_debug_and_jsonl_share_the_callers_trace_key(tmp_path: Path):
+    path = tmp_path / "events.jsonl"
+    debug = LocalDebug(ttl=timedelta(minutes=1))
+    assert trace_key("search:42") == "search:42"
+    for trace_id in ("search:42", "检索/42"):
+        Tracer(debug=debug).trace(
+            ExecutionContext(trace_id=trace_id),
+            EventDispatcher(JsonlWriter(path)),
+            lambda root: root.run("search", lambda span: StageData(fields={})),
+            query=Query(text="abc", collection_id="docs", snapshot_id="s"),
+        )
+        assert debug.get(trace_id) is not None
+        assert len(read_events(path, trace_id)) == 4
+
+
+@pytest.mark.parametrize(
+    ("code", "terminal"), [("CANCELLED", "cancelled"), ("TIMEOUT", "timeout")]
+)
+def test_returned_error_preserves_retryability_without_copying_message(
+    tmp_path: Path, code: str, terminal: str
+):
+    path = tmp_path / "events.jsonl"
+    error = ContractError(
+        code=code,
+        stage="lookup",
+        trace_id="t",
+        retryable=code == "TIMEOUT",
+        safe_message=SENTINEL,
+    )
+    result = Tracer().trace(
+        ExecutionContext(trace_id="t"),
+        EventDispatcher(JsonlWriter(path)),
+        lambda root: root.run("lookup", lambda span: error),
+    )
+    assert result is error
+    _, _, stage_end, root_end = read_events(path, "t")
+    for event in (stage_end, root_end):
+        assert event.kind == terminal
+        assert event.error and event.error.retryable == error.retryable
+    assert_redacted(path.read_text())
+
+
+def test_unwritable_jsonl_reports_safe_warnings_and_preserves_cancellation(
+    tmp_path: Path, caplog: pytest.LogCaptureFixture
+):
+    path = tmp_path / SENTINEL
+    path.mkdir()
+    dispatcher = EventDispatcher(JsonlWriter(path))
+    context = ExecutionContext(trace_id="unwritable")
+    with pytest.raises(CancelledError) as failure:
+        fixed_operation(Tracer(), dispatcher, context, "cancelled")
+    assert context.cancellation.is_set()
+    assert dispatcher.failure_count == len(caplog.records) == 4
+    assert_redacted(caplog.text, failure.value)

@@ -1,21 +1,69 @@
 import re
 from hashlib import sha256
 
+from ..contracts import ContractError, SourceRange, TraceEvent
+
 _CREDENTIAL = re.compile(
-    r"authorization|bearer|api[-_ ]?key|secret|password|token|^sk[-_]|^gh[pousr]_",
+    r"authorization|bearer|api[-_ ]?key|secret|password|token|^sk[-_]|^gh[pousr]_|^xox[a-z]-|^eyJ",
     re.IGNORECASE,
 )
+_ERRORS = {
+    "failed": ("STAGE_FAILED", "stage execution failed"),
+    "cancelled": ("CANCELLED", "execution cancelled"),
+    "timeout": ("TIMEOUT", "execution timed out"),
+}
+ERROR_KINDS = {code: kind for kind, (code, _) in _ERRORS.items()}
 
 
 def identifier(value: str) -> str:
-    if re.fullmatch(r"[A-Za-z0-9_.-]{1,128}", value) and not _CREDENTIAL.search(value):
+    if re.fullmatch(
+        r"[A-Za-z0-9_-]{1,64}(?::[0-9]{1,16})?", value
+    ) and not _CREDENTIAL.search(value):
         return value
     return "redacted-" + sha256(value.encode("utf-8", "replace")).hexdigest()[:24]
 
 
 def query_preview(text: str) -> str | None:
     if _CREDENTIAL.search(text) or re.search(
-        r"[^\w ，。！？、？]|[a-zA-Z0-9_]{12}", text
+        r"[^\w ，。！？、]|[a-zA-Z0-9_]{12}", text
     ):
         return None
     return text
+
+
+def safe_event(event: TraceEvent) -> TraceEvent:
+    trace_id = identifier(event.trace_id)
+    stage = identifier(event.stage)
+    kind = identifier(event.kind)
+    error = None
+    if event.error or kind in _ERRORS:
+        code, message = _ERRORS.get(kind, _ERRORS["failed"])
+        error = ContractError(
+            trace_id=trace_id,
+            stage=stage,
+            code=code,
+            safe_message=message,
+            retryable=event.error.retryable if event.error else False,
+        )
+    return TraceEvent(
+        trace_id=trace_id,
+        run_id=identifier(event.run_id) if event.run_id else None,
+        snapshot_id=identifier(event.snapshot_id) if event.snapshot_id else None,
+        event_id=identifier(event.event_id),
+        seq=event.seq,
+        span_id=identifier(event.span_id),
+        parent_span_id=identifier(event.parent_span_id)
+        if event.parent_span_id
+        else None,
+        stage=stage,
+        kind=kind,
+        timestamp=event.timestamp,
+        duration_ms=event.duration_ms,
+        error=error,
+        incomplete=event.incomplete,
+        query_length=event.query_length,
+        source_ranges=tuple(
+            SourceRange(block_id=identifier(r.block_id), start=r.start, end=r.end)
+            for r in event.source_ranges
+        ),
+    )

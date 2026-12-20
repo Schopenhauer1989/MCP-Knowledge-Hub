@@ -5,6 +5,7 @@ from pathlib import Path
 from threading import Lock
 
 from ..contracts import TraceEvent
+from .redaction import safe_event
 
 
 class JsonlWriter:
@@ -13,7 +14,7 @@ class JsonlWriter:
 
     def __call__(self, event: TraceEvent) -> None:
         with self._path.open("a", encoding="utf-8") as stream:
-            stream.write(event.model_dump_json(exclude_none=True) + "\n")
+            stream.write(safe_event(event).model_dump_json(exclude_none=True) + "\n")
 
 
 Subscriber = Callable[[TraceEvent], None]
@@ -35,6 +36,7 @@ class EventDispatcher:
             pass
 
     def publish(self, event: TraceEvent) -> bool:
+        event = safe_event(event)
         for subscriber in self._subscribers:
             try:
                 subscriber(event)
