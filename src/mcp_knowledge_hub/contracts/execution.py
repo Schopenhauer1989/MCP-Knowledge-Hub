@@ -3,6 +3,7 @@ from threading import Event
 from pydantic import AwareDatetime, Field, NonNegativeFloat, NonNegativeInt, PrivateAttr
 
 from .base import Contract
+from .documents import SourceRange
 
 
 class ContractError(Contract):
@@ -24,6 +25,11 @@ class TraceEvent(Contract):
     timestamp: AwareDatetime
     duration_ms: NonNegativeFloat | None = None
     error: ContractError | None = None
+    incomplete: bool = False
+    run_id: str | None = None
+    snapshot_id: str | None = None
+    query_length: NonNegativeInt | None = None
+    source_ranges: tuple[SourceRange, ...] = ()
 
 
 class Trace(Contract):
