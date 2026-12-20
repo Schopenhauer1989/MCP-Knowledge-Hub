@@ -14,6 +14,14 @@
 
 在 `contracts.__all__` 导出新 DTO 时，向[往返样本](../tests/test_roundtrip.py)添加一条固定 JSON 输入。检查会核对样本覆盖范围，并用严格模式读写每个 DTO。字典和数组字段应覆盖嵌套写入失败，JSON 输出保持对象和数组格式。跨对象约束用成对样本验证，例如[同一引用 ID 不能指向两个集合或版本](../tests/test_evidence.py)。
 
+## 脱敏回归
+
+使用[公共测试工具](../tests/redaction.py)注入合成哨兵。只使用测试值，避免将真实凭据写入用例或失败日志。
+
+- `assert_redacted(event, error, output)` 检查字符串、对象表示和 Pydantic 的 JSON 输出。传入 `sentinels=(key, token)` 可同时检查多个值。事件文件和 CLI 输出传入实际内容。
+- `GuardedEnvironment(values, inactive={...})` 允许枚举变量名，读取未启用凭据时立即失败。
+- `assert_credential_rotation(resolve)` 用两个不同的哨兵调用配置解析函数，检查两次生效配置和摘要均脱敏、指纹相同。参见[生成与重排用例](../tests/test_config.py)。
+
 ## Provider 证据
 
 - Fake 阶段提供最小确定性向量与生成响应。HTTP Fixture 阶段覆盖格式、分块流、429、超时、取消和错误脱敏。所有普通测试装好依赖后可断网运行。

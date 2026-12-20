@@ -6,6 +6,8 @@ import pytest
 from mcp_knowledge_hub.bootstrap import ConfigError, Registry, resolve_config
 from mcp_knowledge_hub.contracts import ContractError, ExecutionContext, StageData
 
+from .redaction import assert_redacted
+
 EXAMPLES = Path(__file__).resolve().parents[1] / "examples"
 
 
@@ -182,6 +184,7 @@ def test_broken_stage_returns_safe_contract_error_without_sdk_values(fault, code
         StageData(fields={"text": "before"}), ExecutionContext(trace_id="t")
     )
     assert isinstance(result, ContractError)
+    assert_redacted(result)
     assert (result.code, result.stage, result.trace_id) == (code, "broken", "t")
     assert (
         ContractError.model_validate_json(result.model_dump_json(), strict=True)

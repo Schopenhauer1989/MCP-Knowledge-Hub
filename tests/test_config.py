@@ -6,6 +6,13 @@ import pytest
 
 from mcp_knowledge_hub.bootstrap import ConfigError, resolve_config
 
+from .redaction import (
+    SENTINEL,
+    GuardedEnvironment,
+    assert_credential_rotation,
+    assert_redacted,
+)
+
 SAMPLES = Path(__file__).resolve().parents[1] / "examples" / "config"
 
 
@@ -142,7 +149,7 @@ def test_invalid_module_reports_path_without_yaml_text(tmp_path: Path, source, p
     with pytest.raises(ConfigError) as error:
         resolve_config(SAMPLES / "demo.yaml", modules=[module], environ={})
     assert error.value.path == path
-    assert "SECRET-SENTINEL" not in str(error.value)
+    assert_redacted(error.value)
 
 
 def test_credentials_follow_enabled_components_even_without_generation():
@@ -178,11 +185,11 @@ def test_remote_requires_a_key_reference_and_credential_free_endpoint(patch, fie
     with pytest.raises(ConfigError) as error:
         resolve_config(
             SAMPLES / "cloud.yaml",
-            environ={"HUB_CHAT_KEY": "SECRET-SENTINEL"},
+            environ={"HUB_CHAT_KEY": SENTINEL},
             cli={"providers": {"llm": {"chat": patch}}},
         )
     assert error.value.path == f"providers.llm.chat.{field}"
-    assert "SECRET-SENTINEL" not in repr(error.value)
+    assert_redacted(error.value)
 
 
 @pytest.mark.parametrize(
@@ -227,11 +234,30 @@ def test_profile_guards_apply_after_overrides(profile, cli, path):
     assert error.value.path == path
 
 
+@pytest.mark.parametrize("rerank_only", [False, True])
+def test_only_enabled_credentials_are_read_and_rotation_is_safe(rerank_only: bool):
+    active, inactive = "HUB_CHAT_KEY", "HUB_JUDGE_KEY"
+    cli = {}
+    if rerank_only:
+        active, inactive = inactive, active
+        cli = {
+            "features": {"generation": False},
+            "active": {"reranker": "judge"},
+            "retrieval": {"reranker": {"enabled": True}},
+        }
+
+    def resolve(secret: str):
+        env = GuardedEnvironment({active: secret}, inactive={inactive})
+        return resolve_config(SAMPLES / "cloud.yaml", environ=env, cli=cli)
+
+    assert_credential_rotation(resolve)
+
+
 def test_safe_export_and_canonical_fingerprint_exclude_process_inputs():
     path = SAMPLES / "cloud.yaml"
     first = resolve_config(
         path,
-        environ={"HUB_CHAT_KEY": "SECRET-SENTINEL"},
+        environ={"HUB_CHAT_KEY": SENTINEL},
         cli={
             "runtime": {"started_at": "2026-12-20T00:00:00Z", "temp_dir": "/tmp/first"},
             "workspace": "./工作区",
@@ -239,7 +265,7 @@ def test_safe_export_and_canonical_fingerprint_exclude_process_inputs():
     )
     second = resolve_config(
         path,
-        environ={"HUB_CHAT_KEY": "rotated"},
+        environ={"HUB_CHAT_KEY": SENTINEL},
         cli={
             "workspace": "./工作区",
             "runtime": {
@@ -250,9 +276,7 @@ def test_safe_export_and_canonical_fingerprint_exclude_process_inputs():
     )
     exported = first.model_dump(mode="json")
     assert "runtime" not in exported
-    assert "SECRET-SENTINEL" not in first.model_dump_json() + repr(first) + json.dumps(
-        first.summary
-    )
+    assert_redacted(first, first.summary, second, second.summary)
     assert first.summary["components"]["llm"] == {
         "alias": "chat",
         "provider": "openai",
@@ -292,14 +316,6 @@ def test_fingerprint_tracks_result_affecting_inputs(cli):
 
 
 def test_alias_switch_checks_only_the_selected_credential():
-    class OnlyChosen(dict[str, str]):
-        def __getitem__(self, key: str) -> str:
-            assert key == "CHOSEN_KEY"
-            return super().__getitem__(key)
-
-        def get(self, key, default=None):
-            return self[key]
-
     alternate = {
         "provider": "deepseek",
         "model_ref": "answer",
@@ -309,10 +325,11 @@ def test_alias_switch_checks_only_the_selected_credential():
     result = resolve_config(
         SAMPLES / "cloud.yaml",
         cli={"active": {"llm": "other"}, "providers": {"llm": {"other": alternate}}},
-        environ=OnlyChosen(
-            CHOSEN_KEY="fixture", HUB_CHAT_KEY="unused", HUB_JUDGE_KEY="unused"
+        environ=GuardedEnvironment(
+            {"CHOSEN_KEY": SENTINEL}, inactive={"HUB_CHAT_KEY", "HUB_JUDGE_KEY"}
         ),
     )
+    assert_redacted(result, result.summary)
     assert result.components["llm"].provider == "deepseek"
     assert result.summary["components"]["llm"]["alias"] == "other"
 
@@ -327,6 +344,15 @@ def test_alias_switch_checks_only_the_selected_credential():
             "providers.llm.chat.api_key_env",
         ),
         (
+            {"MKH__MODELS__ANSWER__NAME": SENTINEL},
+            {
+                "providers": {
+                    "llm": {"chat": {"api_key_env": "MKH__MODELS__ANSWER__NAME"}}
+                }
+            },
+            "providers.llm.chat.api_key_env",
+        ),
+        (
             {"MKH__FEATURES__AGENT": "true", "MKH__features__agent": "false"},
             {},
             "features.agent",
@@ -336,10 +362,10 @@ def test_alias_switch_checks_only_the_selected_credential():
 def test_invalid_environment_input_is_not_exported(env, cli, path):
     with pytest.raises(ConfigError) as error:
         resolve_config(
-            SAMPLES / "cloud.yaml", environ={"HUB_CHAT_KEY": "fixture", **env}, cli=cli
+            SAMPLES / "cloud.yaml", environ={"HUB_CHAT_KEY": SENTINEL, **env}, cli=cli
         )
     assert error.value.path == path
-    assert "SECRET-SENTINEL" not in repr(error.value)
+    assert_redacted(error.value)
 
 
 def test_yaml_cannot_reuse_a_mapping_key_as_a_value():
