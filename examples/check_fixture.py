@@ -1,9 +1,10 @@
 """Independently check the bundled synthetic evidence intervals. Standard library only."""
-from pathlib import Path
+
 import hashlib
 import json
 import math
 import unicodedata
+from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent
 
@@ -33,7 +34,10 @@ def positions(span):
 docs = {}
 for version, item in json.loads(read("manifest.json")).items():
     content = unicodedata.normalize("NFC", read("corpus/" + item["relative_path"]))
-    require(hashlib.sha256(content.encode()).hexdigest() == item["normalized_sha256"], version)
+    require(
+        hashlib.sha256(content.encode()).hexdigest() == item["normalized_sha256"],
+        version,
+    )
     docs[version] = content
 gold = rows("cases.jsonl")
 predictions = rows("predictions.jsonl")
@@ -60,15 +64,25 @@ for case in gold:
     fraction = count / len(targets)
     coverage = sum(len(t & covered) / len(t) for t in targets) / len(targets)
     observed[key] = "full" if fraction == 1 else "partial" if count else "miss"
-    values.append((count > 0, fraction == 1, 0 < fraction < 1, count == 0,
-                   fraction, coverage, rr))
+    values.append(
+        (count > 0, fraction == 1, 0 < fraction < 1, count == 0, fraction, coverage, rr)
+    )
 observed.update(n_valid=len(values), strict_threshold=1.0)
-fields = ("hit_rate", "full_hit_rate", "partial_hit_rate", "miss_rate", "recall",
-          "evidence_coverage", "mrr")
-for name, column in zip(fields, zip(*values)):
+fields = (
+    "hit_rate",
+    "full_hit_rate",
+    "partial_hit_rate",
+    "miss_rate",
+    "recall",
+    "evidence_coverage",
+    "mrr",
+)
+for name, column in zip(fields, zip(*values, strict=True), strict=True):
     observed[name] = sum(column) / len(column)
 require(expected.keys() == observed.keys(), "Metric set mismatch")
 for key, value in expected.items():
     actual = observed[key]
-    require(actual == value if isinstance(value, str) else math.isclose(actual, value), key)
+    require(
+        actual == value if isinstance(value, str) else math.isclose(actual, value), key
+    )
 print(json.dumps(observed, indent=2))
