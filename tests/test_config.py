@@ -69,6 +69,18 @@ def test_override_order_recurses_into_maps_and_replaces_lists(tmp_path: Path):
 @pytest.mark.parametrize(
     ("cli", "path"),
     [
+        (
+            {"ingestion": {"splitter": {"chunk_size": 64, "overlap": 64}}},
+            "ingestion.splitter.overlap",
+        ),
+        (
+            {"retrieval": {"min_successful_routes": 3}},
+            "retrieval.min_successful_routes",
+        ),
+        (
+            {"providers": {"vector_store": {"chroma_local": {"model_ref": "absent"}}}},
+            "providers.vector_store.chroma_local.model_ref",
+        ),
         ({"skills": []}, "skills"),
         ({"retrieval": {"context": {"topk": 12}}}, "retrieval.context.topk"),
         ({"features": {"agent": "false"}}, "features.agent"),
@@ -90,6 +102,18 @@ def test_override_order_recurses_into_maps_and_replaces_lists(tmp_path: Path):
             {"models": {"demo_multilingual": {"revision": "latest"}}},
             "models.demo_multilingual.revision",
         ),
+        (
+            {"models": {"demo_multilingual": {"revision": " latest "}}},
+            "models.demo_multilingual.revision",
+        ),
+        (
+            {"models": {"demo_multilingual": {"revision": "  "}}},
+            "models.demo_multilingual.revision",
+        ),
+        (
+            {"models": {"demo_multilingual": {"name": "  "}}},
+            "models.demo_multilingual.name",
+        ),
         ({"features": {"agent": True}}, "features.agent"),
         ({"features": {"generation": True}}, "active.llm"),
         ({"retrieval": {"reranker": {"enabled": True}}}, "active.reranker"),
@@ -109,6 +133,7 @@ def test_invalid_configuration_points_to_the_field(cli, path):
         ("features: {agent: false, agent: true}", "features.agent"),
         ("[SECRET-SENTINEL]", "$"),
         ("features: [SECRET-SENTINEL", "$"),
+        ("models: {answer: {revision: 2026-13-01}}", "models.answer.revision"),
     ],
 )
 def test_invalid_module_reports_path_without_yaml_text(tmp_path: Path, source, path):
@@ -293,23 +318,57 @@ def test_alias_switch_checks_only_the_selected_credential():
 
 
 @pytest.mark.parametrize(
-    ("cli", "path"),
+    ("env", "cli", "path"),
     [
+        ({"MKH__FEATURES__AGENT": "!!bool SECRET-SENTINEL"}, {}, "features.agent"),
         (
-            {"ingestion": {"splitter": {"chunk_size": 64, "overlap": 64}}},
-            "ingestion.splitter.overlap",
+            {"MKH__WORKSPACE": "SECRET-SENTINEL"},
+            {"providers": {"llm": {"chat": {"api_key_env": "MKH__WORKSPACE"}}}},
+            "providers.llm.chat.api_key_env",
         ),
         (
-            {"retrieval": {"min_successful_routes": 3}},
-            "retrieval.min_successful_routes",
-        ),
-        (
-            {"providers": {"vector_store": {"chroma_local": {"model_ref": "absent"}}}},
-            "providers.vector_store.chroma_local.model_ref",
+            {"MKH__FEATURES__AGENT": "true", "MKH__features__agent": "false"},
+            {},
+            "features.agent",
         ),
     ],
 )
-def test_impossible_static_settings_fail_before_assembly(cli, path):
+def test_invalid_environment_input_is_not_exported(env, cli, path):
     with pytest.raises(ConfigError) as error:
-        resolve_config(SAMPLES / "demo.yaml", cli=cli, environ={})
+        resolve_config(
+            SAMPLES / "cloud.yaml", environ={"HUB_CHAT_KEY": "fixture", **env}, cli=cli
+        )
+    assert error.value.path == path
+    assert "SECRET-SENTINEL" not in repr(error.value)
+
+
+def test_yaml_cannot_reuse_a_mapping_key_as_a_value():
+    with pytest.raises(ConfigError) as error:
+        resolve_config(
+            SAMPLES / "local.yaml",
+            environ={"MKH__MODELS": "{x: {&a name: YYY, revision: *a}}"},
+        )
+    assert error.value.path == "models.x.revision"
+
+
+@pytest.mark.parametrize(
+    ("cli", "path"),
+    [
+        (
+            {"evaluation": {"evaluators": [{"provider": "ragas", "enabled": True}]}},
+            "evaluation.evaluators.0.provider",
+        ),
+        ({"ingestion": {"cache": ["file"]}}, "ingestion.cache"),
+        (
+            {
+                "features": {"observability": True},
+                "observability": {"backend": "sqlite"},
+            },
+            "observability.backend",
+        ),
+    ],
+)
+def test_test_profile_prevents_real_evaluators_and_persistence(cli, path):
+    with pytest.raises(ConfigError) as error:
+        resolve_config(SAMPLES / "test.yaml", cli=cli, environ={})
     assert error.value.path == path

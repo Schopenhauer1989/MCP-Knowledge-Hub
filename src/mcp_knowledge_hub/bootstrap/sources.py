@@ -5,6 +5,8 @@ from typing import Any
 import yaml
 from yaml.nodes import MappingNode, Node, ScalarNode, SequenceNode
 
+ENV_PREFIX = "MKH__"
+
 
 class ConfigError(ValueError):
     def __init__(self, path: str, reason: str):
@@ -19,19 +21,27 @@ def _decode(loader: yaml.SafeLoader, node: Node, path: str, seen: set[Node]) -> 
     if isinstance(node, MappingNode):
         data = {}
         for key, child in node.value:
-            if not isinstance(key, ScalarNode) or key.tag != "tag:yaml.org,2002:str":
+            if not isinstance(key, ScalarNode) or key.tag != loader.DEFAULT_SCALAR_TAG:
                 raise ConfigError(path or "$", "expected a string key")
-            field = f"{path}.{key.value}" if path else key.value
-            if key.value in data:
+            name = _decode(loader, key, path, seen)
+            field = f"{path}.{name}" if path else name
+            if name in data:
                 raise ConfigError(field, "duplicate key")
-            data[key.value] = _decode(loader, child, field, seen)
+            data[name] = _decode(loader, child, field, seen)
         return data
     if isinstance(node, SequenceNode):
         return [
             _decode(loader, child, f"{path}.{i}", seen)
             for i, child in enumerate(node.value)
         ]
-    return loader.construct_object(node)
+    if node.tag != loader.DEFAULT_SCALAR_TAG and node.tag != loader.resolve(
+        ScalarNode, node.value, (True, False)
+    ):
+        raise ConfigError(path or "$", "invalid YAML tag")
+    try:
+        return loader.construct_object(node)
+    except (yaml.YAMLError, ValueError, OverflowError):
+        raise ConfigError(path or "$", "invalid YAML scalar") from None
 
 
 def _parse(text: str, path: str = "") -> Any:
@@ -42,9 +52,9 @@ def _parse(text: str, path: str = "") -> Any:
             return _decode(loader, node, path, set()) if node else None
         finally:
             loader.dispose()
-    except (yaml.YAMLError, ValueError, RecursionError, OverflowError) as exc:
-        if isinstance(exc, ConfigError):
-            raise
+    except ConfigError:
+        raise
+    except (yaml.YAMLError, ValueError, RecursionError, OverflowError):
         raise ConfigError(path or "$", "invalid YAML") from None
 
 
@@ -65,10 +75,15 @@ def load_layers(
         if not isinstance(layer, dict):
             raise ConfigError("$", "expected a mapping")
         _merge(data, layer)
+    overrides: set[str] = set()
     for key in sorted(env):
-        if key.startswith("MKH__"):
-            parts = key[5:].lower().split("__")
-            value = _parse(env[key], ".".join(parts))
+        if key.startswith(ENV_PREFIX):
+            parts = key.removeprefix(ENV_PREFIX).lower().split("__")
+            path = ".".join(parts)
+            if path in overrides:
+                raise ConfigError(path, "duplicate environment override")
+            overrides.add(path)
+            value = _parse(env[key], path)
             for part in reversed(parts):
                 value = {part: value}
             _merge(data, value)

@@ -12,6 +12,8 @@ from pydantic import (
     field_validator,
 )
 
+from .sources import ConfigError
+
 
 class Settings(BaseModel):
     model_config = ConfigDict(
@@ -34,6 +36,7 @@ class Active(Settings):
 
 
 class Model(Settings):
+    model_config = ConfigDict(str_strip_whitespace=True)
     name: str
     revision: str
 
@@ -182,9 +185,13 @@ class Config(Settings):
             "embedding": self.providers.embedding[self.active.embedding],
             "vector_store": self.providers.vector_store[self.active.vector_store],
         }
-        if self.features.generation and self.active.llm:
+        if self.features.generation:
+            if not self.active.llm:
+                raise ConfigError("active.llm", "select a generation provider")
             selected["llm"] = self.providers.llm[self.active.llm]
-        if self.retrieval.reranker.enabled and self.active.reranker:
+        if self.retrieval.reranker.enabled:
+            if not self.active.reranker:
+                raise ConfigError("active.reranker", "select a reranker")
             selected["reranker"] = self.providers.reranker[self.active.reranker]
         return selected
 

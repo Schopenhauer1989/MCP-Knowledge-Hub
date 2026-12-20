@@ -6,8 +6,8 @@ from typing import Any
 from pydantic import ValidationError
 
 from .schema import Config
+from .sources import ENV_PREFIX, load_layers
 from .sources import ConfigError as ConfigError
-from .sources import load_layers
 
 
 def resolve_config(
@@ -25,12 +25,15 @@ def resolve_config(
         error = exc.errors(include_input=False, include_context=False)[0]
         path = ".".join(map(str, error["loc"]))
         raise ConfigError(path, error["type"]) from None
+    _check_constraints(config)
     _validate_references(config)
+    if config.profile == "test":
+        _check_test_profile(config)
     _check_components(config, env)
     return config
 
 
-def _validate_references(config: Config) -> None:
+def _check_constraints(config: Config) -> None:
     splitter = config.ingestion.splitter
     if splitter.overlap >= splitter.chunk_size:
         raise ConfigError(
@@ -42,15 +45,19 @@ def _validate_references(config: Config) -> None:
         raise ConfigError(
             "features.agent", "enable features.generation or disable agent"
         )
-    if config.features.generation and not config.active.llm:
-        raise ConfigError("active.llm", "select a generation provider")
-    if config.retrieval.reranker.enabled and not config.active.reranker:
-        raise ConfigError("active.reranker", "select a reranker")
+
+
+def _validate_references(config: Config) -> None:
     for category, alias in config.active.model_dump().items():
         instances = getattr(config.providers, category)
         if alias is not None and alias not in instances:
             raise ConfigError(f"active.{category}", "unknown instance")
         for name, component in instances.items():
+            if component.api_key_env and component.api_key_env.startswith(ENV_PREFIX):
+                raise ConfigError(
+                    f"providers.{category}.{name}.api_key_env",
+                    "reserved override prefix",
+                )
             if category == "vector_store" and component.model_ref is None:
                 continue
             if component.model_ref not in config.models:
@@ -62,20 +69,30 @@ def _validate_references(config: Config) -> None:
             raise ConfigError(f"models.{name}.revision", "pin a model revision")
 
 
+def _check_test_profile(config: Config) -> None:
+    if config.allow_network:
+        raise ConfigError("allow_network", "test requires offline operation")
+    if config.workspace != ":temporary:":
+        raise ConfigError("workspace", "test requires temporary storage")
+    if config.ingestion.cache:
+        raise ConfigError("ingestion.cache", "test requires caches disabled")
+    if config.features.observability and config.observability.backend != "memory":
+        raise ConfigError("observability.backend", "test requires in-memory traces")
+    for i, route in enumerate(config.retrieval.routes):
+        if route.provider != "fake":
+            raise ConfigError(
+                f"retrieval.routes.{i}.provider", "test requires fake routes"
+            )
+    for i, evaluator in enumerate(config.evaluation.evaluators):
+        if evaluator.enabled and evaluator.provider != "fake":
+            raise ConfigError(
+                f"evaluation.evaluators.{i}.provider", "test requires fake evaluators"
+            )
+
+
 def _check_components(config: Config, env: Mapping[str, str]) -> None:
-    if config.profile == "test":
-        if config.allow_network:
-            raise ConfigError("allow_network", "test requires offline operation")
-        if config.workspace != ":temporary:":
-            raise ConfigError("workspace", "test requires temporary storage")
-        for i, route in enumerate(config.retrieval.routes):
-            if route.provider != "fake":
-                raise ConfigError(
-                    f"retrieval.routes.{i}.provider", "test requires fake routes"
-                )
     for category, component in config.components.items():
-        alias = getattr(config.active, category)
-        path = f"providers.{category}.{alias}"
+        path = f"providers.{category}.{getattr(config.active, category)}"
         if config.profile == "test":
             expected = "memory" if category == "vector_store" else "fake"
             if component.provider != expected:

@@ -27,8 +27,8 @@ for profile in sorted(Path("examples/config").glob("*.yaml")):
 
 - `modules=[Path("settings.yaml"), ...]` 按顺序加载模块，再用 Profile 文件覆盖模块设置。每个 YAML 文档根节点为映射，键为字符串，不支持 YAML 锚点引用。重复键在合并前检查，字段类型和引用在合并后检查。`ConfigError.path` 使用点分路径和从零开始的列表下标。
 - `environ` 省略时读取进程环境。以 `MKH__` 开头的变量用于覆盖配置，双下划线分层，字段转为小写，值按 YAML 读取。例如 `MKH__RETRIEVAL__CONTEXT__TOP_K=8`。最后可传入 `cli={"retrieval": {"context": {"top_k": 9}}}`。这些输入只允许来自本机启动参数。
-- `active` 在同类别的 `providers` 中选择实例。`model_ref` 指向 `models` 中固定名称和修订的条目。远端实例需开启 `allow_network`，显式指定不含认证信息、查询串或片段的 `endpoint`，并通过 `api_key_env` 指定凭据变量名。凭据变量独立于配置覆盖变量。仅检查启用实例所需的凭据，原值不存入配置。
-- `config.components` 给出启用的实例，`config.summary` 包含 Profile、实例别名、Provider、模型修订与指纹。`config.model_dump_json()` 导出合并配置，保留未选中的声明和凭据变量名。指纹对同一导出内容按键排序、无多余空白、非 ASCII 字符不转义后，以 UTF-8 字节计算。`runtime.started_at` 与 `runtime.temp_dir` 不参与导出或指纹。`test` 通过 `:temporary:` 声明临时工作区，实际目录生命周期由运行层管理。
+- `active` 在同类别的 `providers` 中选择实例。`model_ref` 指向 `models` 中固定名称和修订的条目。远端实例需开启 `allow_network`，显式指定不含认证信息、查询串或片段的 `endpoint`，并通过 `api_key_env` 指定凭据变量名。凭据变量名仅用大写字母、数字和下划线，不以数字或保留前缀 `MKH__` 开头。仅检查启用实例所需的凭据，原值不存入配置。
+- `config.components` 给出启用的实例，`config.summary` 包含 Profile、实例别名、Provider、模型修订与指纹。`config.model_dump_json()` 导出合并配置，保留未选中的声明和凭据变量名。指纹对同一导出内容按键排序、无多余空白、非 ASCII 字符不转义后，以 UTF-8 字节计算。`runtime.started_at` 与 `runtime.temp_dir` 不参与导出或指纹。`test` 通过 `:temporary:` 声明临时工作区，实际目录生命周期由运行层管理。该样例禁用缓存，使用内存存储，检索和模型只能选择替身，启用评估器时也只允许替身。
 
 ## 独立开关
 
