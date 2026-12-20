@@ -1,0 +1,10 @@
+{
+  "demo-a-v1": {
+    "relative_path": "guide.md",
+    "normalized_sha256": "b82e0892e3d1ba194f7b036510d12c95107b44f107b5b7c9ea9ee0828057c656"
+  },
+  "demo-b-v1": {
+    "relative_path": "ops.md",
+    "normalized_sha256": "c98a3285e9f2c34b034cb148943b0d03168f4c44ec09472dd1a15ba8a9374375"
+  }
+}

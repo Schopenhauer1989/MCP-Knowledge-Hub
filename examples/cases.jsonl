@@ -1,0 +1,4 @@
+{"id": "q01", "query": "演示服务发生超时时最多重试几次？", "answerable": true, "evidence": [{"document_version_id": "demo-a-v1", "start_char": 19, "end_char": 35, "text": "演示服务发生超时时最多重试两次。"}], "tags": ["single"]}
+{"id": "q02", "query": "请求超时的重试上限和探测告警的触发条件分别是什么？", "answerable": true, "evidence": [{"document_version_id": "demo-a-v1", "start_char": 19, "end_char": 35, "text": "演示服务发生超时时最多重试两次。"}, {"document_version_id": "demo-b-v1", "start_char": 19, "end_char": 33, "text": "连续三次探测失败后触发告警。"}], "tags": ["multi"]}
+{"id": "q03", "query": "缓存多久过期？", "answerable": true, "evidence": [{"document_version_id": "demo-a-v1", "start_char": 57, "end_char": 68, "text": "缓存有效期为十五分钟。"}], "tags": ["single"]}
+{"id": "q04", "query": "值班电话是多少？", "answerable": false, "evidence": [], "tags": ["unanswerable"]}

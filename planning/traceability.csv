@@ -1,0 +1,107 @@
+﻿decision,subject,decision_summary,spec,task,task_file,acceptance
+R01,召回架构,Dense 与 BM25 可组合，默认 RRF，重排可关。自适应路由保留扩展点,docs/06-retrieval.md,M1-06,planning/tasks/M1-first-rag.md#m1-06,重启后回读片段和版本一致，无结果有结束事件，Agent 未加载
+R01,召回架构,Dense 与 BM25 可组合，默认 RRF，重排可关。自适应路由保留扩展点,docs/06-retrieval.md,M2-01,planning/tasks/M2-hybrid-mcp.md#m2-01,中日英和代码标识符用例通过，切换分词器后拒用旧索引
+R01,召回架构,Dense 与 BM25 可组合，默认 RRF，重排可关。自适应路由保留扩展点,docs/06-retrieval.md,M2-02,planning/tasks/M2-hybrid-mcp.md#m2-02,以 A/B 和 B/C 两路验证 B 居首，验证重复、单路和空列表
+R01,召回架构,Dense 与 BM25 可组合，默认 RRF，重排可关。自适应路由保留扩展点,docs/06-retrieval.md,M2-03,planning/tasks/M2-hybrid-mcp.md#m2-03,噪声文档占满未过滤榜单时仍能在目标集合检索，任一路失败不会放宽过滤
+R01,召回架构,Dense 与 BM25 可组合，默认 RRF，重排可关。自适应路由保留扩展点,docs/06-retrieval.md,M2-04,planning/tasks/M2-hybrid-mcp.md#m2-04,替身用例改变候选次序可复盘，本地实际模型另作冒烟
+R02,文档类型,Markdown、TXT、文本 PDF、静态 HTML，扫描件报告无文本层,docs/05-ingestion.md,M1-01,planning/tasks/M1-first-rag.md#m1-01,混合文字、CRLF、emoji、空文件及标题嵌套用例通过
+R02,文档类型,Markdown、TXT、文本 PDF、静态 HTML，扫描件报告无文本层,docs/05-ingestion.md,M1-05,planning/tasks/M1-first-rag.md#m1-05,模拟存储失败，旧代次仍可读，正常导入能够看到阶段计数
+R02,文档类型,Markdown、TXT、文本 PDF、静态 HTML，扫描件报告无文本层,docs/05-ingestion.md,M3-01,planning/tasks/M3-reliability.md#m3-01,文本 PDF 引用页码正确，图像 PDF 明确提示无文本，HTML 脚本不执行
+R03,Agent 目标,按证据缺口最多补检一次，保留停止原因和引用,docs/07-agent-runtime.md,M5-04,planning/tasks/M5-agent.md#m5-04,最多两次检索，证据不足时依策略输出，卸载 Agent 后仍可 ingest 与 search
+R04,Skill 定位,按 R30 收敛为独立导航指南，移除服务内 Skill 子系统,docs/15-external-skill.md,M6-08,planning/tasks/M6-release.md#m6-08,MCP 读工具不依赖 Skill 或内置 Agent，示例能回读两份原文
+R05,模型适配,四个 LLM 后端共用请求和响应，业务层无需判断厂商,docs/03-plugin-system.md,M3-02,planning/tasks/M3-reliability.md#m3-02,脱敏 Fixture 验证部署映射、流中断和错误类型，另跑真实服务清单
+R05,模型适配,四个 LLM 后端共用请求和响应，业务层无需判断厂商,docs/03-plugin-system.md,M3-03,planning/tasks/M3-reliability.md#m3-03,不支持能力明确处理，未给 usage 不填零，断连可取消
+R06,能力边界,按实际模型声明能力，缺少必需能力则报错，允许的降级必须可见,docs/03-plugin-system.md,M0-03,planning/tasks/M0-foundation.md#m0-03,测试重名、缺字段、取消、序列化和复用，不兼容配置在模型调用前拦截
+R06,能力边界,按实际模型声明能力，缺少必需能力则报错，允许的降级必须可见,docs/03-plugin-system.md,M3-05,planning/tasks/M3-reliability.md#m3-05,无需改业务代码，未运行的 Live 项不得显示成功
+R07,配置,分模块 YAML、Profile 与显式覆盖，导出脱敏的有效配置,docs/02-configuration.md,M0-02,planning/tasks/M0-foundation.md#m0-02,覆盖顺序测试通过，关闭云端后删除密钥仍可启动，输出不泄漏原值
+R08,可替换性,四个 LLM，Embedding、VectorStore、Retriever、Reranker 各两种有效实现。关闭开关不计入,docs/03-plugin-system.md,M0-03,planning/tasks/M0-foundation.md#m0-03,测试重名、缺字段、取消、序列化和复用，不兼容配置在模型调用前拦截
+R08,可替换性,四个 LLM，Embedding、VectorStore、Retriever、Reranker 各两种有效实现。关闭开关不计入,docs/03-plugin-system.md,M1-03,planning/tasks/M1-first-rag.md#m1-03,命中缓存时断网可运行，输入过长、模型缺失、维度异常均可诊断
+R08,可替换性,四个 LLM，Embedding、VectorStore、Retriever、Reranker 各两种有效实现。关闭开关不计入,docs/03-plugin-system.md,M1-04,planning/tasks/M1-first-rag.md#m1-04,执行插入、重入、检索、删除、空结果、错误维度及双进程竞争测试
+R08,可替换性,四个 LLM，Embedding、VectorStore、Retriever、Reranker 各两种有效实现。关闭开关不计入,docs/03-plugin-system.md,M3-04,planning/tasks/M3-reliability.md#m3-04,切换向量空间产生重建提示，缺项、重复、伪造 ID 都有可观察的处理
+R08,可替换性,四个 LLM，Embedding、VectorStore、Retriever、Reranker 各两种有效实现。关闭开关不计入,docs/03-plugin-system.md,M3-05,planning/tasks/M3-reliability.md#m3-05,无需改业务代码，未运行的 Live 项不得显示成功
+R09,调度,并发召回，支持串行和独立超时。在线按策略降级，评估默认严格,docs/06-retrieval.md,M2-03,planning/tasks/M2-hybrid-mcp.md#m2-03,噪声文档占满未过滤榜单时仍能在目标集合检索，任一路失败不会放宽过滤
+R10,语言,中日文双字切分与标识符保留，专用分词器可插拔,docs/06-retrieval.md,M2-01,planning/tasks/M2-hybrid-mcp.md#m2-01,中日英和代码标识符用例通过，切换分词器后拒用旧索引
+R11,过滤,硬过滤在召回前执行，不能满足时明确失败，软偏好后置扩展,docs/06-retrieval.md,M2-03,planning/tasks/M2-hybrid-mcp.md#m2-03,噪声文档占满未过滤榜单时仍能在目标集合检索，任一路失败不会放宽过滤
+R12,候选预算,初始每路 30，融合留 20，RRF 常数 60，重排留 10，最终至多 5 条与 4096 tokens,docs/06-retrieval.md,M2-02,planning/tasks/M2-hybrid-mcp.md#m2-02,以 A/B 和 B/C 两路验证 B 居首，验证重复、单路和空列表
+R12,候选预算,初始每路 30，融合留 20，RRF 常数 60，重排留 10，最终至多 5 条与 4096 tokens,docs/06-retrieval.md,M2-04,planning/tasks/M2-hybrid-mcp.md#m2-04,替身用例改变候选次序可复盘，本地实际模型另作冒烟
+R12,候选预算,初始每路 30，融合留 20，RRF 常数 60，重排留 10，最终至多 5 条与 4096 tokens,docs/06-retrieval.md,M2-05,planning/tasks/M2-hybrid-mcp.md#m2-05,同一来源不重复计数，两个不同来源不丢，截断后的覆盖率按实际范围计算
+R13,上下文,仅合并同版重叠原文，截断后重新确定可见引用范围,docs/06-retrieval.md,M2-05,planning/tasks/M2-hybrid-mcp.md#m2-05,同一来源不重复计数，两个不同来源不丢，截断后的覆盖率按实际范围计算
+R14,解析坐标,规范化文本、版本、块与字符区间共同定位证据,docs/04-data-models.md,M0-01,planning/tasks/M0-foundation.md#m0-01,在未安装 Agent 和厂商 SDK 时导入 contracts，越界区间与重复字段被拒绝
+R14,解析坐标,规范化文本、版本、块与字符区间共同定位证据,docs/04-data-models.md,M1-01,planning/tasks/M1-first-rag.md#m1-01,混合文字、CRLF、emoji、空文件及标题嵌套用例通过
+R15,切分,递归切分和结构感知切分，初始长度 512、重叠 64 tokens,docs/05-ingestion.md,M1-02,planning/tasks/M1-first-rag.md#m1-02,超长块不会死循环，原文与检索文本分离，长度含增强内容
+R16,增强,用确定性标题上下文构造检索文本，原文保留。推迟模型增强,docs/05-ingestion.md,M1-02,planning/tasks/M1-first-rag.md#m1-02,超长块不会死循环，原文与检索文本分离，长度含增强内容
+R17,缓存,文件处理与 Chunk 向量分别复用，模型空间和处理指纹控制失效,docs/05-ingestion.md,M3-06,planning/tasks/M3-reliability.md#m3-06,相同文本在两份文档中只复用计算，引用仍区分，改模型强制向量重算
+R18,同步,ingest 不删源，sync 提供预览，不完整扫描禁止推导删除,docs/05-ingestion.md,M3-08,planning/tasks/M3-reliability.md#m3-08,目录不可读或扫描中断无批量删除，成功同步后旧内容不在当前结果中
+R19,恢复与发布,按文档检查点恢复，全部成功自动发布，部分失败保留草稿,docs/12-storage.md,M1-05,planning/tasks/M1-first-rag.md#m1-05,模拟存储失败，旧代次仍可读，正常导入能够看到阶段计数
+R19,恢复与发布,按文档检查点恢复，全部成功自动发布，部分失败保留草稿,docs/12-storage.md,M3-07,planning/tasks/M3-reliability.md#m3-07,分别在 Dense、Sparse、切换前后崩溃，重启无混代且不重复写入
+R19,恢复与发布,按文档检查点恢复，全部成功自动发布，部分失败保留草稿,docs/12-storage.md,M3-09,planning/tasks/M3-reliability.md#m3-09,导入含损坏文件的一批文档，全成功自动发布，部分发布保留失败更新的旧版
+R20,证据判断,规则优先，按需模型检查，校验结构与证据 ID,docs/07-agent-runtime.md,M5-03,planning/tasks/M5-agent.md#m5-03,空、冲突、无关高分证据、评估器坏 JSON 和越权 ID 各有测试
+R21,回复策略,默认有据部分作答并列缺口，支持严格模式，区分不足、冲突与故障,docs/07-agent-runtime.md,M5-01,planning/tasks/M5-agent.md#m5-01,伪造引用被拒绝，关闭生成后纯检索不初始化 LLM
+R21,回复策略,默认有据部分作答并列缺口，支持严格模式，区分不足、冲突与故障,docs/07-agent-runtime.md,M5-03,planning/tasks/M5-agent.md#m5-03,空、冲突、无关高分证据、评估器坏 JSON 和越权 ID 各有测试
+R22,指南交付,独立 SKILL.md，面向安装后使用项目的用户,docs/15-external-skill.md,M6-08,planning/tasks/M6-release.md#m6-08,MCP 读工具不依赖 Skill 或内置 Agent，示例能回读两份原文
+R23,指南选择,由外部客户端选择指南，服务内无注册、路由与执行,docs/15-external-skill.md,M6-08,planning/tasks/M6-release.md#m6-08,MCP 读工具不依赖 Skill 或内置 Agent，示例能回读两份原文
+R24,Agent 运行时,可卸载的 Python 工具循环，有明确预算。Pi 仅作设计参考,docs/07-agent-runtime.md,M5-02,planning/tasks/M5-agent.md#m5-02,超限或未知工具被拒绝，取消后不再发起调用，追踪数据不进入模型上下文
+R24,Agent 运行时,可卸载的 Python 工具循环，有明确预算。Pi 仅作设计参考,docs/07-agent-runtime.md,M5-04,planning/tasks/M5-agent.md#m5-04,最多两次检索，证据不足时依策略输出，卸载 Agent 后仍可 ingest 与 search
+R25,事件分发,进程内分发结构化事件，Agent 直接调用应用服务,docs/01-architecture.md,M0-04,planning/tasks/M0-foundation.md#m0-04,注入坏订阅者仍返回相同业务结果，检查错误、取消终态以及敏感哨兵值
+R25,事件分发,进程内分发结构化事件，Agent 直接调用应用服务,docs/01-architecture.md,M5-02,planning/tasks/M5-agent.md#m5-02,超限或未知工具被拒绝，取消后不再发起调用，追踪数据不进入模型上下文
+R26,MCP 传输,默认 Stdio，补充仅本机使用的 Streamable HTTP,docs/08-mcp-server.md,M2-06,planning/tasks/M2-hybrid-mcp.md#m2-06,stdout 无非协议日志，两个进程只初始化一份持久化实例，退出一个后另一个可用
+R26,MCP 传输,默认 Stdio，补充仅本机使用的 Streamable HTTP,docs/08-mcp-server.md,M6-01,planning/tasks/M6-release.md#m6-01,验证来源、版本冲突、未授权访问、HTTP 与 Stdio 同输入同语义
+R27,工具范围,默认七个只读工具，写入管理走 CLI 或受控管理入口,docs/08-mcp-server.md,M2-06,planning/tasks/M2-hybrid-mcp.md#m2-06,stdout 无非协议日志，两个进程只初始化一份持久化实例，退出一个后另一个可用
+R28,问答开关,search 直达检索。ask 同时要求开启 Agent 和显式允许该工具,docs/08-mcp-server.md,M2-06,planning/tasks/M2-hybrid-mcp.md#m2-06,stdout 无非协议日志，两个进程只初始化一份持久化实例，退出一个后另一个可用
+R28,问答开关,search 直达检索。ask 同时要求开启 Agent 和显式允许该工具,docs/08-mcp-server.md,M5-04,planning/tasks/M5-agent.md#m5-04,最多两次检索，证据不足时依策略输出，卸载 Agent 后仍可 ingest 与 search
+R29,响应,标准与紧凑两种视图，共用结构化结果与截断、降级指示,docs/08-mcp-server.md,M2-06,planning/tasks/M2-hybrid-mcp.md#m2-06,stdout 无非协议日志，两个进程只初始化一份持久化实例，退出一个后另一个可用
+R30,外部客户端,优先 Codex 与 Claude Code，指南缺席不影响使用。首版不验收 Pi,docs/15-external-skill.md,M2-07,planning/tasks/M2-hybrid-mcp.md#m2-07,在项目端关闭 Agent 与生成模型，分别列集合、查询、回读和查 Trace，未执行的格子注明待测
+R30,外部客户端,优先 Codex 与 Claude Code，指南缺席不影响使用。首版不验收 Pi,docs/15-external-skill.md,M6-08,planning/tasks/M6-release.md#m6-08,MCP 读工具不依赖 Skill 或内置 Agent，示例能回读两份原文
+R31,数据集,版本化 JSONL，真实问题经授权和人工核对后加入,docs/09-evaluation.md,M4-03,planning/tasks/M4-evaluation.md#m4-03,检查故意写入的答案标记未进入检索请求，过期或越界标注列出原因
+R32,评估接口,统一 BaseEvaluator 和带命名空间的指标字典。首版实现 Custom，预留 Ragas 与 DeepEval,docs/09-evaluation.md,M4-04,planning/tasks/M4-evaluation.md#m4-04,微型样本得出约定值，缺少参考字段时 skipped，单位、方向、有效分母齐全
+R33,证据粒度,按同一文档版本合并多个可见区间后计算覆盖，重叠不重复计分,docs/09-evaluation.md,M4-04,planning/tasks/M4-evaluation.md#m4-04,微型样本得出约定值，缺少参考字段时 skipped，单位、方向、有效分母齐全
+R34,分母,有答案与无答案分开评估，过期标注和执行失败单列,docs/09-evaluation.md,M4-03,planning/tasks/M4-evaluation.md#m4-03,检查故意写入的答案标记未进入检索请求，过期或越界标注列出原因
+R34,分母,有答案与无答案分开评估，过期标注和执行失败单列,docs/09-evaluation.md,M4-04,planning/tasks/M4-evaluation.md#m4-04,微型样本得出约定值，缺少参考字段时 skipped，单位、方向、有效分母齐全
+R35,回归,支持 Baseline 逐题比较。真实模型的 CI 质量门槛暂缓,docs/09-evaluation.md,M4-05,planning/tasks/M4-evaluation.md#m4-05,构造一改善一退化，逐题定位，分母不同比较列出不相交案例
+R36,低侵入,Runner 显式注入 Tracer，可切换 NoOp，观测失败不改变业务结果,docs/10-observability.md,M0-04,planning/tasks/M0-foundation.md#m0-04,注入坏订阅者仍返回相同业务结果，检查错误、取消终态以及敏感哨兵值
+R36,低侵入,Runner 显式注入 Tracer，可切换 NoOp，观测失败不改变业务结果,docs/10-observability.md,M1-06,planning/tasks/M1-first-rag.md#m1-06,重启后回读片段和版本一致，无结果有结束事件，Agent 未加载
+R37,存储,SQLite 为本地查询主记录，可选导出结构化 JSONL,docs/10-observability.md,M4-01,planning/tasks/M4-evaluation.md#m4-01,导出前检查敏感哨兵值，清理后旧 Trace 仍能显示允许的元数据
+R38,采集深度,Standard 与 Debug 分层，默认脱敏，敏感正文需另外授权,docs/10-observability.md,M0-04,planning/tasks/M0-foundation.md#m0-04,注入坏订阅者仍返回相同业务结果，检查错误、取消终态以及敏感哨兵值
+R38,采集深度,Standard 与 Debug 分层，默认脱敏，敏感正文需另外授权,docs/10-observability.md,M4-02,planning/tasks/M4-evaluation.md#m4-02,使用受控重排数据，查到跌出 Top-K 的片段，跳过和失败文档有原因
+R39,管理界面,七个基础页面覆盖组件、数据、任务、检索、追踪和评估,docs/11-dashboard.md,M6-02,planning/tasks/M6-release.md#m6-02,外部插件新字段自动展示，卸载后历史指标可读，未知字段无法执行脚本
+R39,管理界面,七个基础页面覆盖组件、数据、任务、检索、追踪和评估,docs/11-dashboard.md,M6-03,planning/tasks/M6-release.md#m6-03,页面刷新不重复提交，权限错误不会显示删除建议，emoji 的高亮区间正确
+R39,管理界面,七个基础页面覆盖组件、数据、任务、检索、追踪和评估,docs/11-dashboard.md,M6-04,planning/tasks/M6-release.md#m6-04,演示从失败结果定位首个淘汰阶段，并解释原文已清理状态
+R39,管理界面,七个基础页面覆盖组件、数据、任务、检索、追踪和评估,docs/11-dashboard.md,M6-05,planning/tasks/M6-release.md#m6-05,Playwright 从退化题到 Trace 到原文，API 版本变化触发类型检查
+R40,复盘,瀑布、排名变化、各阶段的证据检查与原文定位,docs/11-dashboard.md,M4-02,planning/tasks/M4-evaluation.md#m4-02,使用受控重排数据，查到跌出 Top-K 的片段，跳过和失败文档有原因
+R40,复盘,瀑布、排名变化、各阶段的证据检查与原文定位,docs/11-dashboard.md,M6-04,planning/tasks/M6-release.md#m6-04,演示从失败结果定位首个淘汰阶段，并解释原文已清理状态
+R41,刷新,使用本地轮询，终态停止，实时推送推迟,docs/11-dashboard.md,M6-02,planning/tasks/M6-release.md#m6-02,外部插件新字段自动展示，卸载后历史指标可读，未知字段无法执行脚本
+R41,刷新,使用本地轮询，终态停止，实时推送推迟,docs/11-dashboard.md,M6-04,planning/tasks/M6-release.md#m6-04,演示从失败结果定位首个淘汰阶段，并解释原文已清理状态
+R42,语言栈,后端与 Agent 使用 Python，FastAPI 接口，React、TypeScript、Vite 前端,docs/01-architecture.md,M0-01,planning/tasks/M0-foundation.md#m0-01,在未安装 Agent 和厂商 SDK 时导入 contracts，越界区间与重复字段被拒绝
+R42,语言栈,后端与 Agent 使用 Python，FastAPI 接口，React、TypeScript、Vite 前端,docs/01-architecture.md,M5-02,planning/tasks/M5-agent.md#m5-02,超限或未知工具被拒绝，取消后不再发起调用，追踪数据不进入模型上下文
+R42,语言栈,后端与 Agent 使用 Python，FastAPI 接口，React、TypeScript、Vite 前端,docs/01-architecture.md,M6-01,planning/tasks/M6-release.md#m6-01,验证来源、版本冲突、未授权访问、HTTP 与 Stdio 同输入同语义
+R42,语言栈,后端与 Agent 使用 Python，FastAPI 接口，React、TypeScript、Vite 前端,docs/01-architecture.md,M6-02,planning/tasks/M6-release.md#m6-02,外部插件新字段自动展示，卸载后历史指标可读，未知字段无法执行脚本
+R43,动态展示,按展示 Schema 和历史快照渲染，未知字段安全回退,docs/11-dashboard.md,M4-01,planning/tasks/M4-evaluation.md#m4-01,导出前检查敏感哨兵值，清理后旧 Trace 仍能显示允许的元数据
+R43,动态展示,按展示 Schema 和历史快照渲染，未知字段安全回退,docs/11-dashboard.md,M6-02,planning/tasks/M6-release.md#m6-02,外部插件新字段自动展示，卸载后历史指标可读，未知字段无法执行脚本
+R44,代码组织,模块化单体，Python 主包加前端，契约与实现单向依赖,docs/01-architecture.md,M0-01,planning/tasks/M0-foundation.md#m0-01,在未安装 Agent 和厂商 SDK 时导入 contracts，越界区间与重复字段被拒绝
+R45,进程,同一工作区单个核心实例持有写入权，多个入口复用,docs/01-architecture.md,M1-04,planning/tasks/M1-first-rag.md#m1-04,执行插入、重入、检索、删除、空结果、错误维度及双进程竞争测试
+R45,进程,同一工作区单个核心实例持有写入权，多个入口复用,docs/01-architecture.md,M2-06,planning/tasks/M2-hybrid-mcp.md#m2-06,stdout 无非协议日志，两个进程只初始化一份持久化实例，退出一个后另一个可用
+R45,进程,同一工作区单个核心实例持有写入权，多个入口复用,docs/01-architecture.md,M6-01,planning/tasks/M6-release.md#m6-01,验证来源、版本冲突、未授权访问、HTTP 与 Stdio 同输入同语义
+R46,交付,源码、附带静态资源的 Python 包及可选 Dockerfile,docs/14-deployment.md,M6-07,planning/tasks/M6-release.md#m6-07,无 Node 环境可浏览七页，重建容器数据保留，移除可选依赖基础功能仍通过
+R47,测试,单元、性质、契约、集成、端到端与安装冒烟分层验证,docs/13-testing.md,M0-05,planning/tasks/M0-foundation.md#m0-05,全新临时环境运行示例并关闭追踪再跑一次，返回值一致
+R47,测试,单元、性质、契约、集成、端到端与安装冒烟分层验证,docs/13-testing.md,M6-09,planning/tasks/M6-release.md#m6-09,阻断项无失败，未做真实验证的功能不能宣称已支持，不自动发布或上传诊断
+R48,真实程度,分别报告 Fake、Fixture、Live。没有凭据时标为未验证,docs/13-testing.md,M3-05,planning/tasks/M3-reliability.md#m3-05,无需改业务代码，未运行的 Live 项不得显示成功
+R49,边界测试,自动检查依赖方向，外部插件通过完整契约与展示测试,docs/13-testing.md,M0-03,planning/tasks/M0-foundation.md#m0-03,测试重名、缺字段、取消、序列化和复用，不兼容配置在模型调用前拦截
+R49,边界测试,自动检查依赖方向，外部插件通过完整契约与展示测试,docs/13-testing.md,M3-05,planning/tasks/M3-reliability.md#m3-05,无需改业务代码，未运行的 Live 项不得显示成功
+R49,边界测试,自动检查依赖方向，外部插件通过完整契约与展示测试,docs/13-testing.md,M6-02,planning/tasks/M6-release.md#m6-02,外部插件新字段自动展示，卸载后历史指标可读，未知字段无法执行脚本
+R50,端到端类型,Pydantic 与 OpenAPI 生成前端类型，运行时校验动态数据,docs/11-dashboard.md,M6-01,planning/tasks/M6-release.md#m6-01,验证来源、版本冲突、未授权访问、HTTP 与 Stdio 同输入同语义
+R50,端到端类型,Pydantic 与 OpenAPI 生成前端类型，运行时校验动态数据,docs/11-dashboard.md,M6-02,planning/tasks/M6-release.md#m6-02,外部插件新字段自动展示，卸载后历史指标可读，未知字段无法执行脚本
+R50,端到端类型,Pydantic 与 OpenAPI 生成前端类型，运行时校验动态数据,docs/11-dashboard.md,M6-05,planning/tasks/M6-release.md#m6-05,Playwright 从退化题到 Trace 到原文，API 版本变化触发类型检查
+R51,持续集成,GitHub Actions 区分 PR、主分支和发布候选，正式发布人工触发,docs/13-testing.md,M0-05,planning/tasks/M0-foundation.md#m0-05,全新临时环境运行示例并关闭追踪再跑一次，返回值一致
+R51,持续集成,GitHub Actions 区分 PR、主分支和发布候选，正式发布人工触发,docs/13-testing.md,M6-09,planning/tasks/M6-release.md#m6-09,阻断项无失败，未做真实验证的功能不能宣称已支持，不自动发布或上传诊断
+R52,工程规范,Ruff、Pyright、TS strict、格式与锁文件。开发代理规范由项目所有者维护,docs/13-testing.md,M0-05,planning/tasks/M0-foundation.md#m0-05,全新临时环境运行示例并关闭追踪再跑一次，返回值一致
+R52,工程规范,Ruff、Pyright、TS strict、格式与锁文件。开发代理规范由项目所有者维护,docs/13-testing.md,M6-05,planning/tasks/M6-release.md#m6-05,Playwright 从退化题到 Trace 到原文，API 版本变化触发类型检查
+R53,交付边界,首版完成端到端工程框架，接口预留和已实现能力分别列出,docs/00-overview.md,M6-09,planning/tasks/M6-release.md#m6-09,阻断项无失败，未做真实验证的功能不能宣称已支持，不自动发布或上传诊断
+R54,开发节奏,M0 至 M6 分阶段交付，任务可按直接依赖并行,docs/16-development-roadmap.md,M0-01,planning/tasks/M0-foundation.md#m0-01,在未安装 Agent 和厂商 SDK 时导入 contracts，越界区间与重复字段被拒绝
+R54,开发节奏,M0 至 M6 分阶段交付，任务可按直接依赖并行,docs/16-development-roadmap.md,M2-07,planning/tasks/M2-hybrid-mcp.md#m2-07,在项目端关闭 Agent 与生成模型，分别列集合、查询、回读和查 Trace，未执行的格子注明待测
+R54,开发节奏,M0 至 M6 分阶段交付，任务可按直接依赖并行,docs/16-development-roadmap.md,M6-09,planning/tasks/M6-release.md#m6-09,阻断项无失败，未做真实验证的功能不能宣称已支持，不自动发布或上传诊断
+R55,体验模式,Demo、Local、Cloud 三种入口，测试替身独立隔离,docs/02-configuration.md,M0-02,planning/tasks/M0-foundation.md#m0-02,覆盖顺序测试通过，关闭云端后删除密钥仍可启动，输出不泄漏原值
+R55,体验模式,Demo、Local、Cloud 三种入口，测试替身独立隔离,docs/02-configuration.md,M6-06,planning/tasks/M6-release.md#m6-06,断网且模型已缓存可运行，未缓存显示准备方法，导出不含秘密或原文
+R56,用户反馈,GitHub 上提供可复现样例与自愿反馈模板，脱敏诊断由用户决定分享,docs/14-deployment.md,M2-07,planning/tasks/M2-hybrid-mcp.md#m2-07,在项目端关闭 Agent 与生成模型，分别列集合、查询、回读和查 Trace，未执行的格子注明待测
+R56,用户反馈,GitHub 上提供可复现样例与自愿反馈模板，脱敏诊断由用户决定分享,docs/14-deployment.md,M6-06,planning/tasks/M6-release.md#m6-06,断网且模型已缓存可运行，未缓存显示准备方法，导出不含秘密或原文
+R56,用户反馈,GitHub 上提供可复现样例与自愿反馈模板，脱敏诊断由用户决定分享,docs/14-deployment.md,M6-09,planning/tasks/M6-release.md#m6-09,阻断项无失败，未做真实验证的功能不能宣称已支持，不自动发布或上传诊断
+R57,规格交付,模块规格、里程碑、任务依赖、验收与决策索引可以相互查找,docs/16-development-roadmap.md,M6-09,planning/tasks/M6-release.md#m6-09,阻断项无失败，未做真实验证的功能不能宣称已支持，不自动发布或上传诊断

@@ -1,0 +1,31 @@
+# 13 · 测试矩阵与持续集成
+
+**测试目标**　证明可替换性、数据一致性、追踪与客户端行为。第一版不按全局覆盖率数字判定质量。测试入口名为拟定的仓库命令，见 [验收矩阵](../planning/acceptance-criteria.md)。
+
+| 层次 | 关键测试 | 可重复条件 |
+|---|---|---|
+| Unit / Property | RRF 去重与稳定并列，覆盖率单调性，分块无死循环，令牌预算 | 固定输入与种子 |
+| Contract | 同一套契约套入多个 Provider，能力差异与不支持操作显式处理 | 替身、真实本地实现和远程冒烟分别记录 |
+| Integration | 导入、跳过、更新、删除、同步失败、发布、断点、降级 | 临时工作区与可控故障 |
+| E2E | Stdio 与 HTTP 检索和回读，Playwright 追溯到原文，Agent 关闭和补检 | 模拟协议客户端加实际双客户端清单 |
+| Smoke | 干净环境安装 wheel、启动 UI、跑样例、检查 CLI、容器和退出 | 使用构建产物，禁止源码路径掩盖缺失资源 |
+
+## Provider 证据
+
+- Fake 阶段提供最小确定性向量与生成响应。HTTP Fixture 阶段覆盖格式、分块流、429、超时、取消和错误脱敏。所有普通测试装好依赖后可断网运行。
+- Live 通过显式标记运行，逐一验证 Azure OpenAI、OpenAI、DeepSeek、本地 Ollama。记录模型或部署、日期、结果与错误种类，密钥缺失记录未验证。每个模型只对声明的能力验收。两种向量编码器、存储、召回、重排也分别验证真实切换。
+- 测试用独立插件放在内置组件目录之外，仅改本地配置完成注册、执行、Trace、Dashboard 展示与评估。通过依赖图检查阻止 core 引入供应商、网页、Agent 和 MCP 包。最小环境不安装 Agent、Ragas 或 DeepEval。
+
+## 持续集成
+
+| 触发 | 必须通过 | 仅报告 |
+|---|---|---|
+| PR | Ruff、Pyright、ESLint、TS strict、格式检查、API 生成无漂移、架构约束、单元、契约与集成 | 覆盖率趋势 |
+| 主分支 | PR 检查、确定性回归样例、浏览器 E2E、MCP 协议测试、wheel 与镜像构建 | 真实模型检索指标差异 |
+| 发布候选 | 干净安装、可选依赖隔离、双客户端四组手测记录、真实 Provider 状态、静态资产与 Docker 冒烟 | 未验证项明确披露，不能标为通过 |
+
+开发建议采用 uv、pytest、pytest-asyncio、pytest-cov、import-linter 或 AST 约束，前端采用 pnpm、Vitest、Playwright、ESLint、Prettier。锁文件跟随仓库。正式发布由人工触发。仅对确定性不变量设置阻断，真实模型质量阈值留到测试集稳定后。
+
+---
+
+[返回总览](../README.md) · [决策记录](../planning/decision-record.md) · [验收矩阵](../planning/acceptance-criteria.md)

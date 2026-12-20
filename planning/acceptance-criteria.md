@@ -1,0 +1,55 @@
+# 验收矩阵
+
+共 19 个跨任务场景，状态均为**待项目实现后验证**。可单独运行的评分样例只覆盖 AC13 的部分计算。逐任务的细化条件见 [任务表](tasks.csv)。
+
+| 场景 | 操作或故障注入 | 通过条件 | 对应任务 |
+| --- | --- | --- | --- |
+| AC01 · 核心隔离 | 无 Agent 和云 SDK 的最小环境，注册独立插件，切换 NoOp 并注入失败订阅者 | 插件可执行，正常和关闭观测时业务输出相同，错误可诊断 | [M0-01](tasks/M0-foundation.md#m0-01)、[M0-03](tasks/M0-foundation.md#m0-03)、[M0-04](tasks/M0-foundation.md#m0-04)、[M0-05](tasks/M0-foundation.md#m0-05) |
+| AC02 · 配置 | 关闭云端后删除密钥，再增加未知字段和不支持的能力 | 前者启动成功，后者按字段报错。摘要中无秘密 | [M0-02](tasks/M0-foundation.md#m0-02)、[M0-03](tasks/M0-foundation.md#m0-03) |
+| AC03 · 定位 | 含 CRLF、组合字符、emoji 与嵌套标题的文档切分后回读 | 正文与规范化文本的区间逐字相等，无标题增强泄漏 | [M1-01](tasks/M1-first-rag.md#m1-01)、[M1-02](tasks/M1-first-rag.md#m1-02)、[M1-06](tasks/M1-first-rag.md#m1-06) |
+| AC04 · 持久化 | 缓存模型后离线导入。重启持久存储，再用同一夹具验证内存存储 | 持久版能复读，两个实现遵循同一搜索契约，写入故障不污染旧代次 | [M1-03](tasks/M1-first-rag.md#m1-03)、[M1-04](tasks/M1-first-rag.md#m1-04)、[M1-05](tasks/M1-first-rag.md#m1-05) |
+| AC05 · 混合召回 | Dense 返回 A、B，BM25 返回 B、C。再令一路超时、两路失败、过滤后为空 | B 融合第一。另三种状态依次为可选路降级、错误、成功零命中 | [M2-01](tasks/M2-hybrid-mcp.md#m2-01)、[M2-02](tasks/M2-hybrid-mcp.md#m2-02)、[M2-03](tasks/M2-hybrid-mcp.md#m2-03) |
+| AC06 · 重排与预算 | 用重排替身颠倒候选，再截断同版重叠片段 | 前后排名和截断原因可查，引用范围与可见文本相符 | [M2-04](tasks/M2-hybrid-mcp.md#m2-04)、[M2-05](tasks/M2-hybrid-mcp.md#m2-05) |
+| AC07 · 首批试用 | 关闭生成和 Agent，不装指南。两种客户端各走 Stdio 查询、回读，再试越权集合 | 默认七个工具，成功返回原文与根 ID，拒绝越权，无导入和删除工具 | [M2-06](tasks/M2-hybrid-mcp.md#m2-06)、[M2-07](tasks/M2-hybrid-mcp.md#m2-07) |
+| AC08 · 格式与复用 | 导入 HTML、文本 PDF、扫描 PDF，重跑，再仅改变分词器 | 脚本未执行，扫描 PDF 失败明确，未变不重复编码，更换分词器时只重建稀疏索引 | [M3-01](tasks/M3-reliability.md#m3-01)、[M3-06](tasks/M3-reliability.md#m3-06) |
+| AC09 · Provider | 同一用例仅改配置轮换四种 LLM、两种 Embedding、两种存储、两种召回和两种重排 | 返回契约一致。真实调用逐项列证据，向量空间变化触发重建提示 | [M3-02](tasks/M3-reliability.md#m3-02)、[M3-03](tasks/M3-reliability.md#m3-03)、[M3-04](tasks/M3-reliability.md#m3-04)、[M3-05](tasks/M3-reliability.md#m3-05) |
+| AC10 · 崩溃恢复 | 分别在两类索引写后、发布指针切换前后中断，再恢复两次 | 只读到完整旧版或新版。无重复向量，部分失败留草稿，全部成功自动发布 | [M3-07](tasks/M3-reliability.md#m3-07)、[M3-09](tasks/M3-reliability.md#m3-09) |
+| AC11 · 同步保护 | 删除一个源文件后执行 ingest、sync 预览、扫描中断与完整同步 | 仅最后一次产生正式删除，影响范围受来源绑定限制 | [M3-08](tasks/M3-reliability.md#m3-08) |
+| AC12 · 双链路 | 混合导入跳过项和失败项。构造已召回但被重排淘汰的证据 | 能按 ID 找到文件状态、耗时、候选分布、排名变化及首次淘汰原因 | [M4-01](tasks/M4-evaluation.md#m4-01)、[M4-02](tasks/M4-evaluation.md#m4-02) |
+| AC13 · 评分隔离 | 运行微型样例，另加入过期版本、重复案例和标注哨兵 | 样例指标与 expected.json 相符，错误单列，检索输入无标注字段 | [M4-03](tasks/M4-evaluation.md#m4-03)、[M4-04](tasks/M4-evaluation.md#m4-04) |
+| AC14 · 回归报告 | 固定数据与快照，改变一个变量，引入一题执行失败 | 逐题差异可回溯，单列有效分母与错误，禁止缺失项按零比较 | [M4-05](tasks/M4-evaluation.md#m4-05) |
+| AC15 · 问答 | 测试充分、缺一项、冲突、无答案、无效工具和重复改写 | 只允许一次补检。部分与严格策略明确，答复仅引用实际证据，关掉 Agent 后 Basic 可用 | [M5-01](tasks/M5-agent.md#m5-01)、[M5-02](tasks/M5-agent.md#m5-02)、[M5-03](tasks/M5-agent.md#m5-03)、[M5-04](tasks/M5-agent.md#m5-04) |
+| AC16 · 后台与管理 | 并发打开管理入口与客户端，接入陌生插件并移除，在文档页导入和重试 | 单写者，历史字段可读，危险文本不执行，刷新不重复提交任务 | [M6-01](tasks/M6-release.md#m6-01)、[M6-02](tasks/M6-release.md#m6-02)、[M6-03](tasks/M6-release.md#m6-03) |
+| AC17 · 界面复盘 | 在浏览器从退化案例进入 Trace，再打开原文。切入终态和后台页 | 七页均可访问，排名与原文相符，终态轮询停止，类型生成无漂移 | [M6-04](tasks/M6-release.md#m6-04)、[M6-05](tasks/M6-release.md#m6-05) |
+| AC18 · 发行物 | 仓库外安装 wheel，移除 Node，复测 Docker 持久卷和诊断导出 | 页面静态资源齐全，重建后数据在，导出不含哨兵且无自动上传 | [M6-06](tasks/M6-release.md#m6-06)、[M6-07](tasks/M6-release.md#m6-07) |
+| AC19 · 发行审核 | 有无独立指南各执行双客户端双传输场景，核对 Live 与 CI 报告 | 四格逐项有版本与结果，未测不标支持，维护者决定是否公开 | [M6-08](tasks/M6-release.md#m6-08)、[M6-09](tasks/M6-release.md#m6-09) |
+
+## 客户端验收记录
+
+| 客户端 | 传输 | 最早验收 | 版本与日期 | 无指南 | 有指南 | 证据 |
+| --- | --- | --- | --- | --- | --- | --- |
+| Codex | Stdio | M2，M6 复测 | 待填 | 待测 | 待测 | 待填 |
+| Codex | Streamable HTTP | M6 | 待填 | 待测 | 待测 | 待填 |
+| Claude Code | Stdio | M2，M6 复测 | 待填 | 待测 | 待测 | 待填 |
+| Claude Code | Streamable HTTP | M6 | 待填 | 待测 | 待测 | 待填 |
+
+M2 仅需 Stdio 无指南两格。M6 还要测试两种传输下的独立指南及无指南使用。每项保留连接、工具发现、检索、回读、Trace ID 和关闭 Agent 后的结果。
+
+## 模型验收记录
+
+| LLM 后端 | Fake | Fixture | Live | 需记录 |
+| --- | --- | --- | --- | --- |
+| Azure OpenAI | 待测 | 待测 | 待测 | 模型或部署、日期、能力、用例、错误类别 |
+| OpenAI | 待测 | 待测 | 待测 | 模型或部署、日期、能力、用例、错误类别 |
+| DeepSeek | 待测 | 待测 | 待测 | 模型或部署、日期、能力、用例、错误类别 |
+| Ollama | 待测 | 待测 | 待测 | 模型或部署、日期、能力、用例、错误类别 |
+
+Fixture 只能证明预设响应可处理。对没有凭据的模型保留未验证状态。完整首版需要四项 LLM 的 Live 证据。真实调用前显式配置服务和预算。
+
+## 执行入口
+
+- 本规格包可直接执行 `python examples/check_fixture.py`。
+- 以下命令是开发仓库拟提供的入口。普通测试 `uv run pytest -m "not live"`，指定真实 Provider 后显式运行 `uv run pytest -m live`，浏览器测试 `pnpm --dir frontend exec playwright test`。
+- 为每次验收保存构建版本、配置摘要、平台、日期、输入、实际结果、断言与失败原因。涉及真实用户时只保留获得同意的脱敏信息。
+
+[测试分层](../docs/13-testing.md) · [外部使用指南](../docs/15-external-skill.md) · [首页](../README.md)

@@ -1,0 +1,4 @@
+{"case_id": "q01", "stage": "context", "results": [{"document_version_id": "demo-a-v1", "start_char": 19, "end_char": 27}, {"document_version_id": "demo-a-v1", "start_char": 26, "end_char": 35}]}
+{"case_id": "q02", "stage": "context", "results": [{"document_version_id": "demo-a-v1", "start_char": 19, "end_char": 35}]}
+{"case_id": "q03", "stage": "context", "results": [{"document_version_id": "demo-b-v1", "start_char": 19, "end_char": 33}]}
+{"case_id": "q04", "stage": "context", "results": []}
