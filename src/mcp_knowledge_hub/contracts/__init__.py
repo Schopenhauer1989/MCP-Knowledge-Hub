@@ -1,5 +1,6 @@
 from .documents import (
     Chunk,
+    ChunkSet,
     Document,
     DocumentBlock,
     DocumentVersion,
@@ -22,6 +23,7 @@ __all__ = [
     "TraceEvent",
     "Candidate",
     "Chunk",
+    "ChunkSet",
     "ContextItem",
     "Query",
     "QueryResult",

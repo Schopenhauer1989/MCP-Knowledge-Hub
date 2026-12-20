@@ -18,6 +18,12 @@
 - Structure-aware 默认保留标题路径，以章节组织 Block。代码与表格尽量不跨块拆开，过长时保留表头或代码上下文并记录切分原因。实际输入还要预留标题增强与模型特殊 Token 的空间。
 - HTML 不执行脚本、不自动下载外部资源。没有文本层的 PDF 返回 `no_text_layer`，不把空内容当作成功导入。通用 TXT 允许只有段落。LLM 内容增强和 OCR 均为后续。
 
+### 配置与计数
+
+通过 `bootstrap.build_splitter(config, counter).split(version)` 得到 Chunk Set。`ingestion.splitter.provider` 选择 `recursive` 或 `structure_aware`。`ingestion.transform` 从 `metadata_enrichment` 改为 `none` 只关闭标题增强。两种策略都在章节切换处停止重叠，块间尽量重用完整块，超长块内缩短重叠以保证新增正文。结构感知模式在超长表格或代码的续片中补充表头或代码上下文，`metadata.split_reason` 记录原因。
+
+计数器必须按目标模型实际预处理计数，禁用截断。用 `add_special_tokens=True` 核对完整检索输入，用 `False` 计算重叠正文。实际预算取配置和 `max_input_tokens` 的较小值。计数器的 `fingerprint` 应随分词器修订或计数规则变化，以隔离切分产物。标题路径保存在 `metadata.heading_path`，回读时只拼接来源区间。
+
 ## 缓存失效与同步
 
 | 变化 | 最少需要重算 |

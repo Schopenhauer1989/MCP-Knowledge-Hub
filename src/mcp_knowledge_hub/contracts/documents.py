@@ -100,3 +100,22 @@ class Chunk(Excerpt):
 
     def verify_source(self, version: DocumentVersion) -> tuple[str, ...]:
         return self._verify(version, self.original_text)
+
+
+class ChunkSet(Contract):
+    id: str
+    document_version_id: str
+    splitter_fingerprint: str
+    chunks: tuple[Chunk, ...]
+
+    @model_validator(mode="after")
+    def check_membership(self) -> Self:
+        if any(
+            chunk.chunk_set_id != self.id
+            or chunk.document_version_id != self.document_version_id
+            for chunk in self.chunks
+        ):
+            raise ValueError("chunk belongs to another set or version")
+        if len({chunk.id for chunk in self.chunks}) != len(self.chunks):
+            raise ValueError("duplicate chunk ID")
+        return self

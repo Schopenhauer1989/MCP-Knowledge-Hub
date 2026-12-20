@@ -78,15 +78,15 @@ class Providers(Settings):
 
 
 class Splitter(Settings):
-    provider: str = "structure_aware"
+    provider: Literal["structure_aware", "recursive"] = "structure_aware"
     chunk_size: PositiveInt = 512
     overlap: NonNegativeInt = 64
-    unit: str = "tokens"
+    unit: Literal["tokens"] = "tokens"
 
 
 class Ingestion(Settings):
     splitter: Splitter = Splitter()
-    transform: str = "metadata_enrichment"
+    transform: Literal["metadata_enrichment", "none"] = "metadata_enrichment"
     cache: list[str] = ["file", "embedding"]
     publish: str = "auto_on_all_success"
 

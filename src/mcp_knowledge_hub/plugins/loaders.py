@@ -40,6 +40,7 @@ def _markdown(text: str) -> Iterator[DocumentBlock]:
         offsets.append(offsets[-1] + len(line))
     tokens = (
         markdown_it.MarkdownIt("commonmark", {"inline_definitions": True})
+        .enable("table")
         .disable("inline")
         .parse(text)
     )
@@ -65,6 +66,8 @@ def _markdown_blocks(
             kind = "heading"
         elif node.type in {"fence", "code_block"}:
             kind = "code"
+        elif node.type == "table":
+            kind = "table"
         yield DocumentBlock(
             block_id=str(offsets[first]),
             kind=kind,
@@ -88,7 +91,7 @@ class Loader:
         key = relative.as_posix()
         suffix = relative.suffix.lower()
         if suffix in {".md", ".markdown"}:
-            parser_fingerprint = f"markdown/1+markdown-it-py/{markdown_it.__version__}"
+            parser_fingerprint = f"markdown/2+markdown-it-py/{markdown_it.__version__}"
             parse_blocks = _markdown
         elif suffix == ".txt":
             parser_fingerprint = "txt/1"

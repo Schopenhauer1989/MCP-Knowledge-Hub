@@ -5,6 +5,7 @@ from typing import Any
 
 from pydantic import ValidationError
 
+from ..core.splitting import Splitter, TokenCounter
 from .registry import Registry as Registry
 from .schema import Config
 from .sources import ENV_PREFIX, load_layers
@@ -114,3 +115,14 @@ def _check_components(config: Config, env: Mapping[str, str]) -> None:
             )
         if key and not env.get(key, "").strip():
             raise ConfigError(f"{path}.api_key_env", f"missing credential in {key}")
+
+
+def build_splitter(config: Config, counter: TokenCounter) -> Splitter:
+    settings = config.ingestion.splitter
+    return Splitter(
+        settings.provider,
+        settings.chunk_size,
+        settings.overlap,
+        config.ingestion.transform,
+        counter,
+    )
