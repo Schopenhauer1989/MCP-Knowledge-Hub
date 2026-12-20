@@ -1,0 +1,214 @@
+import io
+import json
+import math
+import subprocess
+import sys
+import urllib.request
+from pathlib import Path
+
+import pytest
+
+from mcp_knowledge_hub.bootstrap import ConfigError, Registry, resolve_config
+from mcp_knowledge_hub.contracts import ContractError, ExecutionContext
+from mcp_knowledge_hub.interfaces.cli import main
+
+
+def test_prepare_model_previews_pinned_download_without_writes(tmp_path: Path):
+    cache = tmp_path / "cache"
+    preview = subprocess.check_output(
+        ["knowledge-hub", "prepare-model", "--cache-dir", cache], text=True
+    )
+    plan = json.loads(preview)
+    assert plan["model"] == "Xenova/bge-small-zh-v1.5"
+    assert plan["revision"] == "75c43b069aac4d136ba6bc1122f995fedcfd2781"
+    assert plan["bytes"] == 95_291_002
+    assert Path(plan["cache"]) == cache / plan["model"] / plan["revision"]
+    assert plan["required"] == ["tokenizer.json", "onnx/model.onnx"]
+    assert not cache.exists()
+
+
+def test_corrupt_download_never_replaces_cache(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+):
+    monkeypatch.setattr(
+        sys,
+        "argv",
+        ["knowledge-hub", "prepare-model", "--cache-dir", str(tmp_path), "--download"],
+    )
+    monkeypatch.setattr(
+        urllib.request, "urlopen", lambda *a, **kw: io.BytesIO(b"truncated")
+    )
+    assert main() == 1
+    plan, error = map(json.loads, capsys.readouterr().out.splitlines())
+    assert error["code"] == "MODEL_UNAVAILABLE"
+    assert "tokenizer.json" in error["safe_message"]
+    assert "prepare-model --download" in error["safe_message"]
+    assert not any(p.is_file() for p in Path(plan["cache"]).rglob("*"))
+
+
+PROFILES = Path(__file__).resolve().parents[1] / "examples/config"
+CTX = ExecutionContext(trace_id="ac04")
+PROVIDERS = ["test", pytest.param("local", marks=pytest.mark.live)]
+
+
+@pytest.mark.parametrize("profile", PROVIDERS)
+def test_embedding_contract(profile: str):
+    config = resolve_config(PROFILES / f"{profile}.yaml", environ={})
+    texts = [
+        "超时重试三次",
+        "guide",
+        "检查网络",
+        "guide",
+        "更新配置",
+        "东京",
+        "日志",
+        "中文",
+        "结束",
+    ]
+    with Registry(config) as registry:
+        encoder = registry.embedding()
+        assert 1 < encoder.batch_size < len(texts)
+        docs = encoder.embed_documents(texts, CTX)
+        assert not isinstance(docs, ContractError)
+        assert len(docs) == len(texts)
+        assert encoder.embed_documents([], CTX) == ()
+        assert len({doc.values for doc in docs}) == len(set(texts))
+        for text, doc in zip(texts, docs, strict=True):
+            query = encoder.embed_query(text, CTX)
+            assert not isinstance(query, ContractError)
+            assert doc.space == query.space == encoder.space
+            assert len(doc.values) == len(query.values) == doc.space.dimension
+            assert math.hypot(*doc.values) == pytest.approx(1)
+            assert math.dist(doc.values, query.values) < 1e-5
+        print(profile, encoder.space, encoder.batch_size, len(docs))
+    if profile == "test":
+        with Registry(config) as other:
+            assert other.embedding().embed_documents(texts, CTX) == docs
+
+
+@pytest.mark.parametrize("profile", PROVIDERS)
+def test_input_limit_includes_special_tokens_even_in_last_batch(profile: str):
+    config = resolve_config(PROFILES / f"{profile}.yaml", environ={})
+    with Registry(config) as registry:
+        encoder = registry.embedding()
+        limit = encoder.max_input_tokens
+        boundary = "中" * (limit - (2 if profile == "local" else 0))
+        accepted = encoder.embed_query(boundary, CTX)
+        assert not isinstance(accepted, ContractError)
+        excessive = boundary + "私"
+        for stage, result in [
+            (
+                "embed_documents",
+                encoder.embed_documents(["ok"] * encoder.batch_size + [excessive], CTX),
+            ),
+            ("embed_query", encoder.embed_query(excessive, CTX)),
+        ]:
+            assert isinstance(result, ContractError)
+            assert (result.code, result.stage, result.trace_id) == (
+                "INPUT_TOO_LONG",
+                stage,
+                "ac04",
+            )
+            assert str(limit) in result.safe_message
+            assert "私" not in result.model_dump_json()
+
+
+def test_local_missing_cache_never_falls_back(tmp_path: Path):
+    config = resolve_config(
+        PROFILES / "local.yaml",
+        environ={},
+        cli={"providers": {"embedding": {"bge_local": {"path": str(tmp_path)}}}},
+    )
+    with Registry(config) as registry:
+        result = registry.embedding().embed_query("私密", CTX)
+        assert isinstance(result, ContractError)
+        assert result.code == "MODEL_UNAVAILABLE"
+        assert result.stage == "embed_query"
+        assert "tokenizer.json" in result.safe_message
+        assert "onnx/model.onnx" in result.safe_message
+        assert "prepare-model --download" in result.safe_message
+        assert "私密" not in str(result) and str(tmp_path) not in str(result)
+        assert not list(tmp_path.iterdir())
+
+
+@pytest.mark.parametrize("field", ["name", "revision"])
+def test_refuses_unpinned_model_before_encoding(field: str):
+    config = resolve_config(
+        PROFILES / "local.yaml",
+        environ={},
+        cli={"models": {"bge": {field: "placeholder"}}},
+    )
+    with Registry(config) as registry, pytest.raises(ConfigError) as error:
+        registry.embedding()
+    assert error.value.path == f"models.bge.{field}"
+
+
+@pytest.mark.parametrize(
+    ("change", "code"),
+    [
+        ({"dimension": 31}, "DIMENSION_MISMATCH"),
+        ({"revision": "other"}, "SPACE_MISMATCH"),
+        ({"preprocessing": "lowercase"}, "SPACE_MISMATCH"),
+    ],
+)
+def test_cannot_mix_index_and_encoder_spaces(change: dict, code: str):
+    config = resolve_config(PROFILES / "test.yaml", environ={})
+    with Registry(config) as registry:
+        encoder = registry.embedding()
+        index = encoder.space.model_copy(update=change)
+        assert index.id != encoder.space.id
+        for result in [
+            encoder.embed_query("q", CTX, expected_space=index),
+            encoder.embed_documents(["doc"], CTX, expected_space=index),
+        ]:
+            assert isinstance(result, ContractError)
+            assert result.code == code
+        assert not isinstance(
+            encoder.embed_query("q", CTX, expected_space=encoder.space), ContractError
+        )
+
+
+@pytest.mark.live
+@pytest.mark.parametrize(
+    ("shape", "code"),
+    [
+        ((2, 3, 511), "DIMENSION_MISMATCH"),
+        ((1, 3, 512), "INVALID_OUTPUT"),
+        ((2, 3, 512), "INVALID_OUTPUT"),
+    ],
+)
+def test_rejects_invalid_onnx_output(
+    monkeypatch: pytest.MonkeyPatch, shape: tuple[int, ...], code: str
+):
+    import numpy as np
+    import onnxruntime as ort
+
+    monkeypatch.setattr(ort.InferenceSession, "run", lambda *args: [np.zeros(shape)])
+    config = resolve_config(PROFILES / "local.yaml", environ={})
+    with Registry(config) as registry:
+        result = registry.embedding().embed_documents(["甲", "乙"], CTX)
+        assert isinstance(result, ContractError)
+        assert (result.stage, result.code) == ("embed_documents", code)
+
+
+def test_cancellation_before_embedding_never_loads_missing_model(tmp_path: Path):
+    config = resolve_config(
+        PROFILES / "local.yaml",
+        environ={},
+        cli={"providers": {"embedding": {"bge_local": {"path": str(tmp_path)}}}},
+    )
+    ctx = ExecutionContext(trace_id="cancel")
+    ctx.cancellation.set()
+    with Registry(config) as registry:
+        result = registry.embedding().embed_query("q", ctx)
+        assert isinstance(result, ContractError)
+        assert (result.code, result.trace_id) == ("CANCELLED", "cancel")
+
+
+def test_document_batch_does_not_split_a_string_into_characters():
+    config = resolve_config(PROFILES / "test.yaml", environ={})
+    with Registry(config) as registry:
+        result = registry.embedding().embed_documents("私密", CTX)
+        assert isinstance(result, ContractError)
+        assert result.code == "INVALID_INPUT"
+        assert "私密" not in str(result)

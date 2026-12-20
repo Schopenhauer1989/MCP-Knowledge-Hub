@@ -52,7 +52,16 @@ EVENT = {
     "timestamp": "2026-01-02T00:00:00Z",
     "error": ERROR,
 }
+SPACE = {
+    "model": "demo",
+    "revision": "v1",
+    "preprocessing": "raw",
+    "dimension": 2,
+    "normalization": "l2",
+}
 SAMPLES: dict[type[BaseModel], dict[str, Any]] = {
+    c.EmbeddingSpace: SPACE,
+    c.EmbeddingVector: {"space": SPACE, "values": [0.0, 1.0]},
     c.StageDescription: {
         "category": "transform",
         "name": "append",

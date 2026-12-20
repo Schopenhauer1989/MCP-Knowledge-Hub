@@ -4,7 +4,7 @@ active:
   embedding: bge_local
   vector_store: embedded
 models:
-  bge: {name: bge-local, revision: fixture-v1}
+  bge: {name: Xenova/bge-small-zh-v1.5, revision: 75c43b069aac4d136ba6bc1122f995fedcfd2781}
 providers:
   embedding:
     bge_local: {provider: local, model_ref: bge}

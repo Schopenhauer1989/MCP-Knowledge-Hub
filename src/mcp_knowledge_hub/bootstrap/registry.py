@@ -1,13 +1,16 @@
 import logging
 from contextlib import AbstractContextManager
+from functools import partial
 from importlib import import_module
 from inspect import isabstract, iscoroutinefunction, signature
+from pathlib import Path
 
 from pydantic import ValidationError
 
 from ..contracts import Resources, Stage, StageDescription, StageParams
 from ..core.stages import StageBinding, StageRunner
-from ..infrastructure import ResourcePool
+from ..infrastructure import ResourcePool, bge
+from ..plugins.embedding import BGE, FIXED, Embedding, load_bge, load_fixed
 from .schema import Config, Plugin
 from .sources import ConfigError
 
@@ -82,6 +85,7 @@ def _check_capabilities(
 class Registry(AbstractContextManager["Registry"]):
     def __init__(self, config: Config):
         self._pool = ResourcePool()
+        self._config = config.model_copy(deep=True)
         fingerprint = config.fingerprint
         self._entries: dict[tuple[str, str, str], tuple[str, StageBinding]] = {}
         warnings: list[str] = []
@@ -105,6 +109,34 @@ class Registry(AbstractContextManager["Registry"]):
     @property
     def descriptions(self) -> tuple[StageDescription, ...]:
         return tuple(stage.description for _, stage in self._entries.values())
+
+    def embedding(self) -> Embedding:
+        config = self._config
+        component = config.components["embedding"]
+        resources = self._pool.scope(
+            workspace=config.workspace, configuration=f"{config.fingerprint}:embedding"
+        )
+        space = {"fake": FIXED, "local": BGE}.get(component.provider)
+        if space is None or component.model_ref is None:
+            raise ConfigError(
+                f"providers.embedding.{config.active.embedding}.provider",
+                "unknown embedding provider",
+            )
+        model = config.models[component.model_ref]
+        if model.name != space.model:
+            raise ConfigError(
+                f"models.{component.model_ref}.name",
+                "expected the pinned embedding model",
+            )
+        if model.revision != space.revision:
+            raise ConfigError(
+                f"models.{component.model_ref}.revision",
+                "expected the pinned embedding revision",
+            )
+        if component.provider == "local":
+            cache = bge.cache_path(Path(component.path) if component.path else None)
+            return Embedding(BGE, 8, resources, partial(load_bge, cache))
+        return Embedding(FIXED, 4, resources, load_fixed)
 
     def runner(self, *, input_fields: set[str]) -> StageRunner:
         available = input_fields.copy()

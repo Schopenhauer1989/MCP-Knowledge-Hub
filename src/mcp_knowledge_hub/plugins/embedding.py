@@ -1,0 +1,188 @@
+import math
+from collections.abc import Callable, Iterator, Sequence
+from contextlib import AbstractContextManager, contextmanager
+from dataclasses import dataclass
+from hashlib import sha256
+from itertools import batched
+from pathlib import Path
+
+from ..contracts import (
+    ContractError,
+    EmbeddingSpace,
+    EmbeddingVector,
+    ExecutionContext,
+    Resources,
+)
+from ..infrastructure import bge
+
+type Batch = tuple[str, ...]
+type Encode = Callable[[Batch, int], list[list[float]]]
+
+
+class _Unavailable(Exception):
+    pass
+
+
+class _InvalidOutput(Exception):
+    pass
+
+
+class _TooLong(Exception):
+    pass
+
+
+FIXED = EmbeddingSpace(
+    model="fixed-vector",
+    revision="fixture-v1",
+    preprocessing="utf8-sha256",
+    dimension=32,
+)
+BGE = EmbeddingSpace(
+    model=bge.MODEL,
+    revision=bge.REVISION,
+    preprocessing="tokenizer.json+specials/cls/no-prefix",
+    dimension=512,
+)
+
+
+@contextmanager
+def load_fixed() -> Iterator[Encode]:
+    def encode(batch: Batch, limit: int) -> list[list[float]]:
+        if any(len(text) > limit for text in batch):
+            raise _TooLong
+        return [
+            [byte - 127.5 for byte in sha256(text.encode()).digest()] for text in batch
+        ]
+
+    yield encode
+
+
+@contextmanager
+def load_bge(cache: Path) -> Iterator[Encode]:
+    if missing := bge.required(cache):
+        raise _Unavailable(bge.unavailable(missing))
+
+    import numpy as np
+    import onnxruntime as ort
+    from tokenizers import Tokenizer
+
+    tokenizer = Tokenizer.from_file(str(cache / bge.TOKENIZER.name))
+    tokenizer.enable_padding()
+    session = ort.InferenceSession(
+        str(cache / bge.WEIGHTS.name), providers=["CPUExecutionProvider"]
+    )
+
+    def encode(batch: Batch, limit: int) -> list[list[float]]:
+        tokens = tokenizer.encode_batch(list(batch))
+        if len(tokens[0]) > limit:
+            raise _TooLong
+        inputs = {
+            "input_ids": np.asarray([t.ids for t in tokens], dtype=np.int64),
+            "attention_mask": np.asarray(
+                [t.attention_mask for t in tokens], dtype=np.int64
+            ),
+            "token_type_ids": np.asarray([t.type_ids for t in tokens], dtype=np.int64),
+        }
+        hidden = np.asarray(session.run(["last_hidden_state"], inputs)[0])
+        if hidden.ndim != 3 or hidden.shape[:2] != inputs["input_ids"].shape:
+            raise _InvalidOutput
+        return hidden[:, 0, :].tolist()
+
+    yield encode
+
+
+@dataclass(frozen=True)
+class Embedding:
+    space: EmbeddingSpace
+    batch_size: int
+    resources: Resources
+    load: Callable[[], AbstractContextManager[Encode]]
+
+    max_input_tokens: int = 512
+
+    def embed_documents(
+        self,
+        texts: Sequence[str],
+        context: ExecutionContext,
+        *,
+        expected_space: EmbeddingSpace | None = None,
+    ) -> tuple[EmbeddingVector, ...] | ContractError:
+        return self._encode(texts, context, "embed_documents", expected_space)
+
+    def embed_query(
+        self,
+        text: str,
+        context: ExecutionContext,
+        *,
+        expected_space: EmbeddingSpace | None = None,
+    ) -> EmbeddingVector | ContractError:
+        result = self._encode((text,), context, "embed_query", expected_space)
+        return result if isinstance(result, ContractError) else result[0]
+
+    def _encode(
+        self,
+        texts: Sequence[str],
+        context: ExecutionContext,
+        stage: str,
+        expected_space: EmbeddingSpace | None,
+    ) -> tuple[EmbeddingVector, ...] | ContractError:
+        def fail(code: str, message: str) -> ContractError:
+            return ContractError(
+                code=code,
+                stage=stage,
+                trace_id=context.trace_id,
+                retryable=False,
+                safe_message=message,
+            )
+
+        if expected_space is not None and expected_space != self.space:
+            if expected_space.dimension != self.space.dimension:
+                return fail("DIMENSION_MISMATCH", "Index and encoder dimensions differ")
+            return fail(
+                "SPACE_MISMATCH",
+                "Incompatible embedding space, rebuild the dense index",
+            )
+        if context.cancellation.is_set():
+            return fail("CANCELLED", "Execution cancelled")
+        if isinstance(texts, str) or any(not isinstance(text, str) for text in texts):
+            return fail("INVALID_INPUT", "Expected a sequence of text strings")
+        if not texts:
+            return ()
+        vectors = []
+        try:
+            with self.resources.use(
+                self.load,
+                model=self.space.model,
+                version=self.space.revision,
+                device="cpu",
+            ) as encode:
+                for batch in batched(texts, self.batch_size, strict=False):
+                    if context.cancellation.is_set():
+                        return fail("CANCELLED", "Execution cancelled")
+                    for row in encode(batch, self.max_input_tokens):
+                        if len(row) != self.space.dimension:
+                            return fail(
+                                "DIMENSION_MISMATCH",
+                                "Output differs from declared dimension",
+                            )
+                        norm = math.hypot(*row)
+                        if not norm or not math.isfinite(norm):
+                            raise _InvalidOutput
+                        vectors.append(
+                            EmbeddingVector(
+                                space=self.space, values=tuple(v / norm for v in row)
+                            )
+                        )
+        except _InvalidOutput:
+            return fail("INVALID_OUTPUT", "Invalid embedding shape or vector norm")
+        except _TooLong:
+            return fail(
+                "INPUT_TOO_LONG", f"Input exceeds {self.max_input_tokens} tokens"
+            )
+        except _Unavailable as exc:
+            return fail("MODEL_UNAVAILABLE", str(exc))
+        except Exception:
+            return fail("MODEL_UNAVAILABLE", "Cannot load or run embedding model")
+        if context.cancellation.is_set():
+            return fail("CANCELLED", "Execution cancelled")
+        return tuple(vectors)

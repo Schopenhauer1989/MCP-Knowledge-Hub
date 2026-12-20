@@ -9,6 +9,7 @@ from ..bootstrap.local import local_config, run_text
 from ..bootstrap.schema import Config
 from ..bootstrap.sources import ENV_PREFIX
 from ..contracts import ContractError, ExecutionContext
+from ..infrastructure import bge
 from ..observability.events import Subscriber
 from ..observability.redaction import safe_version
 
@@ -59,8 +60,41 @@ def main(*, subscribers: tuple[Subscriber, ...] = ()) -> int:
     commands.add_parser("init")
     commands.add_parser("doctor")
     commands.add_parser("run").add_argument("text")
+    prepare = commands.add_parser("prepare-model")
+    prepare.add_argument("--cache-dir", type=Path)
+    prepare.add_argument("--download", action="store_true")
     args = parser.parse_args()
     try:
+        if args.command == "prepare-model":
+            cache = bge.cache_path(args.cache_dir)
+            required = bge.required(cache)
+            print(
+                json.dumps(
+                    {
+                        "model": bge.MODEL,
+                        "revision": bge.REVISION,
+                        "bytes": sum(item.size for item in bge.FILES),
+                        "cache": str(cache),
+                        "required": [item.name for item in required],
+                    }
+                ),
+                flush=True,
+            )
+            if args.download:
+                for item in required:
+                    try:
+                        bge.download(cache, item)
+                    except OSError:
+                        error = ContractError(
+                            code="MODEL_UNAVAILABLE",
+                            stage="prepare-model",
+                            retryable=True,
+                            trace_id=uuid4().hex,
+                            safe_message=bge.unavailable([item]),
+                        )
+                        print(error.model_dump_json())
+                        return 1
+            return 0
         if args.command == "init":
             with PROFILE.open("x", encoding="utf-8") as stream:
                 stream.write(DEFAULT_PROFILE)

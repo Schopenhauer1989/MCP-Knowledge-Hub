@@ -8,8 +8,11 @@ version = "0.1.0"
 requires-python = ">=3.13,<3.14"
 dependencies = [
     "markdown-it-py>=4.2,<5",
+    "numpy>=2.2,<3",
+    "onnxruntime>=1.22,<2",
     "pydantic>=2.12,<3",
     "pyyaml>=6.0.2,<7",
+    "tokenizers>=0.22,<1",
 ]
 
 [project.scripts]
@@ -26,6 +29,8 @@ dev = [
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
+addopts = "-m 'not live'"
+markers = ["live: requires prepared local weights or an external provider"]
 
 [tool.pyright]
 include = ["src", "tests", "examples", "tools"]
