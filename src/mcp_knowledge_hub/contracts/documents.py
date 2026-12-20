@@ -43,6 +43,7 @@ class DocumentBlock(Contract):
     range: TextRange
     page: PositiveInt | None = None
     heading_path: tuple[str, ...] = ()
+    code_fence: str | None = None
 
 
 class DocumentVersion(Contract):

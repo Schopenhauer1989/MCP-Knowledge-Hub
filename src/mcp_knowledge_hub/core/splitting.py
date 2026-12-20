@@ -23,6 +23,14 @@ def _identity(*parts: str | int) -> str:
 
 
 @dataclass(frozen=True)
+class _Piece:
+    spans: tuple[SourceRange, ...]
+    heading_path: tuple[str, ...]
+    prefix: str
+    reason: str | None = None
+
+
+@dataclass(frozen=True)
 class Splitter:
     provider: str
     chunk_size: int
@@ -42,104 +50,116 @@ class Splitter:
             return ""
         return " / ".join(titles) + "\n"
 
-    def _overlap(self, text: str, start: int, end: int, prefix: str) -> int:
-        return _fit_length(
-            end - start,
-            lambda n: (
-                self.counter.count(text[end - n : end], add_special_tokens=False)
-                <= self.overlap
-                and self._fits(prefix + text[end - n : end + 1])
-            ),
-        )
+    def _next_start(
+        self, text: str, start: int, end: int, prefix: str, boundary: re.Pattern[str]
+    ) -> int:
+        if not self.overlap:
+            return end
+        target = end + 1
+        aligned = boundary.match(text, end - 1)
+        if aligned:
+            following = boundary.search(text, end)
+            target = following.end() if following else len(text)
+            if not self._fits(prefix + text[end:target]):
+                return end
+
+        def can_reuse(length: int) -> bool:
+            suffix = text[end - length : end]
+            return self.counter.count(
+                suffix, add_special_tokens=False
+            ) <= self.overlap and self._fits(prefix + suffix + text[end:target])
+
+        candidate = end - _fit_length(end - start, can_reuse)
+        if aligned and candidate and not boundary.match(text, candidate - 1):
+            match = boundary.search(text, candidate, end)
+            if not match or not can_reuse(end - match.end()):
+                return end
+            return match.end()
+        return candidate
 
     def _window_end(
-        self, text: str, start: int, end: int, prefix: str, structured: bool
+        self, text: str, start: int, end: int, prefix: str, boundary: re.Pattern[str]
     ) -> int:
         width = _fit_length(
             len(text) - end, lambda n: self._fits(prefix + text[start : end + n])
         )
         if not width:
-            raise ValueError("split: no room for body within token budget")
+            for candidate in range(end + 2, len(text) + 1):
+                if self._fits(prefix + text[start:candidate]):
+                    return candidate
+            limit_tokens = min(self.chunk_size, self.counter.max_input_tokens)
+            raise ValueError(
+                f"split: no room for body within token budget of {limit_tokens}"
+            )
         limit = end + width
         if limit == len(text):
             return limit
-        pattern = r"\n" if structured else r"[。？！.!?]"
-        for match in re.finditer(pattern, text[end:limit]):
-            candidate = end + match.end()
-            if self._fits(prefix + text[start:candidate]):
-                limit = candidate
+        for match in reversed(list(boundary.finditer(text, end, limit))):
+            if self._fits(prefix + text[start : match.end()]):
+                return match.end()
         return limit
 
-    def _oversized(
-        self, block: DocumentBlock, text: str
-    ) -> Iterator[tuple[tuple[SourceRange, ...], str, str | None]]:
+    def _oversized(self, block: DocumentBlock, text: str) -> Iterator[_Piece]:
         prefix = self._prefix(block)
         header = ""
         reason = None
         if self.provider == "structure_aware" and block.kind in {"table", "code"}:
             reason = f"{block.kind}_exceeds_token_budget"
-            first, newline, _ = text.partition("\n")
-            header = first + newline
-            if block.kind == "code" and not re.search(r"`{3,}|~{3,}", first):
-                header = "code\n"
+            if block.kind == "table":
+                header = text.partition("\n")[0] + "\n"
+            else:
+                header = (block.code_fence or "code") + "\n"
+        boundary = re.compile(r"\n" if reason else r"[。？！.!?]")
         start = end = 0
         context = prefix
         while end < len(text):
-            end = self._window_end(text, start, end, context, reason is not None)
+            end = self._window_end(text, start, end, context, boundary)
             span = SourceRange(
                 block_id=block.block_id,
                 start=block.range.start + start,
                 end=block.range.start + end,
             )
-            yield (span,), context, reason
+            yield _Piece((span,), block.heading_path, context, reason)
             if end == len(text):
                 break
             context = prefix + header
             if header and text.startswith(header):
                 start = max(start, min(len(header), end))
-            start = end - self._overlap(text, start, end, context)
+            start = self._next_start(text, start, end, context, boundary)
 
-    def _pieces(
-        self, version: DocumentVersion
-    ) -> Iterator[tuple[tuple[SourceRange, ...], str, str | None]]:
+    def _retain_blocks(
+        self, pending: list[SourceRange], source: str, prefix: str, text: str
+    ) -> tuple[list[SourceRange], str]:
+        retained = ""
+        first = len(pending)
+        for span in reversed(pending):
+            candidate = span.read(source) + retained
+            if self.counter.count(candidate, add_special_tokens=False) > self.overlap:
+                break
+            if not self._fits(prefix + candidate + text):
+                break
+            retained = candidate
+            first -= 1
+        return pending[first:], retained
+
+    def _pieces(self, version: DocumentVersion) -> Iterator[_Piece]:
         pending: list[SourceRange] = []
         path = ()
-        retrieval = prefix = ""
+        source = version.normalized_text
+        body = prefix = ""
         for block in version.blocks:
-            text = block.range.read(version.normalized_text)
-            if pending and (
-                path != block.heading_path
-                or block.kind == "heading"
-                or not self._fits(retrieval + text)
-            ):
-                yield tuple(pending), prefix, None
-                retained = ""
-                keep = 0
-                if (
-                    path == block.heading_path
-                    and block.kind != "heading"
-                    and self.overlap
-                ):
-                    prefix = self._prefix(block)
-                    for span in reversed(pending):
-                        candidate = span.read(version.normalized_text) + retained
-                        if (
-                            self.counter.count(candidate, add_special_tokens=False)
-                            > self.overlap
-                        ):
-                            break
-                        if not self._fits(prefix + candidate + text):
-                            break
-                        retained = candidate
-                        keep += 1
-                if retained:
-                    retrieval = prefix + retained
-                    del pending[:-keep]
+            text = block.range.read(source)
+            new_section = path != block.heading_path or block.kind == "heading"
+            if pending and (new_section or not self._fits(prefix + body + text)):
+                yield _Piece(tuple(pending), path, prefix)
+                prefix = self._prefix(block)
+                if new_section or not self.overlap:
+                    pending, body = [], ""
                 else:
-                    pending.clear()
+                    pending, body = self._retain_blocks(pending, source, prefix, text)
             if not pending:
                 path = block.heading_path
-                retrieval = prefix = self._prefix(block)
+                prefix = self._prefix(block)
                 if not self._fits(prefix + text):
                     yield from self._oversized(block, text)
                     continue
@@ -150,13 +170,13 @@ class Splitter:
                     end=block.range.end,
                 )
             )
-            retrieval += text
+            body += text
         if pending:
-            yield tuple(pending), prefix, None
+            yield _Piece(tuple(pending), path, prefix)
 
     def split(self, version: DocumentVersion) -> ChunkSet:
         fingerprint = _identity(
-            "split/1",
+            "split/2",
             self.provider,
             self.chunk_size,
             self.overlap,
@@ -166,20 +186,19 @@ class Splitter:
         )
         set_id = _identity(version.id, fingerprint)
         chunks = []
-        paths = {b.block_id: b.heading_path for b in version.blocks}
-        for spans, prefix, reason in self._pieces(version):
-            text = "".join(span.read(version.normalized_text) for span in spans)
+        for piece in self._pieces(version):
+            text = "".join(span.read(version.normalized_text) for span in piece.spans)
             chunks.append(
                 Chunk(
                     id=_identity(set_id, len(chunks)),
                     chunk_set_id=set_id,
                     document_version_id=version.id,
-                    source_ranges=spans,
+                    source_ranges=piece.spans,
                     original_text=text,
-                    retrieval_text=prefix + text,
+                    retrieval_text=piece.prefix + text,
                     metadata={
-                        "heading_path": paths[spans[0].block_id],
-                        **({"split_reason": reason} if reason else {}),
+                        "heading_path": piece.heading_path,
+                        **({"split_reason": piece.reason} if piece.reason else {}),
                     },
                 )
             )

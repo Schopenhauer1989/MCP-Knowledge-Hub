@@ -77,13 +77,8 @@ def test_txt_paragraphs_are_literal_and_ranges_cannot_cross_blocks(tmp_path: Pat
             version.read_ranges((invalid,))
 
 
-def test_markdown_structure_and_source_coordinates(tmp_path: Path):
-    raw = (
-        "# 指南\r\n## Cafe\u0301\r\n中文🙂 日本語\r\n\r\n"
-        "````md\r\n# code\r\n```\r\n````\r\n"
-        "after\r\n### Deep\r\n## Next\r\n# End\r\n"
-    )
-    (tmp_path / "guide.md").write_bytes(raw.encode())
+def test_markdown_structure_and_source_coordinates(tmp_path: Path, ac03_markdown: str):
+    (tmp_path / "guide.md").write_bytes(ac03_markdown.encode())
     _, version = Loader(collection_id="demo", source_root=tmp_path).load("guide.md")
     assert f"+ucd/{unidata_version}" in version.parser_fingerprint
     chapter = ("指南", "Café")

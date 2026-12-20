@@ -3,6 +3,7 @@ from pathlib import Path
 import pytest
 
 from mcp_knowledge_hub.bootstrap import ConfigError, build_splitter, resolve_config
+from mcp_knowledge_hub.core.splitting import TokenCounter
 from mcp_knowledge_hub.plugins.loaders import Loader
 
 PROFILE = Path(__file__).resolve().parents[1] / "examples/config/test.yaml"
@@ -16,7 +17,13 @@ class CodePoints:
         return len(text) + (2 if add_special_tokens else 0)
 
 
-def configured(provider: str, *, transform="metadata_enrichment", **options):
+def configured(
+    provider: str,
+    *,
+    transform="metadata_enrichment",
+    counter: TokenCounter | None = None,
+    **options,
+):
     config = resolve_config(
         PROFILE,
         environ={},
@@ -27,7 +34,7 @@ def configured(provider: str, *, transform="metadata_enrichment", **options):
             }
         },
     )
-    return build_splitter(config, CodePoints())
+    return build_splitter(config, counter or CodePoints())
 
 
 def load(root: Path, raw: str, name: str = "guide.md"):
@@ -35,10 +42,10 @@ def load(root: Path, raw: str, name: str = "guide.md"):
     return Loader(collection_id="demo", source_root=root).load(name)[1]
 
 
-def test_both_strategies_bind_ac03_ranges_to_version_and_chunk_set(tmp_path: Path):
-    version = load(
-        tmp_path, "# 指南\r\n## Cafe\u0301\r\n中文🙂 日本語\r\n\r\nEnglish\r\n"
-    )
+def test_both_strategies_bind_ac03_ranges_to_version_and_chunk_set(
+    tmp_path: Path, ac03_markdown: str
+):
+    version = load(tmp_path, ac03_markdown)
     recursive = configured("recursive").split(version)
     structured = configured("structure_aware").split(version)
     assert recursive.id != structured.id
@@ -50,11 +57,24 @@ def test_both_strategies_bind_ac03_ranges_to_version_and_chunk_set(tmp_path: Pat
         for chunk in result.chunks:
             assert chunk.chunk_set_id == result.id
             parts.extend(chunk.verify_source(version))
-            assert chunk.metadata["heading_path"] == (
-                ("指南",) if chunk.original_text.startswith("# ") else ("指南", "Café")
-            )
-        assert parts == ["# 指南\n", "## Café\n", "中文🙂 日本語\n", "English\n"]
-    assert len(structured.chunks[-1].source_ranges) >= 2
+        assert parts == [
+            "# 指南\n",
+            "## Café\n",
+            "中文🙂 日本語\n",
+            "````md\n# code\n```\n````\n",
+            "after\n",
+            "### Deep\n",
+            "## Next\n",
+            "# End\n",
+        ]
+        assert [c.metadata["heading_path"] for c in result.chunks] == [
+            ("指南",),
+            ("指南", "Café"),
+            ("指南", "Café", "Deep"),
+            ("指南", "Next"),
+            ("End",),
+        ]
+    assert len(structured.chunks[1].source_ranges) == 4
 
 
 @pytest.mark.parametrize("provider", ["recursive", "structure_aware"])
@@ -120,16 +140,9 @@ def test_near_limit_overlap_yields_new_body_under_model_limit(
     tmp_path: Path, provider: str
 ):
     version = load(tmp_path, "# 茶\n" + "🙂" * 100)
-    config = resolve_config(
-        PROFILE,
-        environ={},
-        cli={
-            "ingestion": {
-                "splitter": {"provider": provider, "chunk_size": 12, "overlap": 11}
-            }
-        },
+    result = configured(provider, counter=Weighted(), chunk_size=12, overlap=11).split(
+        version
     )
-    result = build_splitter(config, Weighted()).split(version)
     end = 0
     for chunk in result.chunks:
         chunk.verify_source(version)
@@ -245,4 +258,57 @@ def test_reject_mixed_chunk_set_when_restoring_configured_output(
     payload = result.model_dump()
     payload["chunks"][0][field] = "other"
     with pytest.raises(ValueError, match="another set or version"):
+        type(result).model_validate(payload)
+
+
+@pytest.mark.parametrize(
+    ("provider", "text", "expected"),
+    [
+        ("structure_aware", "```py\n" + "abc\n" * 8 + "```\n", "abc\n"),
+        ("recursive", "What? Yes! " * 6, "What?"),
+    ],
+)
+def test_overlap_leaves_room_for_whole_lines_or_sentences(
+    tmp_path: Path, provider: str, text: str, expected: str
+):
+    version = load(tmp_path, text)
+    result = configured(provider, chunk_size=19, overlap=16).split(version)
+    assert all(c.original_text.endswith(("\n", "?", "!", "! ")) for c in result.chunks)
+    assert any(expected in c.original_text for c in result.chunks)
+
+
+def test_indented_code_with_literal_backticks_can_use_small_budget(tmp_path: Path):
+    version = load(tmp_path, "    print('```1234567890')\n    print(2)\n")
+    chunks = (
+        configured("structure_aware", chunk_size=16, overlap=0).split(version).chunks
+    )
+    assert "".join(c.original_text for c in chunks) == version.normalized_text
+    assert all(c.retrieval_text.startswith("code\n") for c in chunks[1:])
+
+
+class EmojiPairs(CodePoints):
+    fingerprint = "emoji-pairs/1"
+
+    def count(self, text: str, *, add_special_tokens: bool) -> int:
+        tokens = text.replace("❤️", "x").replace("❤", "xx")
+        return super().count(tokens, add_special_tokens=add_special_tokens)
+
+
+@pytest.mark.parametrize("provider", ["recursive", "structure_aware"])
+def test_longer_prefix_can_fit_after_token_merge(tmp_path: Path, provider: str):
+    version = load(tmp_path, "❤️x")
+    chunks = (
+        configured(provider, counter=EmojiPairs(), chunk_size=3, overlap=0)
+        .split(version)
+        .chunks
+    )
+    assert [c.original_text for c in chunks] == ["❤️", "x"]
+
+
+def test_reject_duplicate_chunk_id_in_restored_set(tmp_path: Path):
+    result = configured("recursive").split(load(tmp_path, "# A\n# B"))
+    payload = result.model_dump()
+    first, second = payload["chunks"]
+    second["id"] = first["id"]
+    with pytest.raises(ValueError, match="duplicate chunk ID"):
         type(result).model_validate(payload)

@@ -73,6 +73,7 @@ def _markdown_blocks(
             kind=kind,
             range=TextRange(start=offsets[first], end=offsets[after]),
             heading_path=tuple(title for _, title in headings),
+            code_fence=node.markup + node.info if node.type == "fence" else None,
         )
 
 
@@ -91,7 +92,7 @@ class Loader:
         key = relative.as_posix()
         suffix = relative.suffix.lower()
         if suffix in {".md", ".markdown"}:
-            parser_fingerprint = f"markdown/2+markdown-it-py/{markdown_it.__version__}"
+            parser_fingerprint = f"markdown/3+markdown-it-py/{markdown_it.__version__}"
             parse_blocks = _markdown
         elif suffix == ".txt":
             parser_fingerprint = "txt/1"
