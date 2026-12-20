@@ -1,11 +1,11 @@
 import logging
 from contextlib import AbstractContextManager
 from importlib import import_module
-from inspect import isabstract
+from inspect import isabstract, iscoroutinefunction, signature
 
 from pydantic import ValidationError
 
-from ..contracts import Stage, StageDescription, StageParams
+from ..contracts import Resources, Stage, StageDescription, StageParams
 from ..core.stages import StageBinding, StageRunner
 from ..infrastructure import ResourcePool
 from .schema import Config, Plugin
@@ -27,6 +27,58 @@ def _load(item: Plugin, path: str) -> type[Stage]:
         ) from None
 
 
+def _bind(item: Plugin, path: str, resources: Resources) -> StageBinding:
+    stage = _load(item, path)
+    try:
+        params = stage.params_type.model_validate(item.params)
+    except ValidationError as exc:
+        raise ConfigError.from_validation(exc, f"{path}.params") from None
+    except Exception:
+        raise ConfigError(f"{path}.params", "invalid plugin parameters") from None
+
+    def create() -> Stage:
+        return stage(params.model_copy(deep=True))
+
+    try:
+        instance = create()
+        if iscoroutinefunction(instance.run):
+            raise TypeError
+        signature(instance.run).bind(None, None, None)
+        description = StageDescription(
+            category=item.category,
+            name=item.name,
+            version=item.version,
+            params_schema=stage.params_type.model_json_schema(),
+            display_schema=stage.display_schema,
+            requires=stage.requires,
+            produces=stage.produces,
+            capabilities=instance.capabilities(),
+        )
+    except Exception:
+        raise ConfigError(f"{path}.implementation", "invalid stage contract") from None
+    return StageBinding(description, create, resources)
+
+
+def _check_capabilities(
+    item: Plugin, path: str, description: StageDescription
+) -> list[str]:
+    warnings = []
+    for j, capability in enumerate(item.required_capabilities):
+        if capability not in description.capabilities:
+            raise ConfigError(
+                f"{path}.required_capabilities.{j}",
+                f"missing capability: {capability}",
+            )
+    for capability, fallback in item.optional_capabilities.items():
+        if capability in description.capabilities:
+            continue
+        field = f"{path}.optional_capabilities.{capability}"
+        if fallback != "skip":
+            raise ConfigError(field, "unsupported capability")
+        warnings.append(f"{field}: unsupported capability, skipped")
+    return warnings
+
+
 class Registry(AbstractContextManager["Registry"]):
     def __init__(self, config: Config):
         self._pool = ResourcePool()
@@ -40,46 +92,12 @@ class Registry(AbstractContextManager["Registry"]):
             key = item.category, item.name, item.version
             if key in self._entries:
                 raise ConfigError(f"{path}.name", "duplicate plugin")
-            stage = _load(item, path)
-            try:
-                params = stage.params_type.model_validate(item.params)
-            except ValidationError as exc:
-                raise ConfigError.from_validation(exc, f"{path}.params") from None
-            try:
-                description = StageDescription(
-                    category=item.category,
-                    name=item.name,
-                    version=item.version,
-                    params_schema=stage.params_type.model_json_schema(),
-                    display_schema=stage.display_schema,
-                    requires=stage.requires,
-                    produces=stage.produces,
-                    capabilities=stage(params.model_copy(deep=True)).capabilities(),
-                )
-            except Exception:
-                raise ConfigError(
-                    f"{path}.implementation", "invalid stage description"
-                ) from None
-            for j, capability in enumerate(item.required_capabilities):
-                if capability not in description.capabilities:
-                    raise ConfigError(
-                        f"{path}.required_capabilities.{j}",
-                        f"missing capability: {capability}",
-                    )
-            for capability, fallback in item.optional_capabilities.items():
-                if capability in description.capabilities:
-                    continue
-                field = f"{path}.optional_capabilities.{capability}"
-                if fallback != "skip":
-                    raise ConfigError(field, "unsupported capability")
-                warnings.append(f"{field}: unsupported capability, skipped")
             resources = self._pool.scope(
                 workspace=config.workspace, configuration=f"{fingerprint}:{i}"
             )
-            self._entries[key] = (
-                path,
-                StageBinding(description, stage, params, resources),
-            )
+            binding = _bind(item, path, resources)
+            warnings.extend(_check_capabilities(item, path, binding.description))
+            self._entries[key] = path, binding
         self.degradations = tuple(warnings)
         for reason in warnings:
             logging.getLogger(__name__).warning(reason)

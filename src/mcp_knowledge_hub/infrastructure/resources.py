@@ -9,13 +9,21 @@ from typing import Any, TypeVar
 T = TypeVar("T")
 
 
+@dataclass(frozen=True, kw_only=True)
+class _ResourceKey:
+    workspace: str
+    configuration: str
+    model: str
+    version: str
+    device: str
+
+
 @dataclass(frozen=True)
 class ResourceScope:
     pool: ResourcePool
     workspace: str
     configuration: str
 
-    @contextmanager
     def use(
         self,
         load: Callable[[], AbstractContextManager[T]],
@@ -23,11 +31,15 @@ class ResourceScope:
         model: str,
         version: str,
         device: str,
-    ) -> Iterator[T]:
-        with self.pool._use(
-            (self.workspace, self.configuration, model, version, device), load
-        ) as value:
-            yield value
+    ) -> AbstractContextManager[T]:
+        key = _ResourceKey(
+            workspace=self.workspace,
+            configuration=self.configuration,
+            model=model,
+            version=version,
+            device=device,
+        )
+        return self.pool._use(key, load)
 
 
 class _Slot:
@@ -45,7 +57,7 @@ class _Slot:
 
 class ResourcePool(AbstractContextManager["ResourcePool"]):
     def __init__(self):
-        self._slots: dict[tuple[str, ...], _Slot] = {}
+        self._slots: dict[_ResourceKey, _Slot] = {}
         self._guard = Lock()
         self._stack = ExitStack()
         self._closed = False
@@ -55,7 +67,7 @@ class ResourcePool(AbstractContextManager["ResourcePool"]):
 
     @contextmanager
     def _use(
-        self, key: tuple[str, ...], load: Callable[[], AbstractContextManager[T]]
+        self, key: _ResourceKey, load: Callable[[], AbstractContextManager[T]]
     ) -> Iterator[T]:
         with self._guard:
             if self._closed:

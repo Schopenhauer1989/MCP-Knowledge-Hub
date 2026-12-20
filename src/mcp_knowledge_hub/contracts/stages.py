@@ -3,7 +3,7 @@ from collections.abc import Callable
 from contextlib import AbstractContextManager
 from typing import Any, ClassVar, Generic, Protocol, TypeVar
 
-from pydantic import BaseModel, ConfigDict
+from pydantic import ConfigDict
 
 from .base import Contract, FrozenJson, FrozenMap
 from .execution import ExecutionContext
@@ -25,15 +25,11 @@ class StageDescription(Contract):
     capabilities: tuple[str, ...] = ()
 
 
-class StageParams(BaseModel):
-    model_config = ConfigDict(
-        extra="forbid", strict=True, frozen=True, allow_inf_nan=False
-    )
+class StageParams(Contract):
+    model_config = ConfigDict(strict=True, validate_default=True)
 
 
 P = TypeVar("P", bound=StageParams)
-
-
 T = TypeVar("T")
 
 

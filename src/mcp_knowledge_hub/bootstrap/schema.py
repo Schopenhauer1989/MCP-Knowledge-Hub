@@ -7,6 +7,7 @@ from pydantic import (
     BaseModel,
     ConfigDict,
     Field,
+    JsonValue,
     NonNegativeInt,
     PositiveInt,
     field_validator,
@@ -169,7 +170,7 @@ class Plugin(Settings):
     version: str
     implementation: str
     enabled: bool
-    params: dict[str, Any] = {}
+    params: dict[str, JsonValue] = {}
     required_capabilities: list[str] = []
     optional_capabilities: dict[str, Literal["skip", "fail"]] = {}
 

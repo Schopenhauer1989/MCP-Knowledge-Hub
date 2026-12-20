@@ -1,4 +1,6 @@
+from asyncio import CancelledError
 from contextlib import contextmanager
+from functools import partial
 from typing import Any, ClassVar, Literal
 
 from mcp_knowledge_hub.contracts import (
@@ -18,22 +20,33 @@ class AppendParams(StageParams):
 class Append(Stage[AppendParams]):
     calls: ClassVar[int] = 0
 
-    def capabilities(self) -> tuple[str, ...]:
-        return ("uppercase",) if self.params.model == "upper" else ()
-
     params_type = AppendParams
     requires = ("text",)
     produces = ("text",)
     display_schema = {"type": "object", "properties": {"text": {"type": "string"}}}
+
+    def capabilities(self) -> tuple[str, ...]:
+        return ("uppercase",) if self.params.model == "upper" else ()
+
+    @staticmethod
+    def renderer(model: str):
+        return str.upper if model == "upper" else str
 
     def run(
         self, data: StageData, context: ExecutionContext, resources: Resources
     ) -> StageData:
         Append.calls += 1
         text = f"{data.fields['text']}{self.params.suffix}"
-        return StageData(
-            fields={"text": text.upper() if self.params.model == "upper" else text}
-        )
+        return StageData(fields={"text": self.renderer(self.params.model)(text)})
+
+
+async def async_run(self, data, context, resources):
+    return data
+
+
+AsyncRun = type("AsyncRun", (Append,), {"run": async_run})
+MissingRun = type("MissingRun", (Append,), {"run": None})
+ShortRun = type("ShortRun", (Append,), {"run": lambda self, data: data})
 
 
 class Incomplete(Stage[AppendParams]):
@@ -59,6 +72,8 @@ class Broken(Append):
             return object()
         if self.params.suffix == "missing":
             return StageData(fields={})
+        if self.params.suffix == "undeclared":
+            return StageData(fields={"text": "x", "other": "overwritten"})
         if self.params.suffix == "nested":
             return StageData.model_construct(fields={"text": object()})
         raise RuntimeError("SECRET-SENTINEL")
@@ -68,7 +83,11 @@ class Cancel(Append):
     def run(
         self, data: StageData, context: ExecutionContext, resources: Resources
     ) -> StageData:
+        if self.params.suffix == "cancelled_error":
+            raise CancelledError
         context.cancellation.set()
+        if self.params.suffix == "raise":
+            raise RuntimeError("cancelled")
         return super().run(data, context, resources)
 
 
@@ -80,10 +99,10 @@ class Loaded(Append):
 
     @staticmethod
     @contextmanager
-    def load():
+    def load(model: str):
         Loaded.opened += 1
         try:
-            yield str
+            yield Append.renderer(model)
         finally:
             Loaded.closed += 1
 
@@ -92,11 +111,14 @@ class Loaded(Append):
     ) -> StageData:
         self.requests += 1
         with resources.use(
-            self.load, model=self.params.model, version="v1", device="cpu"
+            partial(self.load, self.params.model),
+            model=self.params.model,
+            version="v1",
+            device="cpu",
         ) as render:
             return StageData(
                 fields={
-                    "text": render(data.fields["text"]) + self.params.suffix,
+                    "text": render(f"{data.fields['text']}{self.params.suffix}"),
                     "requests": self.requests,
                     "trace": context.trace_id,
                 }

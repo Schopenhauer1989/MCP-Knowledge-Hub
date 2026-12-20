@@ -1,3 +1,4 @@
+import json
 from pathlib import Path
 
 import pytest
@@ -70,9 +71,13 @@ def test_registration_key_includes_category_name_and_version():
     "changes, field",
     [
         ({"implementation": "hub_stage_fixture.Incomplete"}, "implementation"),
+        ({"implementation": "hub_stage_fixture.MissingRun"}, "implementation"),
+        ({"implementation": "hub_stage_fixture.ShortRun"}, "implementation"),
+        ({"implementation": "hub_stage_fixture.AsyncRun"}, "implementation"),
         ({"implementation": "absent.Plugin"}, "implementation"),
         ({"implementation": "builtins.str"}, "implementation"),
         ({"params": {"suffix": 1}}, "params.suffix"),
+        ({"params": {"suffix": object()}}, "params.suffix"),
         ({"params": {"suffix": "!", "limit": 2}}, "params.limit"),
     ],
 )
@@ -83,8 +88,6 @@ def test_invalid_plugin_diagnostics_precede_execution(changes, field):
 
 
 def test_description_exposes_instance_metadata_and_schemas_as_json():
-    import json
-
     (item,) = registry(plugin()).descriptions
     description = json.loads(item.model_dump_json())
     assert (description["category"], description["name"], description["version"]) == (
@@ -168,6 +171,7 @@ def test_missing_runtime_field_reports_the_stage_and_never_calls_it():
         ("missing", "MISSING_OUTPUT"),
         ("sdk", "INVALID_OUTPUT"),
         ("nested", "INVALID_OUTPUT"),
+        ("undeclared", "INVALID_OUTPUT"),
         ("failure", "STAGE_FAILED"),
     ],
 )
@@ -179,11 +183,16 @@ def test_broken_stage_returns_safe_contract_error_without_sdk_values(fault, code
     )
     assert isinstance(result, ContractError)
     assert (result.code, result.stage, result.trace_id) == (code, "broken", "t")
-    assert "SECRET-SENTINEL" not in result.model_dump_json()
+    assert (
+        ContractError.model_validate_json(result.model_dump_json(), strict=True)
+        == result
+    )
+    if code == "STAGE_FAILED":
+        assert result.safe_message == "stage execution failed"
     assert not result.retryable
 
 
-@pytest.mark.parametrize("when", ["before", "during"])
+@pytest.mark.parametrize("when", ["before", "during", "raise", "cancelled_error"])
 def test_cancellation_stops_execution_even_at_the_last_stage(when):
     from hub_stage_fixture import Append
 
@@ -191,13 +200,13 @@ def test_cancellation_stops_execution_even_at_the_last_stage(when):
     context = ExecutionContext(trace_id="t")
     if when == "before":
         context.cancellation.set()
-    runner = registry(plugin(implementation="hub_stage_fixture.Cancel")).runner(
-        input_fields={"text"}
-    )
+    runner = registry(
+        plugin(suffix=when, implementation="hub_stage_fixture.Cancel")
+    ).runner(input_fields={"text"})
     result = runner.run(StageData(fields={"text": "x"}), context)
     assert isinstance(result, ContractError)
     assert (result.code, result.stage, result.trace_id) == ("CANCELLED", "append", "t")
-    assert Append.calls - before == (0 if when == "before" else 1)
+    assert Append.calls - before == (1 if when == "during" else 0)
 
 
 @pytest.mark.parametrize("fields", [None, {"text": object()}])
@@ -225,3 +234,29 @@ def test_application_reuses_lazy_model_but_recreates_stage_per_request():
             )
         assert (Loaded.opened, Loaded.closed) == (opened + 1, closed)
     assert Loaded.closed == closed + 1
+
+
+def test_cancelled_request_with_all_stages_disabled_does_not_report_success():
+    context = ExecutionContext(trace_id="t")
+    context.cancellation.set()
+    result = (
+        registry(plugin(enabled=False))
+        .runner(input_fields={"text"})
+        .run(StageData(fields={"text": "x"}), context)
+    )
+    assert isinstance(result, ContractError)
+    assert result.code == "CANCELLED"
+
+
+def test_lazy_model_honours_its_advertised_capability():
+    entry = plugin(
+        implementation="hub_stage_fixture.Loaded",
+        params={"model": "upper", "suffix": "a"},
+        required_capabilities=["uppercase"],
+    )
+    with registry(entry) as selected:
+        result = selected.runner(input_fields={"text"}).run(
+            StageData(fields={"text": "x"}), ExecutionContext(trace_id="t")
+        )
+        assert isinstance(result, StageData)
+        assert result.fields["text"] == "XA"

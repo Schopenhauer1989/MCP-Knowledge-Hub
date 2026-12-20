@@ -1,3 +1,6 @@
+from asyncio import CancelledError as AsyncCancelledError
+from collections.abc import Callable
+from concurrent.futures import CancelledError
 from dataclasses import dataclass
 
 from ..contracts import (
@@ -7,19 +10,23 @@ from ..contracts import (
     Stage,
     StageData,
     StageDescription,
-    StageParams,
 )
 
 
 @dataclass(frozen=True)
 class StageBinding:
     description: StageDescription
-    implementation: type[Stage]
-    params: StageParams
+    create: Callable[[], Stage]
     resources: Resources
 
-    def create(self) -> Stage:
-        return self.implementation(self.params.model_copy(deep=True))
+
+def _validated(value: object) -> StageData | None:
+    if isinstance(value, StageData):
+        try:
+            return StageData.model_validate(value)
+        except ValueError:
+            return None
+    return None
 
 
 class StageRunner:
@@ -40,38 +47,44 @@ class StageRunner:
                 retryable=False,
             )
 
-        if not isinstance(data, StageData):
-            return fail("INVALID_INPUT", "expected StageData")
-        try:
-            data = StageData.model_validate(data)
-        except ValueError:
-            return fail("INVALID_INPUT", "expected JSON fields")
+        def cancelled() -> ContractError:
+            return fail("CANCELLED", "execution cancelled")
+
+        current = _validated(data)
+        if current is None:
+            return fail("INVALID_INPUT", "expected StageData with JSON fields")
+        if not self._stages and context.cancellation.is_set():
+            return cancelled()
         for stage in self._stages:
             info = stage.description
             name = info.name
             if context.cancellation.is_set():
-                return fail("CANCELLED", "execution cancelled")
-            missing = set(info.requires) - data.fields.keys()
+                return cancelled()
+            missing = set(info.requires) - current.fields.keys()
             if missing:
                 return fail(
                     "MISSING_INPUT", f"missing input: {', '.join(sorted(missing))}"
                 )
             try:
-                output = stage.create().run(data, context, stage.resources)
+                result = stage.create().run(current, context, stage.resources)
+            except (AsyncCancelledError, CancelledError):
+                context.cancellation.set()
+                return cancelled()
             except Exception:
+                if context.cancellation.is_set():
+                    return cancelled()
                 return fail("STAGE_FAILED", "stage execution failed")
             if context.cancellation.is_set():
-                return fail("CANCELLED", "execution cancelled")
-            if not isinstance(output, StageData):
-                return fail("INVALID_OUTPUT", "expected StageData")
-            try:
-                output = StageData.model_validate(output)
-            except ValueError:
-                return fail("INVALID_OUTPUT", "expected JSON fields")
+                return cancelled()
+            output = _validated(result)
+            if output is None:
+                return fail("INVALID_OUTPUT", "expected StageData with JSON fields")
             missing = set(info.produces) - output.fields.keys()
             if missing:
                 return fail(
                     "MISSING_OUTPUT", f"missing output: {', '.join(sorted(missing))}"
                 )
-            data = StageData(fields={**data.fields, **output.fields})
-        return data
+            if output.fields.keys() - set(info.produces):
+                return fail("INVALID_OUTPUT", "undeclared output fields")
+            current = StageData(fields={**current.fields, **output.fields})
+        return current

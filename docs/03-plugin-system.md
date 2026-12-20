@@ -26,7 +26,7 @@ PYTHON
 
 - `plugins` 列表同时决定顺序。插入或移动条目即可改变执行顺序，`enabled: false` 跳过导入与执行。只有受信任的本地操作者可以设置此列表，插件在进程内执行。`params` 会进入配置导出和指纹，只填非秘密值。
 - `required_capabilities: [uppercase]` 要求该实例具备大写转换能力。示例的 `params.model` 为 `upper` 时支持，默认 `plain` 时拒绝。可选能力可用 `optional_capabilities: {uppercase: skip}` 明确允许缺失时继续，`fail` 则拒绝。降级原因可从日志和 `registry.degradations` 查看。
-- 插件构造和能力声明只用于组装与校验。每次执行创建新 Stage，`run` 返回包含产出字段的 `StageData`，同名字段更新，其余输入保留。调用方按返回类型区分成功与 `ContractError`。每次调用传入独立的 `ExecutionContext`，执行期间可设置其取消信号。
+- 组装时检查插件构造、同步调用签名与实例能力，此时不应加载模型。每次执行创建新 Stage，`run` 只返回声明的产出字段，使用 `StageData` 封装。同名字段更新，其余输入保留。调用方按返回类型区分成功与 `ContractError`。每次调用传入独立的 `ExecutionContext`，执行期间可设置其取消信号。
 - 需要复用的模型由阶段通过 `with resources.use(...)` 借用，加载器返回负责释放资源的上下文管理器。同一实例、模型、版本和设备的借用串行执行。应用在所有请求结束后关闭 Registry。参见[插件实现](../examples/stage_fixture/src/hub_stage_fixture/__init__.py)。
 
 ## 统一能力与专用接口
