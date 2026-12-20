@@ -1,0 +1,95 @@
+from hashlib import sha256
+from unicodedata import is_normalized
+
+from pydantic import Field, JsonValue, PositiveInt, StrictInt, model_validator
+from typing_extensions import Self
+
+from .base import Contract
+
+
+class Document(Contract):
+    id: str
+    collection_id: str
+    source_id: str
+    source_key: str
+
+
+class TextRange(Contract):
+    start: StrictInt
+    end: StrictInt
+
+    @model_validator(mode="after")
+    def check_order(self) -> Self:
+        if not 0 <= self.start < self.end:
+            raise ValueError("expected 0 <= start < end")
+        return self
+
+    def read(self, text: str) -> str:
+        if self.end > len(text):
+            raise ValueError("range exceeds text")
+        return text[self.start : self.end]
+
+
+class DocumentBlock(Contract):
+    block_id: str
+    kind: str
+    range: TextRange
+    page: PositiveInt | None = None
+    heading_path: tuple[str, ...] = ()
+
+
+class DocumentVersion(Contract):
+    id: str
+    document_id: str
+    file_hash: str
+    parser_fingerprint: str
+    normalized_text: str
+    normalized_text_hash: str
+    blocks: tuple[DocumentBlock, ...]
+
+    @model_validator(mode="after")
+    def check_source(self) -> Self:
+        text = self.normalized_text
+        if "\r" in text or not is_normalized("NFC", text):
+            raise ValueError("expected LF line endings and NFC text")
+        if sha256(text.encode()).hexdigest() != self.normalized_text_hash:
+            raise ValueError("normalized text hash mismatch")
+        if len({block.block_id for block in self.blocks}) != len(self.blocks):
+            raise ValueError("duplicate block ID")
+        for block in self.blocks:
+            if block.range.end > len(text):
+                raise ValueError("block exceeds version text")
+        return self
+
+
+class SourceRange(TextRange):
+    block_id: str
+
+
+class Excerpt(Contract):
+    document_version_id: str
+    source_ranges: tuple[SourceRange, ...] = Field(min_length=1)
+
+    def _verify(self, version: DocumentVersion, visible: str) -> tuple[str, ...]:
+        if version.id != self.document_version_id:
+            raise ValueError("document version mismatch")
+        blocks = {block.block_id: block.range for block in version.blocks}
+        for span in self.source_ranges:
+            block = blocks.get(span.block_id)
+            if block is None or span.start < block.start or span.end > block.end:
+                raise ValueError("range outside referenced block")
+        parts = tuple(span.read(version.normalized_text) for span in self.source_ranges)
+        if "".join(parts) != visible:
+            raise ValueError("visible text differs from source ranges")
+        return parts
+
+
+class Chunk(Excerpt):
+    id: str
+    chunk_set_id: str
+    original_text: str
+    retrieval_text: str
+    metadata: dict[str, JsonValue] = Field(default_factory=dict)
+
+    def verify_source(self, version: DocumentVersion) -> tuple[str, ...]:
+        return self._verify(version, self.original_text)

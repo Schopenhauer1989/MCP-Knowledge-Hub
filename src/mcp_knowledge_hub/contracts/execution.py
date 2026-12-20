@@ -1,0 +1,44 @@
+from threading import Event
+
+from pydantic import AwareDatetime, NonNegativeFloat, NonNegativeInt, PrivateAttr
+
+from .base import Contract
+
+
+class ContractError(Contract):
+    code: str
+    stage: str
+    retryable: bool
+    safe_message: str
+    trace_id: str
+
+
+class TraceEvent(Contract):
+    trace_id: str
+    event_id: str
+    seq: NonNegativeInt
+    span_id: str
+    parent_span_id: str | None = None
+    stage: str
+    kind: str
+    timestamp: AwareDatetime
+    duration_ms: NonNegativeFloat | None = None
+    error: ContractError | None = None
+
+
+class Trace(Contract):
+    trace_id: str
+    run_id: str | None = None
+    status: str
+    events: tuple[TraceEvent, ...] = ()
+
+
+class ExecutionContext(Contract):
+    trace_id: str
+    run_id: str | None = None
+    snapshot_id: str | None = None
+    _cancellation: Event = PrivateAttr(default_factory=Event)
+
+    @property
+    def cancellation(self) -> Event:
+        return self._cancellation

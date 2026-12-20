@@ -1,0 +1,82 @@
+import ast
+import subprocess
+import sys
+from collections.abc import Iterator
+from importlib.util import resolve_name
+from pathlib import Path
+
+import pytest
+
+
+def test_installed_packages_import_outside_checkout(tmp_path: Path):
+    subprocess.run(
+        [sys.executable, "-I", "-c", "from mcp_knowledge_hub import contracts, core"],
+        cwd=tmp_path,
+        check=True,
+    )
+
+
+@pytest.mark.parametrize(
+    ("package", "source"),
+    [
+        ("contracts", "from .. import core"),
+        ("contracts", "from mcp_knowledge_hub.core import rank"),
+        ("contracts", "import mcp_knowledge_hub.plugins as plugins"),
+        ("contracts", "from openai import Client"),
+        ("core", "if False:\n    import fastapi"),
+        ("core", "from mcp import Client"),
+        ("core", "from ..agent import search"),
+        ("core", "import os, chromadb"),
+        ("core", "import ragas"),
+        ("core", "from deepeval import metrics"),
+        ("", "import mcp_knowledge_hub.agent"),
+    ],
+)
+def test_boundary_check_detects_forbidden_imports(package: str, source: str):
+    assert forbidden_imports(package, source)
+
+
+def test_package_dependency_directions():
+    root = Path(__file__).resolve().parents[1] / "src" / "mcp_knowledge_hub"
+    files = [
+        root / "__init__.py",
+        *root.glob("contracts/**/*.py"),
+        *root.glob("core/**/*.py"),
+    ]
+    for path in files:
+        package = ".".join(path.parent.relative_to(root).parts)
+        violations = forbidden_imports(package, path.read_text(encoding="utf-8"))
+        assert not violations, f"{path}: {violations}"
+
+
+def imported_modules(package: str, source: str) -> Iterator[str]:
+    for node in ast.walk(ast.parse(source)):
+        if isinstance(node, ast.Import):
+            for alias in node.names:
+                yield alias.name
+        elif isinstance(node, ast.ImportFrom):
+            module = resolve_name("." * node.level + (node.module or ""), package)
+            if module == "mcp_knowledge_hub":
+                for alias in node.names:
+                    yield f"{module}.{alias.name}"
+            else:
+                yield module
+
+
+def forbidden_imports(package: str, source: str) -> list[str]:
+    root = "mcp_knowledge_hub"
+    allowed_layers = {
+        "": set(),
+        "contracts": {"contracts"},
+        "core": {"core", "contracts"},
+    }[package.partition(".")[0]]
+    allowed_external = sys.stdlib_module_names | {"pydantic", "typing_extensions"}
+    violations = []
+    for module in imported_modules(f"{root}.{package}" if package else root, source):
+        top, _, rest = module.partition(".")
+        if top == root:
+            if rest and rest.partition(".")[0] not in allowed_layers:
+                violations.append(module)
+        elif top not in allowed_external:
+            violations.append(module)
+    return violations
