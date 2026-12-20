@@ -27,6 +27,7 @@ class _Execution:
         tracer: Tracer,
         query: Query | None,
     ):
+        self.config_fingerprint = tracer.config_fingerprint
         self.query_length = len(query.text) if query else None
         self.monotonic = tracer.monotonic
         self.utc_now = tracer.utc_now
@@ -59,11 +60,14 @@ class _Execution:
         duration: float | None = None,
         error: ContractError | None = None,
         source_ranges: tuple[SourceRange, ...] = (),
+        component_version: str | None = None,
     ) -> None:
         self.seq += 1
         self.incomplete = not self.dispatcher.publish(
             TraceEvent(
                 incomplete=self.incomplete,
+                config_fingerprint=self.config_fingerprint,
+                component_version=component_version,
                 run_id=self.run_id,
                 snapshot_id=self.snapshot_id,
                 query_length=self.query_length
@@ -95,6 +99,7 @@ class Span:
         operation: Callable[[Span], T],
         *,
         source_ranges: tuple[SourceRange, ...] = (),
+        component_version: str | None = None,
     ) -> T:
         if self._execution is None:
             return operation(self)
@@ -103,7 +108,12 @@ class Span:
             started = self._execution.monotonic()
             child_id = uuid4().hex
             self._execution.emit(
-                child_id, self._id, stage, "start", source_ranges=source_ranges
+                child_id,
+                self._id,
+                stage,
+                "start",
+                source_ranges=source_ranges,
+                component_version=component_version,
             )
         if child_id is None:
             return operation(Span(None))
@@ -126,7 +136,15 @@ class Span:
         finally:
             with self._execution.observe():
                 duration = (self._execution.monotonic() - started) * 1000
-                self._execution.emit(child_id, self._id, stage, kind, duration, error)
+                self._execution.emit(
+                    child_id,
+                    self._id,
+                    stage,
+                    kind,
+                    duration,
+                    error,
+                    component_version=component_version,
+                )
 
 
 def _utc_now() -> datetime:
@@ -138,6 +156,7 @@ class Tracer:
     utc_now: Callable[[], datetime] = _utc_now
     monotonic: Callable[[], float] = time.monotonic
     debug: LocalDebug | None = None
+    config_fingerprint: str | None = None
 
     def trace(
         self,

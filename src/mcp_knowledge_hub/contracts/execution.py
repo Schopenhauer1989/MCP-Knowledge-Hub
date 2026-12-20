@@ -28,6 +28,8 @@ class TraceEvent(Contract):
     incomplete: bool = False
     run_id: str | None = None
     snapshot_id: str | None = None
+    config_fingerprint: str | None = Field(default=None, pattern=r"^[a-f0-9]{64}$")
+    component_version: str | None = None
     query_length: NonNegativeInt | None = None
     source_ranges: tuple[SourceRange, ...] = ()
 

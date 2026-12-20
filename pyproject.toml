@@ -12,6 +12,9 @@ dependencies = [
     "typing-extensions>=4.12",
 ]
 
+[project.scripts]
+knowledge-hub = "mcp_knowledge_hub.cli:main"
+
 [dependency-groups]
 dev = [
     "hub-stage-fixture",

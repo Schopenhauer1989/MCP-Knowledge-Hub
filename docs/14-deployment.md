@@ -2,11 +2,31 @@
 
 **交付目标**　一个 Python 主发行包附预构建的前端。基础安装包含 CLI、MCP、可用的轻量本地检索路径和 Dashboard，终端用户不需要安装 Node.js。可选安装组 local 增加完整本地推理支持，agent 增加问答决策能力，eval 在真实框架接入后提供对应依赖，all 汇总已发布组。发布前实际检查包名、模型授权、修订和安装体积。
 
+## M0 本地验证
+
+在仓库根目录用 Bash 运行以下命令。临时目录就是工作区。`init` 创建离线 local 配置，已有 `config.yaml` 时拒绝覆盖。独立插件只在追加[本机信任的配置](03-plugin-system.md#本地阶段执行)后加载。
+
+```bash
+set -eu
+root=$PWD
+work=$(mktemp -d)
+UV_PROJECT_ENVIRONMENT="$work/venv" uv sync --locked --no-dev --no-editable
+uv pip install --python "$work/venv/bin/python" --no-deps examples/stage_fixture
+cd "$work"
+unset PYTHONPATH
+cli="$work/venv/bin/knowledge-hub"
+"$cli" init
+cat "$root/examples/stage_fixture/plugins.yaml" >> config.yaml
+"$cli" doctor
+"$cli" run abc
+MKH__FEATURES__OBSERVABILITY=false "$cli" run abc
+```
+
+`doctor` 显示配置来源、已启用组件及插件能力、所需凭据状态与配置指纹。两次 `run` 均输出 `abc!` 和各自的根 `trace_id`。只有首次写入工作区的 [events.jsonl](10-observability.md#m0-本地记录)。按根 ID 筛选可核对阶段版本和配置指纹。将配置中的 `hub_stage_fixture.Append` 换成 `hub_stage_fixture.Broken` 再运行，可见阶段名及安全错误。退出码 0 表示成功，1 表示阶段失败，2 表示用法、工作区或配置错误。当前仅执行文本阶段，不启动模型或存储服务。
+
 ## 拟定命令
 
 ```bash
-knowledge-hub init
-knowledge-hub doctor
 knowledge-hub demo
 knowledge-hub ingest ./documents
 knowledge-hub sync ./documents --dry-run

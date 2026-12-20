@@ -2,6 +2,7 @@ from asyncio import CancelledError as AsyncCancelledError
 from collections.abc import Callable
 from concurrent.futures import CancelledError
 from dataclasses import dataclass
+from functools import partial
 
 from ..contracts import (
     ContractError,
@@ -29,13 +30,21 @@ def _validated(value: object) -> StageData | None:
     return None
 
 
+Result = StageData | ContractError
+StageObserver = Callable[[StageDescription, Callable[[], Result]], Result]
+
+
 class StageRunner:
     def __init__(self, stages: tuple[StageBinding, ...]):
         self._stages = stages
 
     def run(
-        self, data: StageData, context: ExecutionContext
-    ) -> StageData | ContractError:
+        self,
+        data: StageData,
+        context: ExecutionContext,
+        *,
+        observe: StageObserver | None = None,
+    ) -> Result:
         name = "runner"
 
         def fail(code: str, message: str) -> ContractError:
@@ -55,9 +64,9 @@ class StageRunner:
             return fail("INVALID_INPUT", "expected StageData with JSON fields")
         if not self._stages and context.cancellation.is_set():
             return cancelled()
-        for stage in self._stages:
+
+        def execute(stage: StageBinding, current: StageData) -> Result:
             info = stage.description
-            name = info.name
             if context.cancellation.is_set():
                 return cancelled()
             missing = set(info.requires) - current.fields.keys()
@@ -86,5 +95,13 @@ class StageRunner:
                 )
             if output.fields.keys() - set(info.produces):
                 return fail("INVALID_OUTPUT", "undeclared output fields")
-            current = StageData(fields={**current.fields, **output.fields})
+            return StageData(fields={**current.fields, **output.fields})
+
+        for stage in self._stages:
+            name = stage.description.name
+            operation = partial(execute, stage, current)
+            result = observe(stage.description, operation) if observe else operation()
+            if isinstance(result, ContractError):
+                return result
+            current = result
         return current

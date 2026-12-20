@@ -45,7 +45,12 @@ def safe_event(event: TraceEvent) -> TraceEvent:
             safe_message=message,
             retryable=event.error.retryable if event.error else False,
         )
+    version = event.component_version
+    if version and not re.fullmatch(r"v?[0-9]+(?:[.][0-9]+){1,3}", version):
+        version = identifier(version)
     return TraceEvent(
+        config_fingerprint=event.config_fingerprint,
+        component_version=version,
         trace_id=trace_id,
         run_id=identifier(event.run_id) if event.run_id else None,
         snapshot_id=identifier(event.snapshot_id) if event.snapshot_id else None,
