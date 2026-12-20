@@ -196,15 +196,23 @@ def test_ambiguous_block_id_is_rejected(version: DocumentVersion):
         )
 
 
-def test_one_evidence_id_cannot_cite_two_versions(context: ContextItem):
-    second = ContextItem.model_validate(
-        {**context.model_dump(), "document_version_id": "v2"}
-    )
-    with pytest.raises(ValueError, match="evidence_id"):
-        QueryResult(
-            trace_id="t1",
-            snapshot_id="s1",
-            status="success",
-            candidates=(),
-            context=(context, second),
+@pytest.mark.parametrize(
+    "changes",
+    [
+        {"document_version_id": "v2"},
+        {"collection_id": "other"},
+    ],
+)
+def test_one_evidence_id_cannot_cite_two_sources(
+    context: ContextItem, changes: dict[str, str]
+):
+    with pytest.raises(ValueError, match="evidence_id refers to multiple sources"):
+        QueryResult.model_validate(
+            {
+                "trace_id": "t1",
+                "snapshot_id": "s1",
+                "status": "success",
+                "candidates": [],
+                "context": [context.model_dump(), {**context.model_dump(), **changes}],
+            }
         )

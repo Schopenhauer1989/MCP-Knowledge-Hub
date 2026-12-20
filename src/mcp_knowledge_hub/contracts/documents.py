@@ -1,10 +1,10 @@
 from hashlib import sha256
 from unicodedata import is_normalized
 
-from pydantic import Field, JsonValue, PositiveInt, StrictInt, model_validator
+from pydantic import Field, PositiveInt, StrictInt, model_validator
 from typing_extensions import Self
 
-from .base import Contract
+from .base import Contract, FrozenJson, FrozenMap
 
 
 class Document(Contract):
@@ -96,7 +96,7 @@ class Chunk(Excerpt):
     chunk_set_id: str
     original_text: str
     retrieval_text: str
-    metadata: dict[str, JsonValue] = Field(default_factory=dict)
+    metadata: FrozenMap[FrozenJson] = Field(default_factory=dict, validate_default=True)
 
     def verify_source(self, version: DocumentVersion) -> tuple[str, ...]:
         return self._verify(version, self.original_text)

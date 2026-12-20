@@ -1,8 +1,35 @@
 import json
-from typing import Any
+from collections.abc import Mapping
+from types import MappingProxyType
+from typing import Annotated, Any, TypeVar
 
-from pydantic import BaseModel, ConfigDict
-from typing_extensions import Self
+from pydantic import (
+    AfterValidator,
+    BaseModel,
+    ConfigDict,
+    StrictBool,
+    StrictFloat,
+    StrictInt,
+    WrapSerializer,
+)
+from typing_extensions import Self, TypeAliasType
+
+T = TypeVar("T")
+FrozenMap = Annotated[
+    Mapping[str, T],
+    AfterValidator(MappingProxyType),
+    WrapSerializer(lambda value, serialize: serialize(dict(value))),
+]
+FrozenJson = TypeAliasType(
+    "FrozenJson",
+    StrictBool
+    | StrictInt
+    | StrictFloat
+    | str
+    | None
+    | tuple["FrozenJson", ...]
+    | FrozenMap["FrozenJson"],
+)
 
 
 def _check_unique_fields(pairs: list[tuple[str, object]]) -> None:

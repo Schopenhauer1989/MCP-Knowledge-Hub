@@ -1,17 +1,12 @@
-from collections.abc import Mapping
-from types import MappingProxyType
-
 from pydantic import (
     Field,
-    JsonValue,
     PositiveInt,
-    field_serializer,
     field_validator,
     model_validator,
 )
 from typing_extensions import Self
 
-from .base import Contract
+from .base import Contract, FrozenJson, FrozenMap
 from .documents import DocumentVersion, Excerpt
 
 
@@ -21,13 +16,13 @@ class Query(Contract):
     snapshot_id: str
 
 
-Extensions = Mapping[str, Mapping[str, JsonValue]]
+Extensions = FrozenMap[FrozenMap[FrozenJson]]
 
 
 class Candidate(Contract):
     chunk_id: str
-    route_ranks: dict[str, PositiveInt]
-    scores: dict[str, float]
+    route_ranks: FrozenMap[PositiveInt]
+    scores: FrozenMap[float]
     stage_rank: PositiveInt
     extensions: Extensions = Field(default_factory=dict, validate_default=True)
 
@@ -42,15 +37,7 @@ class Candidate(Contract):
                 or reserved & fields.keys()
             ):
                 raise ValueError("invalid plugin ID or reserved candidate field")
-        return MappingProxyType(
-            {name: MappingProxyType(fields) for name, fields in extensions.items()}
-        )
-
-    @field_serializer("extensions")
-    def serialize_extensions(
-        self, extensions: Extensions
-    ) -> dict[str, dict[str, JsonValue]]:
-        return {name: dict(fields) for name, fields in extensions.items()}
+        return extensions
 
 
 class ContextItem(Excerpt):
