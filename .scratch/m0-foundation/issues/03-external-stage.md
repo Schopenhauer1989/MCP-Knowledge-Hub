@@ -17,6 +17,13 @@ Verification: docs/verification/M0-03.md
 
 **范围**　通过公共执行契约直接验证，无需等待 04。真实 Provider 替换、评估与 Dashboard 展示由后续阶段验收。
 
+## 测试边界
+
+用户已确认（2026-12-20）
+
+- 通过 Registry、Stage Runner、公共 DTO 和资源接口检查插件选择、执行、失败与复用。
+- 检查最小安装及依赖方向。排除真实 Provider 和 Dashboard。
+
 ## 验收条件
 
 - [x] 在内置组件之外提供独立 fixture。Registry 只导入本地显式启用的实现，不扫描第三方包。用配置插入、重排或关闭阶段，最小 Stage Runner 的实际输出能证明执行顺序和启用状态。

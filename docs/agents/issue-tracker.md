@@ -12,6 +12,22 @@ Share only `spec.md`, `map.md` and Markdown tickets under `issues/` in each `.sc
 
 To publish, create the spec or issue at its designated path, creating directories as needed. To fetch, read the referenced file. When the feature is known and only a ticket number is given, look up that number in the feature's `issues/` directory.
 
+## Test boundaries
+
+For `to-tickets`, propose public test boundaries during ticket review and invite explicit confirmation alongside the breakdown. Use the optional section below before `## 验收条件`. Each bullet names the public interface, the observable behaviour and the exclusions.
+
+```markdown
+## 测试边界
+
+待确认
+
+- 通过……检查……。排除……。
+```
+
+After explicit user confirmation, label the approved bullets `用户已确认（YYYY-MM-DD）`. Keep new or changed bullets under `待确认` until the user approves them. Approval of the breakdown, triage status and progress alone do not confirm test boundaries. See [M0-02](../../.scratch/m0-foundation/issues/02-profile-resolution.md#测试边界).
+
+For `implement` and `tdd`, read the ticket's `## 测试边界` before writing tests. Reuse unchanged user-confirmed boundaries without asking again. For missing, pending or changed boundaries, present only the outstanding scope and wait for user confirmation before testing it. Record the confirmed scope and date in the ticket.
+
 ## Implementation progress
 
 Keep `Status:` for triage. Track implementation separately with `Progress:` using the [milestone states](../../planning/milestones.md#状态约定). Use `pending` (待开发), `in-progress` (进行中), `verifying` (待验证), `blocked` (受阻) or `completed` (通过). A dependency is satisfied when its progress is `completed`.
