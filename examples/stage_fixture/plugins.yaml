@@ -1,0 +1,7 @@
+plugins:
+  - category: transform
+    name: append
+    version: "1.0"
+    implementation: hub_stage_fixture.Append
+    enabled: true
+    params: {suffix: "!"}

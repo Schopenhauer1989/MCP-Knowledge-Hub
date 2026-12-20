@@ -53,6 +53,17 @@ EVENT = {
     "error": ERROR,
 }
 SAMPLES: dict[type[BaseModel], dict[str, Any]] = {
+    c.StageDescription: {
+        "category": "transform",
+        "name": "append",
+        "version": "1.0",
+        "params_schema": {"required": ["suffix"]},
+        "display_schema": {"properties": {"text": {"type": "string"}}},
+        "requires": ["text"],
+        "produces": ["text"],
+    },
+    c.StageParams: {},
+    c.StageData: {"fields": {"tags": [{"lang": "ja"}]}},
     c.TextRange: INTERVAL,
     c.SourceRange: SPAN,
     c.DocumentBlock: BLOCK,
@@ -110,6 +121,9 @@ def test_strict_json_roundtrip(model: type[BaseModel]):
 @pytest.mark.parametrize(
     "model, path",
     [
+        (c.StageDescription, ("params_schema", "required", 0)),
+        (c.StageDescription, ("display_schema", "properties", "text", "type")),
+        (c.StageData, ("fields", "tags", 0, "lang")),
         (c.Candidate, ("scores", "dense")),
         (c.Candidate, ("route_ranks", "dense")),
         (c.Candidate, ("extensions", "ranker", "weights", 0)),

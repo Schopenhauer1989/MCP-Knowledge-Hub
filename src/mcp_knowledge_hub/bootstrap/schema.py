@@ -163,7 +163,21 @@ class Runtime(Settings):
     temp_dir: str | None = None
 
 
+class Plugin(Settings):
+    category: str
+    name: str
+    version: str
+    implementation: str
+    enabled: bool
+    params: dict[str, Any] = {}
+    required_capabilities: list[str] = []
+    optional_capabilities: dict[str, Literal["skip", "fail"]] = {}
+
+
 class Config(Settings):
+    plugins: list[Plugin] = Field(
+        default_factory=list, exclude_if=lambda value: not value
+    )
     runtime: Runtime = Field(default_factory=Runtime, exclude=True, repr=False)
     schema_version: Literal["1"] = "1"
     profile: Literal["demo", "local", "cloud", "test"]

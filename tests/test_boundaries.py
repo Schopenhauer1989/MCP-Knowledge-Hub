@@ -26,6 +26,7 @@ def test_installed_packages_import_outside_checkout(tmp_path: Path):
         ("core", "if False:\n    import fastapi"),
         ("core", "from mcp import Client"),
         ("core", "from ..agent import search"),
+        ("core", "from hub_stage_fixture import Append"),
         ("core", "import os, chromadb"),
         ("core", "import ragas"),
         ("core", "from deepeval import metrics"),
@@ -80,3 +81,32 @@ def forbidden_imports(package: str, source: str) -> list[str]:
         elif top not in allowed_external:
             violations.append(module)
     return violations
+
+
+def test_installed_fixture_stays_unloaded_until_explicit_registration(tmp_path: Path):
+    examples = Path(__file__).resolve().parents[1] / "examples"
+    subprocess.run(
+        [
+            sys.executable,
+            "-I",
+            "-c",
+            """
+import sys
+from pathlib import Path
+from mcp_knowledge_hub.bootstrap import Registry, resolve_config
+
+examples = Path(sys.argv[1])
+profile = examples / "config/test.yaml"
+module = examples / "stage_fixture/plugins.yaml"
+with Registry(resolve_config(profile, environ={})):
+    assert "hub_stage_fixture" not in sys.modules
+config = resolve_config(profile, modules=[module], environ={})
+assert "hub_stage_fixture" not in sys.modules
+with Registry(config):
+    assert "hub_stage_fixture" in sys.modules
+""",
+            str(examples),
+        ],
+        cwd=tmp_path,
+        check=True,
+    )

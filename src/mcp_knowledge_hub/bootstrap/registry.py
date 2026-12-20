@@ -1,0 +1,109 @@
+import logging
+from contextlib import AbstractContextManager
+from importlib import import_module
+from inspect import isabstract
+
+from pydantic import ValidationError
+
+from ..contracts import Stage, StageDescription, StageParams
+from ..core.stages import StageBinding, StageRunner
+from ..infrastructure import ResourcePool
+from .schema import Config, Plugin
+from .sources import ConfigError
+
+
+def _load(item: Plugin, path: str) -> type[Stage]:
+    module, _, name = item.implementation.rpartition(".")
+    try:
+        stage = getattr(import_module(module), name)
+        if not issubclass(stage, Stage) or isabstract(stage):
+            raise TypeError
+        if not issubclass(stage.params_type, StageParams):
+            raise TypeError
+        return stage
+    except Exception:
+        raise ConfigError(
+            f"{path}.implementation", "expected an importable concrete Stage"
+        ) from None
+
+
+class Registry(AbstractContextManager["Registry"]):
+    def __init__(self, config: Config):
+        self._pool = ResourcePool()
+        fingerprint = config.fingerprint
+        self._entries: dict[tuple[str, str, str], tuple[str, StageBinding]] = {}
+        warnings: list[str] = []
+        for i, item in enumerate(config.plugins):
+            if not item.enabled:
+                continue
+            path = f"plugins.{i}"
+            key = item.category, item.name, item.version
+            if key in self._entries:
+                raise ConfigError(f"{path}.name", "duplicate plugin")
+            stage = _load(item, path)
+            try:
+                params = stage.params_type.model_validate(item.params)
+            except ValidationError as exc:
+                raise ConfigError.from_validation(exc, f"{path}.params") from None
+            try:
+                description = StageDescription(
+                    category=item.category,
+                    name=item.name,
+                    version=item.version,
+                    params_schema=stage.params_type.model_json_schema(),
+                    display_schema=stage.display_schema,
+                    requires=stage.requires,
+                    produces=stage.produces,
+                    capabilities=stage(params.model_copy(deep=True)).capabilities(),
+                )
+            except Exception:
+                raise ConfigError(
+                    f"{path}.implementation", "invalid stage description"
+                ) from None
+            for j, capability in enumerate(item.required_capabilities):
+                if capability not in description.capabilities:
+                    raise ConfigError(
+                        f"{path}.required_capabilities.{j}",
+                        f"missing capability: {capability}",
+                    )
+            for capability, fallback in item.optional_capabilities.items():
+                if capability in description.capabilities:
+                    continue
+                field = f"{path}.optional_capabilities.{capability}"
+                if fallback != "skip":
+                    raise ConfigError(field, "unsupported capability")
+                warnings.append(f"{field}: unsupported capability, skipped")
+            resources = self._pool.scope(
+                workspace=config.workspace, configuration=f"{fingerprint}:{i}"
+            )
+            self._entries[key] = (
+                path,
+                StageBinding(description, stage, params, resources),
+            )
+        self.degradations = tuple(warnings)
+        for reason in warnings:
+            logging.getLogger(__name__).warning(reason)
+
+    @property
+    def descriptions(self) -> tuple[StageDescription, ...]:
+        return tuple(stage.description for _, stage in self._entries.values())
+
+    def runner(self, *, input_fields: set[str]) -> StageRunner:
+        available = input_fields.copy()
+        stages = []
+        for path, stage in self._entries.values():
+            missing = set(stage.description.requires) - available
+            if missing:
+                raise ConfigError(
+                    f"{path}.implementation",
+                    f"missing input: {', '.join(sorted(missing))}",
+                )
+            available.update(stage.description.produces)
+            stages.append(stage)
+        return StageRunner(tuple(stages))
+
+    def close(self) -> None:
+        self._pool.close()
+
+    def __exit__(self, *args: object) -> None:
+        self.close()

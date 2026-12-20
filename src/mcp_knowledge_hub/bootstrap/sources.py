@@ -3,6 +3,7 @@ from pathlib import Path
 from typing import Any
 
 import yaml
+from pydantic import ValidationError
 from yaml.nodes import MappingNode, Node, ScalarNode, SequenceNode
 
 ENV_PREFIX = "MKH__"
@@ -12,6 +13,12 @@ class ConfigError(ValueError):
     def __init__(self, path: str, reason: str):
         self.path = path
         super().__init__(f"{path}: {reason}")
+
+    @classmethod
+    def from_validation(cls, exc: ValidationError, prefix: str = "") -> "ConfigError":
+        error = exc.errors(include_input=False, include_context=False)[0]
+        path = ".".join(map(str, error["loc"]))
+        return cls(".".join(filter(None, (prefix, path))), error["type"])
 
 
 def _decode(loader: yaml.SafeLoader, node: Node, path: str, seen: set[Node]) -> Any:

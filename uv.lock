@@ -33,6 +33,17 @@ wheels = [
 ]
 
 [[package]]
+name = "hub-stage-fixture"
+version = "1.0.0"
+source = { editable = "examples/stage_fixture" }
+dependencies = [
+    { name = "mcp-knowledge-hub" },
+]
+
+[package.metadata]
+requires-dist = [{ name = "mcp-knowledge-hub", specifier = ">=0.1.0" }]
+
+[[package]]
 name = "iniconfig"
 version = "2.3.1"
 source = { registry = "https://pypi.org/simple" }
@@ -53,6 +64,7 @@ dependencies = [
 
 [package.dev-dependencies]
 dev = [
+    { name = "hub-stage-fixture" },
     { name = "pyright" },
     { name = "pytest" },
     { name = "ruff" },
@@ -68,6 +80,7 @@ requires-dist = [
 
 [package.metadata.requires-dev]
 dev = [
+    { name = "hub-stage-fixture", editable = "examples/stage_fixture" },
     { name = "pyright", specifier = ">=1.1.400" },
     { name = "pytest", specifier = ">=9" },
     { name = "ruff", specifier = ">=0.14" },

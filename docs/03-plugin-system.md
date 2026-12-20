@@ -2,17 +2,32 @@
 
 **注册规则**　每个插件使用 `(category, name, version)` 标识，配置显式声明导入路径、参数和启用状态。只从受信任的本地配置导入。默认不扫描第三方包。重名冲突、抽象方法缺失、参数非法时在运行前报告。新增实现只需安装、注册和选择。
 
-```yaml
-plugins:
-  - name: demo_ranker
-    category: reranker
-    version: "1.0"
-    implementation: local_plugins.demo.DemoRanker
-    enabled: true
-    params: {limit: 10}
+## 本地阶段执行
+
+[独立测试插件](../examples/stage_fixture/) 随开发依赖安装。最小安装可单独安装该目录构建的 wheel。使用[本地模块](../examples/stage_fixture/plugins.yaml)和 test Profile，从仓库根目录运行下例。
+
+```bash
+uv run --locked python - <<'PYTHON'
+from pathlib import Path
+from mcp_knowledge_hub.bootstrap import Registry, resolve_config
+from mcp_knowledge_hub.contracts import ExecutionContext, StageData
+
+config = resolve_config(
+    Path("examples/config/test.yaml"),
+    modules=[Path("examples/stage_fixture/plugins.yaml")],
+    environ={},
+)
+with Registry(config) as registry:
+    runner = registry.runner(input_fields={"text"})
+    result = runner.run(StageData(fields={"text": "abc"}), ExecutionContext(trace_id="t"))
+    print(result.model_dump_json())
+PYTHON
 ```
 
-以上为接口示例，示例类须由开发者提供。
+- `plugins` 列表同时决定顺序。插入或移动条目即可改变执行顺序，`enabled: false` 跳过导入与执行。只有受信任的本地操作者可以设置此列表，插件在进程内执行。`params` 会进入配置导出和指纹，只填非秘密值。
+- `required_capabilities: [uppercase]` 要求该实例具备大写转换能力。示例的 `params.model` 为 `upper` 时支持，默认 `plain` 时拒绝。可选能力可用 `optional_capabilities: {uppercase: skip}` 明确允许缺失时继续，`fail` 则拒绝。降级原因可从日志和 `registry.degradations` 查看。
+- 插件构造和能力声明只用于组装与校验。每次执行创建新 Stage，`run` 返回包含产出字段的 `StageData`，同名字段更新，其余输入保留。调用方按返回类型区分成功与 `ContractError`。每次调用传入独立的 `ExecutionContext`，执行期间可设置其取消信号。
+- 需要复用的模型由阶段通过 `with resources.use(...)` 借用，加载器返回负责释放资源的上下文管理器。同一实例、模型、版本和设备的借用串行执行。应用在所有请求结束后关闭 Registry。参见[插件实现](../examples/stage_fixture/src/hub_stage_fixture/__init__.py)。
 
 ## 统一能力与专用接口
 

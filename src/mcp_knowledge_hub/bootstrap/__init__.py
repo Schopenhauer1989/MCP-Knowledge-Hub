@@ -5,6 +5,7 @@ from typing import Any
 
 from pydantic import ValidationError
 
+from .registry import Registry as Registry
 from .schema import Config
 from .sources import ENV_PREFIX, load_layers
 from .sources import ConfigError as ConfigError
@@ -22,9 +23,7 @@ def resolve_config(
     try:
         config = Config.model_validate(data)
     except ValidationError as exc:
-        error = exc.errors(include_input=False, include_context=False)[0]
-        path = ".".join(map(str, error["loc"]))
-        raise ConfigError(path, error["type"]) from None
+        raise ConfigError.from_validation(exc) from None
     _check_constraints(config)
     _validate_references(config)
     if config.profile == "test":
