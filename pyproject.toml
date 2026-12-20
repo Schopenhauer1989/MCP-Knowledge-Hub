@@ -13,7 +13,7 @@ dependencies = [
 ]
 
 [project.scripts]
-knowledge-hub = "mcp_knowledge_hub.cli:main"
+knowledge-hub = "mcp_knowledge_hub.interfaces.cli:main"
 
 [dependency-groups]
 dev = [

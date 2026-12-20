@@ -22,7 +22,7 @@ cat "$root/examples/stage_fixture/plugins.yaml" >> config.yaml
 MKH__FEATURES__OBSERVABILITY=false "$cli" run abc
 ```
 
-`doctor` 显示配置来源、已启用组件及插件能力、所需凭据状态与配置指纹。两次 `run` 均输出 `abc!` 和各自的根 `trace_id`。只有首次写入工作区的 [events.jsonl](10-observability.md#m0-本地记录)。按根 ID 筛选可核对阶段版本和配置指纹。将配置中的 `hub_stage_fixture.Append` 换成 `hub_stage_fixture.Broken` 再运行，可见阶段名及安全错误。退出码 0 表示成功，1 表示阶段失败，2 表示用法、工作区或配置错误。当前仅执行文本阶段，不启动模型或存储服务。
+`doctor` 显示配置来源、已启用组件及插件能力、所需凭据状态与配置指纹。两次 `run` 均输出 `abc!` 和各自的根 `trace_id`。只有首次写入工作区的 [events.jsonl](10-observability.md#m0-本地记录)。按根 ID 筛选可核对阶段版本和配置指纹。将配置中的 `hub_stage_fixture.Append` 换成 `hub_stage_fixture.Broken` 再运行，可见阶段名及安全错误。退出码 0 表示成功，1 表示阶段失败，2 表示用法、工作区或配置错误。当前仅执行已启用的文本阶段，不启动模型或存储服务。开启追踪时只支持 `jsonl` 后端，其他后端在诊断和执行前都会报配置错误。
 
 ## 拟定命令
 

@@ -23,6 +23,16 @@ def identifier(value: str) -> str:
     return "redacted-" + sha256(value.encode("utf-8", "replace")).hexdigest()[:24]
 
 
+def safe_version(value: str) -> str:
+    if len(value) <= 64 and re.fullmatch(
+        r"v?[0-9]+(?:[.][0-9]+)*(?:[-.]?(?:a|b|alpha|beta|rc|dev|post)[.-]?[0-9]+)*",
+        value,
+        re.IGNORECASE,
+    ):
+        return value
+    return identifier(value)
+
+
 def query_preview(text: str) -> str | None:
     if _CREDENTIAL.search(text) or re.search(
         r"[^\w ，。！？、]|[a-zA-Z0-9_]{12}", text
@@ -45,12 +55,11 @@ def safe_event(event: TraceEvent) -> TraceEvent:
             safe_message=message,
             retryable=event.error.retryable if event.error else False,
         )
-    version = event.component_version
-    if version and not re.fullmatch(r"v?[0-9]+(?:[.][0-9]+){1,3}", version):
-        version = identifier(version)
     return TraceEvent(
         config_fingerprint=event.config_fingerprint,
-        component_version=version,
+        component_version=safe_version(event.component_version)
+        if event.component_version
+        else None,
         trace_id=trace_id,
         run_id=identifier(event.run_id) if event.run_id else None,
         snapshot_id=identifier(event.snapshot_id) if event.snapshot_id else None,

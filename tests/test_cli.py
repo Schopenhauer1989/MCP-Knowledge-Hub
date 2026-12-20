@@ -6,6 +6,7 @@ from pathlib import Path
 from typing import Any
 
 import pytest
+import yaml
 
 from tests.redaction import SENTINEL, assert_redacted
 
@@ -125,11 +126,17 @@ def with_plugin(installed: Path, tmp_path: Path) -> Path:
     return installed
 
 
-def enable(workspace: Path, implementation: str = "Append"):
-    module = (FIXTURE / "plugins.yaml").read_text(encoding="utf-8")
-    module = module.replace("fixture.Append", f"fixture.{implementation}")
+def enable(
+    workspace: Path, implementation: str = "Append", *, version: str | None = None
+):
+    module = yaml.safe_load((FIXTURE / "plugins.yaml").read_text(encoding="utf-8"))
+    plugin = module["plugins"][0]
+    plugin["implementation"] = f"hub_stage_fixture.{implementation}"
+    plugin["params"]["model"] = "upper"
+    if version:
+        plugin["version"] = version
     with (workspace / "config.yaml").open("a", encoding="utf-8") as stream:
-        stream.write(module.replace("params: {", "params: {model: upper, "))
+        yaml.safe_dump(module, stream)
 
 
 def test_doctor_reports_only_enabled_stage_capabilities(
@@ -173,7 +180,10 @@ def test_stage_output_and_trace_match_doctor(with_plugin: Path, tmp_path: Path):
 def test_failure_identifies_stage_and_root(with_plugin: Path, tmp_path: Path):
     enable(tmp_path, "Broken")
     result = invoke(with_plugin, tmp_path, "run", "aBc", status=1)
-    root, start, end, terminal = records(tmp_path, result["trace_id"])
+    root, _, end, terminal = records(tmp_path, result["trace_id"])
+    report = invoke(with_plugin, tmp_path, "doctor")
+    assert end["component_version"] == report["plugins"][0]["version"]
+    assert terminal["config_fingerprint"] == report["fingerprint"]
     assert end["kind"] == terminal["kind"] == "failed"
     assert end["parent_span_id"] == terminal["span_id"]
     assert (
@@ -190,7 +200,7 @@ def test_failure_identifies_stage_and_root(with_plugin: Path, tmp_path: Path):
 
 
 @pytest.mark.parametrize(("implementation", "status"), [("Append", 0), ("Broken", 1)])
-def test_disabling_traces_preserves_business_result(
+def test_observation_modes_preserve_business_result(
     with_plugin: Path, tmp_path: Path, implementation: str, status: int
 ):
     enable(tmp_path, implementation)
@@ -205,17 +215,11 @@ def test_disabling_traces_preserves_business_result(
         status=status,
         env={"MKH__FEATURES__OBSERVABILITY": "false"},
     )
-    assert disabled.pop("trace_id") != expected.pop("trace_id")
+    original_id = expected.pop("trace_id")
+    assert disabled.pop("trace_id") != original_id
     assert disabled == expected
     assert events.read_bytes() == before
 
-
-@pytest.mark.parametrize(("implementation", "status"), [("Append", 0), ("Broken", 1)])
-def test_failed_subscriber_marks_trace_without_changing_outcome(
-    with_plugin: Path, tmp_path: Path, implementation: str, status: int
-):
-    enable(tmp_path, implementation)
-    expected = invoke(with_plugin, tmp_path, "run", "aBc", status=status)
     python = with_plugin.with_name("python" + with_plugin.suffix)
     result = subprocess.run(
         [
@@ -223,7 +227,7 @@ def test_failed_subscriber_marks_trace_without_changing_outcome(
             "-I",
             "-c",
             f"""
-from mcp_knowledge_hub.cli import main
+from mcp_knowledge_hub.interfaces.cli import main
 
 def broken(event):
     raise RuntimeError({SENTINEL!r})
@@ -243,8 +247,48 @@ raise SystemExit(main(subscribers=(broken,)))
     assert "trace subscriber failed" in result.stderr
     actual = json.loads(result.stdout)
     trace_id = actual.pop("trace_id")
-    assert trace_id != expected.pop("trace_id")
+    assert trace_id != original_id
     assert actual == expected
     terminal = records(tmp_path, trace_id)[-1]
     assert terminal["incomplete"]
     assert terminal["kind"] == ("failed" if status else "success")
+
+
+def test_run_requires_an_enabled_stage(installed: Path, tmp_path: Path):
+    invoke(installed, tmp_path, "init")
+    error = invoke(installed, tmp_path, "run", "aBc", status=2)
+    assert error["path"] == "plugins"
+    assert not (tmp_path / "events.jsonl").exists()
+
+
+@pytest.mark.parametrize("args", [("doctor",), ("run", "aBc")])
+def test_memory_backend_never_falls_back_to_disk(
+    with_plugin: Path, tmp_path: Path, args: tuple[str, ...]
+):
+    enable(tmp_path)
+    error = invoke(
+        with_plugin,
+        tmp_path,
+        *args,
+        status=2,
+        env={"MKH__OBSERVABILITY__BACKEND": "memory"},
+    )
+    assert error["path"] == "observability.backend"
+    assert not (tmp_path / "events.jsonl").exists()
+
+
+@pytest.mark.parametrize("version", ["1.0.0-rc.1", "1.0.0rc1", SENTINEL])
+def test_stage_version_has_one_safe_representation(
+    with_plugin: Path, tmp_path: Path, version: str
+):
+    enable(tmp_path, version=version)
+    report = invoke(with_plugin, tmp_path, "doctor")
+    result = invoke(with_plugin, tmp_path, "run", "aBc")
+    _, start, end, _ = records(tmp_path, result["trace_id"])
+    assert (
+        start["component_version"]
+        == end["component_version"]
+        == report["plugins"][0]["version"]
+    )
+    if version != SENTINEL:
+        assert end["component_version"] == version
