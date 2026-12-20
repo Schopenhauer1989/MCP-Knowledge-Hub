@@ -6,7 +6,7 @@ import time
 from collections.abc import Callable, Iterator
 from contextlib import contextmanager
 from dataclasses import dataclass
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from threading import Lock
 from typing import TypeVar
 from uuid import uuid4
@@ -130,7 +130,7 @@ class Span:
         except (asyncio.CancelledError, concurrent.futures.CancelledError):
             kind = "cancelled"
             raise
-        except (TimeoutError, asyncio.TimeoutError, concurrent.futures.TimeoutError):
+        except TimeoutError:
             kind = "timeout"
             raise
         finally:
@@ -148,7 +148,7 @@ class Span:
 
 
 def _utc_now() -> datetime:
-    return datetime.now(timezone.utc)
+    return datetime.now(UTC)
 
 
 @dataclass(frozen=True)

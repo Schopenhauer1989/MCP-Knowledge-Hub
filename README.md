@@ -41,11 +41,11 @@
 
 ## 本地检查
 
-安装 uv 和 GNU Make 后，在仓库根目录运行 `make check`。uv 根据 `uv.lock` 准备项目环境。首次安装需要包索引或本地缓存，依赖就绪后可用 `UV_OFFLINE=1 make check` 复跑。单独运行测试可用 `uv run --locked pytest -q tests/test_evidence.py`。无需激活其他项目的 Python 环境。
+安装 uv 和 GNU Make 后，在仓库根目录运行 `make check`。uv 根据 [`.python-version`](.python-version) 选择解释器，按 `uv.lock` 准备项目环境。首次安装需要包索引或本地缓存，依赖就绪后可用 `UV_OFFLINE=1 make check` 复跑。单独运行测试可用 `uv run --locked pytest -q tests/test_evidence.py`。无需激活其他项目的 Python 环境。
 
 ## 样例评分
 
-解压后在本文件所在目录使用 Python 3.10 以上版本。只需要标准库。脚本会检查语料指纹和区间，复算预设预测的指标，并与预期值比较。
+解压后在本文件所在目录使用 Python 3.13。只需要标准库。脚本会检查语料指纹和区间，复算预设预测的指标，并与预期值比较。
 
 ```bash
 python examples/check_fixture.py

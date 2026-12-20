@@ -71,7 +71,7 @@ def forbidden_imports(package: str, source: str) -> list[str]:
         "contracts": {"contracts"},
         "core": {"core", "contracts"},
     }[package.partition(".")[0]]
-    allowed_external = sys.stdlib_module_names | {"pydantic", "typing_extensions"}
+    allowed_external = sys.stdlib_module_names | {"pydantic"}
     violations = []
     for module in imported_modules(f"{root}.{package}" if package else root, source):
         top, _, rest = module.partition(".")

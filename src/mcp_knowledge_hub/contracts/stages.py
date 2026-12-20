@@ -1,7 +1,7 @@
 from abc import ABC, abstractmethod
 from collections.abc import Callable
 from contextlib import AbstractContextManager
-from typing import Any, ClassVar, Generic, Protocol, TypeVar
+from typing import Any, ClassVar, Protocol, TypeVar
 
 from pydantic import ConfigDict
 
@@ -29,7 +29,6 @@ class StageParams(Contract):
     model_config = ConfigDict(strict=True, validate_default=True)
 
 
-P = TypeVar("P", bound=StageParams)
 T = TypeVar("T")
 
 
@@ -44,7 +43,7 @@ class Resources(Protocol):
     ) -> AbstractContextManager[T]: ...
 
 
-class Stage(ABC, Generic[P]):
+class Stage[P: StageParams](ABC):
     params_type: ClassVar[type[StageParams]] = StageParams
     requires: ClassVar[tuple[str, ...]]
     produces: ClassVar[tuple[str, ...]]

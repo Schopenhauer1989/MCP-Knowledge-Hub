@@ -1,8 +1,8 @@
 from hashlib import sha256
+from typing import Self
 from unicodedata import is_normalized
 
 from pydantic import Field, PositiveInt, StrictInt, model_validator
-from typing_extensions import Self
 
 from .base import Contract, FrozenJson, FrozenMap
 

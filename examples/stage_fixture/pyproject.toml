@@ -5,5 +5,5 @@ build-backend = "uv_build"
 [project]
 name = "hub-stage-fixture"
 version = "1.0.0"
-requires-python = ">=3.10"
+requires-python = ">=3.13,<3.14"
 dependencies = ["mcp-knowledge-hub>=0.1.0"]

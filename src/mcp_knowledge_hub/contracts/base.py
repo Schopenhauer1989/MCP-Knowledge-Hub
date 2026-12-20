@@ -1,7 +1,7 @@
 import json
 from collections.abc import Mapping
 from types import MappingProxyType
-from typing import Annotated, Any, TypeVar
+from typing import Annotated, Any, Self, TypeVar
 
 from pydantic import (
     AfterValidator,
@@ -12,7 +12,6 @@ from pydantic import (
     StrictInt,
     WrapSerializer,
 )
-from typing_extensions import Self, TypeAliasType
 
 T = TypeVar("T")
 FrozenMap = Annotated[
@@ -20,15 +19,14 @@ FrozenMap = Annotated[
     AfterValidator(MappingProxyType),
     WrapSerializer(lambda value, serialize: serialize(dict(value))),
 ]
-FrozenJson = TypeAliasType(
-    "FrozenJson",
+type FrozenJson = (
     StrictBool
     | StrictInt
     | StrictFloat
     | str
     | None
-    | tuple["FrozenJson", ...]
-    | FrozenMap["FrozenJson"],
+    | tuple[FrozenJson, ...]
+    | FrozenMap[FrozenJson]
 )
 
 

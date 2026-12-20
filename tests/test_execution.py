@@ -1,4 +1,4 @@
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 
 from mcp_knowledge_hub.contracts import (
     ContractError,
@@ -24,7 +24,7 @@ def test_failed_trace_keeps_event_identity_and_safe_error():
         parent_span_id="s1",
         stage="dense",
         kind="timeout",
-        timestamp=datetime(2026, 1, 2, tzinfo=timezone.utc),
+        timestamp=datetime(2026, 1, 2, tzinfo=UTC),
         duration_ms=11.5,
         error=error,
     )

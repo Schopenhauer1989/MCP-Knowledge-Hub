@@ -1,10 +1,11 @@
+from typing import Self
+
 from pydantic import (
     Field,
     PositiveInt,
     field_validator,
     model_validator,
 )
-from typing_extensions import Self
 
 from .base import Contract, FrozenJson, FrozenMap
 from .documents import DocumentVersion, Excerpt

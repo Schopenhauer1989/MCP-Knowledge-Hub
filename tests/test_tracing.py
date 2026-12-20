@@ -2,7 +2,7 @@ import asyncio
 import concurrent.futures
 from asyncio import CancelledError
 from concurrent.futures import ThreadPoolExecutor
-from datetime import datetime, timedelta, timezone
+from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from threading import Barrier
 from typing import Any
@@ -121,7 +121,7 @@ def test_terminal_error_on_stage_and_root(tmp_path: Path, outcome: str, code: st
 
 def test_parallel_spans_use_elapsed_time_even_if_utc_moves_back(tmp_path: Path):
     path = tmp_path / "events.jsonl"
-    start = datetime(2026, 1, 1, tzinfo=timezone.utc)
+    start = datetime(2026, 1, 1, tzinfo=UTC)
     elapsed = 0
 
     def advance():
@@ -336,7 +336,7 @@ def test_clock_failure_cannot_mask_a_business_error_or_taint_next_trace(
 ):
     path = tmp_path / "events.jsonl"
     dispatcher = EventDispatcher(JsonlWriter(path))
-    start = datetime(2026, 1, 1, tzinfo=timezone.utc)
+    start = datetime(2026, 1, 1, tzinfo=UTC)
     times = iter([start, start, None])
 
     def clock():
@@ -408,7 +408,7 @@ def test_supplementary_events_cannot_bypass_redaction(
             seq=1,
             span_id="s",
             stage=header,
-            timestamp=datetime.now(timezone.utc),
+            timestamp=datetime.now(UTC),
             kind="failed",
             error=ContractError(
                 code=SENTINEL,
