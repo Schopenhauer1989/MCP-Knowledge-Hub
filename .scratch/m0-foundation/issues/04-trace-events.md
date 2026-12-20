@@ -4,7 +4,9 @@
 
 **Blocked by:** 01
 
-**Status:** ready-for-agent
+Status: ready-for-agent
+
+Progress: pending
 
 **原任务**　M0-04 · 注入追踪与结构化事件　｜　**模块规格**　10  
 **设计决策**　R25、R36、R38　｜　**验收场景**　AC01 核心隔离

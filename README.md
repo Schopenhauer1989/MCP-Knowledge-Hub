@@ -4,14 +4,14 @@
 
 先让使用 Codex 或 Claude Code 的人能在本地文档中找到依据，打开原文核实，再解释为什么检索到了它。项目内的 Agent 可单独关闭，项目外的导航 Skill 可单独安装。
 
-**当前交付**　17 份规格、57 项设计决策、45 项开发任务与 19 个验收场景。所有项目功能待开发。样例评分脚本可独立运行，项目命令和 API 为拟定契约。
+**当前交付**　17 份规格、57 项设计决策、45 项开发任务与 19 个验收场景。[M0-01 核心契约](docs/verification/M0-01.md) 已通过验收。CLI 和服务 API 仍为拟定契约。
 
 ## 从这里开始
 
 | 现在要做什么 | 建议入口 |
 |---|---|
 | 想先看开发边界 | [首批试用与完整首版](planning/mvp-scope.md) · [一致性审查](planning/consistency-review.md) |
-| 开始写第一段代码 | [M0-01](planning/tasks/M0-foundation.md#m0-01) 设计核心契约 · [04 · 数据模型与证据坐标](docs/04-data-models.md) |
+| 开始开发 | [本地检查](#本地检查) · [M0 工单](.scratch/m0-foundation/issues/) · [04 · 数据模型与证据坐标](docs/04-data-models.md) |
 | 尽快获得反馈 | [16 · 开发路线与首次试用](docs/16-development-roadmap.md) · [M2-07](planning/tasks/M2-hybrid-mcp.md#m2-07) 双客户端试用 |
 | 查看进度与依赖 | [里程碑](planning/milestones.md) · [并行与直接依赖](planning/dependency-map.md) · [任务表](planning/tasks.csv) |
 | 从决策追到验证方法 | [决策记录](planning/decision-record.md) · [验收矩阵](planning/acceptance-criteria.md) · [对应关系表](planning/traceability.csv) |
@@ -39,7 +39,11 @@
 | 质量与数据 | [09 · 检索评估与回归比较](docs/09-evaluation.md) · [10 · 双链路追踪与数据保护](docs/10-observability.md) · [11 · 本地 Dashboard 与动态展示](docs/11-dashboard.md) · [12 · 持久化、发布与故障恢复](docs/12-storage.md) |
 | 交付与使用 | [13 · 测试矩阵与持续集成](docs/13-testing.md) · [14 · 本地部署、打包与诊断](docs/14-deployment.md) · [15 · 独立使用指南与客户端接入](docs/15-external-skill.md) · [16 · 开发路线与首次试用](docs/16-development-roadmap.md) |
 
-## 唯一可直接运行的样例
+## 本地检查
+
+安装 uv 和 GNU Make 后，在仓库根目录运行 `make check`。uv 根据 `uv.lock` 准备项目环境。首次安装需要包索引或本地缓存，依赖就绪后可用 `UV_OFFLINE=1 make check` 复跑。单独运行测试可用 `uv run --locked pytest -q tests/test_evidence.py`。无需激活其他项目的 Python 环境。
+
+## 样例评分
 
 解压后在本文件所在目录使用 Python 3.10 以上版本。只需要标准库。脚本会检查语料指纹和区间，复算预设预测的指标，并与预期值比较。
 

@@ -4,7 +4,9 @@
 
 **Blocked by:** 02
 
-**Status:** ready-for-agent
+Status: ready-for-agent
+
+Progress: pending
 
 **原任务**　M0-03 · 注册并组装外部组件　｜　**模块规格**　03  
 **设计决策**　R06、R08、R49　｜　**验收场景**　AC01 核心隔离、AC02 配置

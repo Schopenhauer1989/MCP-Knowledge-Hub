@@ -5,7 +5,7 @@ MCP Knowledge Hub uses a single-context layout.
 ## Before exploring
 
 - Read `GLOSSARY.md` at the project root when available.
-- Read the relevant decisions in [Decision record](../../planning/decision-record.md) and any relevant ADRs in `docs/adr/`.
+- When a ticket lists decision IDs, read those sections of the [decision record](../../planning/decision-record.md) first. Expand the search for conflicting decisions or dependencies across modules. Without IDs, look up decisions by topic. Read relevant ADRs in `docs/adr/`.
 - Continue when the glossary or ADR directory is absent. Add glossary entries or ADRs as terms and decisions are resolved.
 
 ## Use project terminology

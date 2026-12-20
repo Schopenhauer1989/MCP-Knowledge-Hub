@@ -3,3 +3,10 @@ __pycache__/
 .pytest_cache/
 .ruff_cache/
 dist/
+
+.scratch/**
+!.scratch/*/
+!.scratch/*/spec.md
+!.scratch/*/map.md
+!.scratch/*/issues/
+!.scratch/*/issues/*.md

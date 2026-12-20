@@ -1,6 +1,6 @@
 # Issue tracker
 
-Issues and specs are stored as Markdown under `.scratch/`.
+Share only `spec.md`, `map.md` and Markdown tickets under `issues/` in each `.scratch/<feature-slug>/` directory. Git ignores other scratch data. Keep private inputs and logs out of shared files.
 
 - Use one directory per feature at `.scratch/<feature-slug>/`.
 - Store the spec in `.scratch/<feature-slug>/spec.md`.
@@ -11,6 +11,15 @@ Issues and specs are stored as Markdown under `.scratch/`.
 ## Publish or fetch a ticket
 
 To publish, create the spec or issue at its designated path, creating directories as needed. To fetch, read the referenced file. When the feature is known and only a ticket number is given, look up that number in the feature's `issues/` directory.
+
+## Implementation progress
+
+Keep `Status:` for triage. Track implementation separately with `Progress:` using the [milestone states](../../planning/milestones.md#状态约定). Use `pending` (待开发), `in-progress` (进行中), `verifying` (待验证), `blocked` (受阻) or `completed` (通过). A dependency is satisfied when its progress is `completed`.
+
+1. When starting an unblocked ticket, set `Progress: in-progress`. Switch to `verifying` for acceptance.
+2. After review and fixes, run `make check` and the ticket-specific checks. Tick only verified criteria. Record failures and unverified items under `## Comments`.
+3. Mark `Progress: completed` once every criterion passes. Record the implementation and fix hashes on `Commits:` and the repository-relative evidence path on `Verification:`. For outstanding criteria, keep `verifying` or use `blocked` with the blocker and next step.
+4. Mirror progress and evidence in the corresponding [task sheet](../../planning/tasks.csv) row and milestone task section. Commit the tracker update separately so it can reference the reviewed commits.
 
 ## Wayfinding
 

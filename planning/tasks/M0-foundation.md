@@ -6,7 +6,7 @@
 
 ## M0-01
 
-**设计核心契约与隔离边界**　契约 · 首批试用 · 第 1 批 · 待开发
+**设计核心契约与隔离边界**　契约 · 首批试用 · 第 1 批 · [通过](../../docs/verification/M0-01.md)
 
 **前置**　可以直接开始
 
@@ -14,10 +14,10 @@
 
 **实现**　初始化 Python 主包与锁文件，在主包内建立 contracts 和 core，在仓库根目录建立 tests。定义 Document、Candidate、Query、Trace、错误和执行上下文。
 
-- [ ] 目录验收 全新检出并安装后，可导入 contracts 和 core，pytest 能从 tests 发现并运行契约与依赖边界测试。
-- [ ] 交付 contracts 可独立导入，公共对象往返序列化。
-- [ ] 验收 在未安装 Agent 和厂商 SDK 时导入 contracts，越界区间与重复字段被拒绝。
-- [ ] 留存可复现的命令、环境、结果与已知限制。
+- [x] 目录验收 全新检出并安装后，可导入 contracts 和 core，pytest 能从 tests 发现并运行契约与依赖边界测试。
+- [x] 交付 contracts 可独立导入，公共对象往返序列化。
+- [x] 验收 在未安装 Agent 和厂商 SDK 时导入 contracts，越界区间与重复字段被拒绝。
+- [x] 留存可复现的命令、环境、结果与已知限制。
 
 **规格**　[01 · 运行架构与依赖边界](../../docs/01-architecture.md) · [04 · 数据模型与证据坐标](../../docs/04-data-models.md)
 

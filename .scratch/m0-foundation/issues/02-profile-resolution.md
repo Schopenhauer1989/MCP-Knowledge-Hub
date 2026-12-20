@@ -4,7 +4,9 @@
 
 **Blocked by:** 01
 
-**Status:** ready-for-agent
+Status: ready-for-agent
+
+Progress: pending
 
 **原任务**　M0-02 · 解析多层配置与 Profile　｜　**模块规格**　02  
 **设计决策**　R07、R55　｜　**验收场景**　AC02 配置

@@ -4,7 +4,9 @@
 
 **Blocked by:** 03, 04
 
-**Status:** ready-for-agent
+Status: ready-for-agent
+
+Progress: pending
 
 **原任务**　M0-05 · 最小 CLI 与持续集成　｜　**模块规格**　13、14  
 **设计决策**　R47、R51、R52　｜　**验收场景**　AC01 核心隔离
