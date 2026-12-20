@@ -4,15 +4,27 @@ from functools import partial
 from importlib import import_module
 from inspect import isabstract, iscoroutinefunction, signature
 from pathlib import Path
+from typing import TYPE_CHECKING
 
 from pydantic import ValidationError
 
 from ..contracts import Resources, Stage, StageDescription, StageParams
 from ..core.stages import StageBinding, StageRunner
 from ..infrastructure import ResourcePool, bge
-from ..plugins.embedding import BGE, FIXED, Embedding, load_bge, load_fixed
 from .schema import Config, Plugin
 from .sources import ConfigError
+
+if TYPE_CHECKING:
+    from ..plugins.embedding import Embedding
+
+
+def embedding_cache(root: str | None, field: str) -> Path:
+    try:
+        if root and "\x00" in root:
+            raise ValueError
+        return bge.cache_path(Path(root) if root else None)
+    except (RuntimeError, OSError, ValueError):
+        raise ConfigError(field, "invalid model cache directory") from None
 
 
 def _load(item: Plugin, path: str) -> type[Stage]:
@@ -110,33 +122,36 @@ class Registry(AbstractContextManager["Registry"]):
     def descriptions(self) -> tuple[StageDescription, ...]:
         return tuple(stage.description for _, stage in self._entries.values())
 
-    def embedding(self) -> Embedding:
+    def embedding(self) -> "Embedding":
+        from ..plugins.embedding import BGE, FIXED, Embedding, load_bge, load_fixed
+
         config = self._config
         component = config.components["embedding"]
         resources = self._pool.scope(
             workspace=config.workspace, configuration=f"{config.fingerprint}:embedding"
         )
-        space = {"fake": FIXED, "local": BGE}.get(component.provider)
-        if space is None or component.model_ref is None:
-            raise ConfigError(
-                f"providers.embedding.{config.active.embedding}.provider",
-                "unknown embedding provider",
-            )
+        field = f"providers.embedding.{config.active.embedding}"
+        if component.provider == "local":
+            cache = embedding_cache(component.path, f"{field}.path")
+            encoder = Embedding(BGE, 8, resources, partial(load_bge, cache))
+        elif component.provider == "fake":
+            encoder = Embedding(FIXED, 4, resources, load_fixed)
+        else:
+            raise ConfigError(f"{field}.provider", "unknown embedding provider")
+        if component.model_ref is None:
+            raise ConfigError(f"{field}.model_ref", "missing embedding model")
         model = config.models[component.model_ref]
-        if model.name != space.model:
+        if model.name != encoder.space.model:
             raise ConfigError(
                 f"models.{component.model_ref}.name",
                 "expected the pinned embedding model",
             )
-        if model.revision != space.revision:
+        if model.revision != encoder.space.revision:
             raise ConfigError(
                 f"models.{component.model_ref}.revision",
                 "expected the pinned embedding revision",
             )
-        if component.provider == "local":
-            cache = bge.cache_path(Path(component.path) if component.path else None)
-            return Embedding(BGE, 8, resources, partial(load_bge, cache))
-        return Embedding(FIXED, 4, resources, load_fixed)
+        return encoder
 
     def runner(self, *, input_fields: set[str]) -> StageRunner:
         available = input_fields.copy()

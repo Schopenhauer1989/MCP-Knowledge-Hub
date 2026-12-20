@@ -1,7 +1,8 @@
+import math
 from hashlib import sha256
-from typing import Literal
+from typing import Literal, Self
 
-from pydantic import PositiveInt
+from pydantic import PositiveInt, model_validator
 
 from .base import Contract
 
@@ -21,3 +22,11 @@ class EmbeddingSpace(Contract):
 class EmbeddingVector(Contract):
     space: EmbeddingSpace
     values: tuple[float, ...]
+
+    @model_validator(mode="after")
+    def validate_space(self) -> Self:
+        if len(self.values) != self.space.dimension:
+            raise ValueError("Vector length differs from declared dimension")
+        if not math.isclose(math.hypot(*self.values), 1.0, rel_tol=1e-6):
+            raise ValueError("Expected an L2-normalized vector")
+        return self

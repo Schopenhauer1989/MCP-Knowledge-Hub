@@ -136,6 +136,7 @@ def test_strict_json_roundtrip(model: type[BaseModel]):
 @pytest.mark.parametrize(
     "model, path",
     [
+        (c.EmbeddingVector, ("values", 0)),
         (c.StageDescription, ("params_schema", "required", 0)),
         (c.StageDescription, ("display_schema", "properties", "text", "type")),
         (c.StageData, ("fields", "tags", 0, "lang")),

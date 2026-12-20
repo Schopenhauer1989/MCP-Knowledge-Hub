@@ -52,7 +52,9 @@ def unavailable(items: list[Artifact]) -> str:
     names = ", ".join(item.name for item in items)
     return (
         f"Missing or invalid: {names}. Run knowledge-hub prepare-model --download "
-        "on a connected machine and copy the revision directory to the displayed cache."
+        "on a connected machine. On the offline machine run knowledge-hub prepare-model "
+        "(add --cache-dir with the configured cache root if set), then copy the full "
+        "revision directory to the displayed cache."
     )
 
 

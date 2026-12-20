@@ -135,6 +135,9 @@ class Embedding:
                 safe_message=message,
             )
 
+        def cancelled() -> ContractError:
+            return fail("CANCELLED", "Execution cancelled")
+
         if expected_space is not None and expected_space != self.space:
             if expected_space.dimension != self.space.dimension:
                 return fail("DIMENSION_MISMATCH", "Index and encoder dimensions differ")
@@ -143,8 +146,12 @@ class Embedding:
                 "Incompatible embedding space, rebuild the dense index",
             )
         if context.cancellation.is_set():
-            return fail("CANCELLED", "Execution cancelled")
-        if isinstance(texts, str) or any(not isinstance(text, str) for text in texts):
+            return cancelled()
+        if (
+            not isinstance(texts, Sequence)
+            or isinstance(texts, (str, bytes))
+            or any(not isinstance(text, str) for text in texts)
+        ):
             return fail("INVALID_INPUT", "Expected a sequence of text strings")
         if not texts:
             return ()
@@ -158,7 +165,7 @@ class Embedding:
             ) as encode:
                 for batch in batched(texts, self.batch_size, strict=False):
                     if context.cancellation.is_set():
-                        return fail("CANCELLED", "Execution cancelled")
+                        return cancelled()
                     for row in encode(batch, self.max_input_tokens):
                         if len(row) != self.space.dimension:
                             return fail(
@@ -184,5 +191,5 @@ class Embedding:
         except Exception:
             return fail("MODEL_UNAVAILABLE", "Cannot load or run embedding model")
         if context.cancellation.is_set():
-            return fail("CANCELLED", "Execution cancelled")
+            return cancelled()
         return tuple(vectors)

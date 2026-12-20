@@ -12,6 +12,8 @@ from mcp_knowledge_hub.bootstrap import ConfigError, Registry, resolve_config
 from mcp_knowledge_hub.contracts import ContractError, ExecutionContext
 from mcp_knowledge_hub.interfaces.cli import main
 
+from .redaction import assert_redacted
+
 
 def test_prepare_model_previews_pinned_download_without_writes(tmp_path: Path):
     cache = tmp_path / "cache"
@@ -67,7 +69,10 @@ def test_embedding_contract(profile: str):
     ]
     with Registry(config) as registry:
         encoder = registry.embedding()
-        assert 1 < encoder.batch_size < len(texts)
+        dimension, batch_size = {"test": (32, 4), "local": (512, 8)}[profile]
+        assert encoder.batch_size == batch_size
+        assert encoder.space.dimension == dimension
+        assert encoder.space.normalization == "l2"
         docs = encoder.embed_documents(texts, CTX)
         assert not isinstance(docs, ContractError)
         assert len(docs) == len(texts)
@@ -91,7 +96,8 @@ def test_input_limit_includes_special_tokens_even_in_last_batch(profile: str):
     config = resolve_config(PROFILES / f"{profile}.yaml", environ={})
     with Registry(config) as registry:
         encoder = registry.embedding()
-        limit = encoder.max_input_tokens
+        limit = 512
+        assert encoder.max_input_tokens == limit
         boundary = "中" * (limit - (2 if profile == "local" else 0))
         accepted = encoder.embed_query(boundary, CTX)
         assert not isinstance(accepted, ContractError)
@@ -110,15 +116,19 @@ def test_input_limit_includes_special_tokens_even_in_last_batch(profile: str):
                 "ac04",
             )
             assert str(limit) in result.safe_message
-            assert "私" not in result.model_dump_json()
+            assert_redacted(result, sentinels=("私",))
+
+
+def local_config(cache: Path):
+    return resolve_config(
+        PROFILES / "local.yaml",
+        environ={},
+        cli={"providers": {"embedding": {"bge_local": {"path": str(cache)}}}},
+    )
 
 
 def test_local_missing_cache_never_falls_back(tmp_path: Path):
-    config = resolve_config(
-        PROFILES / "local.yaml",
-        environ={},
-        cli={"providers": {"embedding": {"bge_local": {"path": str(tmp_path)}}}},
-    )
+    config = local_config(tmp_path)
     with Registry(config) as registry:
         result = registry.embedding().embed_query("私密", CTX)
         assert isinstance(result, ContractError)
@@ -127,7 +137,8 @@ def test_local_missing_cache_never_falls_back(tmp_path: Path):
         assert "tokenizer.json" in result.safe_message
         assert "onnx/model.onnx" in result.safe_message
         assert "prepare-model --download" in result.safe_message
-        assert "私密" not in str(result) and str(tmp_path) not in str(result)
+        assert "--cache-dir" in result.safe_message
+        assert_redacted(result, sentinels=("私密", str(tmp_path)))
         assert not list(tmp_path.iterdir())
 
 
@@ -192,11 +203,7 @@ def test_rejects_invalid_onnx_output(
 
 
 def test_cancellation_before_embedding_never_loads_missing_model(tmp_path: Path):
-    config = resolve_config(
-        PROFILES / "local.yaml",
-        environ={},
-        cli={"providers": {"embedding": {"bge_local": {"path": str(tmp_path)}}}},
-    )
+    config = local_config(tmp_path)
     ctx = ExecutionContext(trace_id="cancel")
     ctx.cancellation.set()
     with Registry(config) as registry:
@@ -211,4 +218,47 @@ def test_document_batch_does_not_split_a_string_into_characters():
         result = registry.embedding().embed_documents("私密", CTX)
         assert isinstance(result, ContractError)
         assert result.code == "INVALID_INPUT"
-        assert "私密" not in str(result)
+        assert_redacted(result, sentinels=("私密",))
+
+
+@pytest.mark.parametrize("values", [(1.0,), (0.0,) * 32])
+def test_query_vector_cannot_be_restored_with_incompatible_values(
+    values: tuple[float, ...],
+):
+    config = resolve_config(PROFILES / "test.yaml", environ={})
+    with Registry(config) as registry:
+        query = registry.embedding().embed_query("q", CTX)
+        assert not isinstance(query, ContractError)
+        with pytest.raises(ValueError):
+            type(query).model_validate({**query.model_dump(), "values": values})
+
+
+def test_download_requires_full_flag(monkeypatch: pytest.MonkeyPatch, tmp_path: Path):
+    monkeypatch.setattr(
+        sys,
+        "argv",
+        ["knowledge-hub", "prepare-model", "--cache-dir", str(tmp_path), "--d"],
+    )
+    monkeypatch.setattr(
+        urllib.request, "urlopen", lambda *a, **kw: pytest.fail("unexpected network")
+    )
+    with pytest.raises(SystemExit) as error:
+        main()
+    assert error.value.code == 2
+
+
+def test_invalid_cache_home_reports_option_and_config_field(
+    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+):
+    root = "~nonexistent-user-mkh/private"
+    monkeypatch.setattr(
+        sys, "argv", ["knowledge-hub", "prepare-model", "--cache-dir", root]
+    )
+    assert main() == 2
+    result = json.loads(capsys.readouterr().out)
+    assert result["path"] == "--cache-dir"
+    config = local_config(Path(root))
+    with Registry(config) as registry, pytest.raises(ConfigError) as error:
+        registry.embedding()
+    assert error.value.path == "providers.embedding.bge_local.path"
+    assert_redacted(result, error.value, sentinels=(root,))
