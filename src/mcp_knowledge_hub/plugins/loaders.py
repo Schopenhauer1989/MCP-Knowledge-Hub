@@ -2,10 +2,12 @@ import json
 from collections.abc import Iterator
 from hashlib import sha256
 from io import StringIO
+from itertools import groupby
 from pathlib import Path
-from unicodedata import normalize
+from unicodedata import normalize, unidata_version
 
 import markdown_it
+from markdown_it.tree import SyntaxTreeNode
 
 from mcp_knowledge_hub.contracts import (
     Document,
@@ -20,50 +22,48 @@ def _identity(*parts: str) -> str:
 
 
 def _paragraphs(text: str) -> Iterator[DocumentBlock]:
-    start = None
     offset = 0
-    for line in StringIO(text):
-        if line.strip():
-            if start is None:
-                start = offset
-        elif start is not None:
+    for blank, lines in groupby(StringIO(text), str.isspace):
+        start = offset
+        offset += sum(map(len, lines))
+        if not blank:
             yield DocumentBlock(
                 block_id=str(start),
                 kind="paragraph",
                 range=TextRange(start=start, end=offset),
             )
-            start = None
-        offset += len(line)
-    if start is not None:
-        yield DocumentBlock(
-            block_id=str(start),
-            kind="paragraph",
-            range=TextRange(start=start, end=offset),
-        )
 
 
 def _markdown(text: str) -> Iterator[DocumentBlock]:
     offsets = [0]
     for line in StringIO(text):
         offsets.append(offsets[-1] + len(line))
-    headings: list[tuple[int, str]] = []
     tokens = (
-        markdown_it.MarkdownIt("commonmark")
-        .disable(["inline", "reference"])
+        markdown_it.MarkdownIt("commonmark", {"inline_definitions": True})
+        .disable("inline")
         .parse(text)
     )
-    for index, token in enumerate(tokens):
-        if token.level != 0 or token.map is None:
+    yield from _markdown_blocks(SyntaxTreeNode(tokens), offsets, [])
+
+
+def _markdown_blocks(
+    parent: SyntaxTreeNode, offsets: list[int], headings: list[tuple[int, str]]
+) -> Iterator[DocumentBlock]:
+    for node in parent.children:
+        if node.type in {"blockquote", "bullet_list", "ordered_list", "list_item"}:
+            yield from _markdown_blocks(node, offsets, headings.copy())
             continue
-        first, after = token.map
+        if node.map is None:
+            continue
+        first, after = node.map
         kind = "paragraph"
-        if token.type == "heading_open":
-            level = int(token.tag[1:])
+        if node.type == "heading":
+            level = int(node.tag[1:])
             while headings and headings[-1][0] >= level:
                 headings.pop()
-            headings.append((level, tokens[index + 1].content))
+            headings.append((level, node[0].content))
             kind = "heading"
-        elif token.type in {"fence", "code_block"}:
+        elif node.type in {"fence", "code_block"}:
             kind = "code"
         yield DocumentBlock(
             block_id=str(offsets[first]),
@@ -88,13 +88,14 @@ class Loader:
         key = relative.as_posix()
         suffix = relative.suffix.lower()
         if suffix in {".md", ".markdown"}:
-            parser = f"markdown/1+markdown-it-py/{markdown_it.__version__}"
-            parse = _markdown
+            parser_fingerprint = f"markdown/1+markdown-it-py/{markdown_it.__version__}"
+            parse_blocks = _markdown
         elif suffix == ".txt":
-            parser = "txt/1"
-            parse = _paragraphs
+            parser_fingerprint = "txt/1"
+            parse_blocks = _paragraphs
         else:
             raise ValueError("unsupported document format")
+        parser_fingerprint += f"+ucd/{unidata_version}"
         raw = path.read_bytes()
         source_id = _identity(str(self.root))
         document = Document(
@@ -108,12 +109,12 @@ class Loader:
         )
         file_hash = sha256(raw).hexdigest()
         version = DocumentVersion(
-            id=_identity(document.id, file_hash, parser),
+            id=_identity(document.id, file_hash, parser_fingerprint),
             document_id=document.id,
             file_hash=file_hash,
-            parser_fingerprint=parser,
+            parser_fingerprint=parser_fingerprint,
             normalized_text=text,
             normalized_text_hash=sha256(text.encode()).hexdigest(),
-            blocks=tuple(parse(text)),
+            blocks=tuple(parse_blocks(text)),
         )
         return document, version

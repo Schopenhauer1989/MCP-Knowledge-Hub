@@ -1,5 +1,6 @@
 from hashlib import sha256
 from pathlib import Path
+from unicodedata import unidata_version
 
 import pytest
 
@@ -22,7 +23,11 @@ def test_revision_preserves_document_and_old_coordinates(tmp_path: Path):
     assert first.id != second.id
     assert first.file_hash == sha256(b"first").hexdigest()
     assert second.file_hash == sha256(b"second").hexdigest()
-    assert first.parser_fingerprint == second.parser_fingerprint == "txt/1"
+    assert (
+        first.parser_fingerprint
+        == second.parser_fingerprint
+        == f"txt/1+ucd/{unidata_version}"
+    )
     span = SourceRange(block_id=first.blocks[0].block_id, start=0, end=5)
     assert first.read_ranges((span,)) == ("first",)
 
@@ -80,6 +85,7 @@ def test_markdown_structure_and_source_coordinates(tmp_path: Path):
     )
     (tmp_path / "guide.md").write_bytes(raw.encode())
     _, version = Loader(collection_id="demo", source_root=tmp_path).load("guide.md")
+    assert f"+ucd/{unidata_version}" in version.parser_fingerprint
     chapter = ("指南", "Café")
     assert [(b.kind, b.heading_path) for b in version.blocks] == [
         ("heading", ("指南",)),
@@ -124,12 +130,13 @@ def test_source_key_is_relative_to_its_own_root(tmp_path: Path):
     (tmp_path / "guide.md").write_bytes(b"text")
     loader = Loader(collection_id="demo", source_root=root)
     outer = Loader(collection_id="demo", source_root=tmp_path)
-    a, first = loader.load("guide.md")
-    b, second = outer.load("guide.md")
-    c, third = outer.load("source/guide.md")
-    assert a.source_id != b.source_id == c.source_id
-    assert c.source_key == "source/guide.md"
-    assert len({a.id, b.id, c.id}) == len({first.id, second.id, third.id}) == 3
+    inner_doc, inner = loader.load("guide.md")
+    outer_doc, outside = outer.load("guide.md")
+    nested_doc, nested = outer.load("source/guide.md")
+    assert inner_doc.source_id != outer_doc.source_id == nested_doc.source_id
+    assert nested_doc.source_key == "source/guide.md"
+    assert len({inner_doc.id, outer_doc.id, nested_doc.id}) == 3
+    assert len({inner.id, outside.id, nested.id}) == 3
     for invalid in ("../guide.md", root / "guide.md"):
         with pytest.raises(ValueError):
             loader.load(invalid)
@@ -139,3 +146,38 @@ def test_unsupported_source_cannot_be_versioned_as_plain_text(tmp_path: Path):
     (tmp_path / "page.html").write_bytes(b"<p>text</p>")
     with pytest.raises(ValueError, match="unsupported"):
         Loader(collection_id="demo", source_root=tmp_path).load("page.html")
+
+
+def test_link_definition_is_separate_from_setext_heading(tmp_path: Path):
+    (tmp_path / "guide.md").write_bytes(b"[ref]: x\nChapter\n=======\nbody")
+    _, version = Loader(collection_id="demo", source_root=tmp_path).load("guide.md")
+    definition, heading, body = version.blocks
+    assert definition.heading_path == ()
+    assert heading.kind == "heading"
+    assert heading.heading_path == body.heading_path == ("Chapter",)
+    assert version.read_ranges(
+        (SourceRange(block_id=definition.block_id, start=0, end=9),)
+    ) == ("[ref]: x\n",)
+
+
+def test_quote_heading_and_list_code_stay_within_their_container(tmp_path: Path):
+    (tmp_path / "guide.md").write_bytes(
+        b"# Top\n> ## Quote\n> text\n\n- first\n\n  ~~~\n  # code\n  ~~~\n\nafter"
+    )
+    _, version = Loader(collection_id="demo", source_root=tmp_path).load("guide.md")
+    assert [(b.kind, b.heading_path) for b in version.blocks] == [
+        ("heading", ("Top",)),
+        ("heading", ("Top", "Quote")),
+        ("paragraph", ("Top", "Quote")),
+        ("paragraph", ("Top",)),
+        ("code", ("Top",)),
+        ("paragraph", ("Top",)),
+    ]
+    code = version.blocks[4]
+    assert version.read_ranges(
+        (
+            SourceRange(
+                block_id=code.block_id, start=code.range.start, end=code.range.end
+            ),
+        )
+    ) == ("  ~~~\n  # code\n  ~~~\n",)
