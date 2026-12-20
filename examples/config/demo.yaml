@@ -11,6 +11,8 @@ active:
   embedding: local_demo
   vector_store: chroma_local
   reranker: null
+models:
+  demo_multilingual: {name: demo-multilingual, revision: fixture-v1}
 providers:
   embedding:
     local_demo: {provider: local, model_ref: demo_multilingual}

@@ -1,0 +1,12 @@
+profile: local
+workspace: ./data/local
+active:
+  embedding: bge_local
+  vector_store: embedded
+models:
+  bge: {name: bge-local, revision: fixture-v1}
+providers:
+  embedding:
+    bge_local: {provider: local, model_ref: bge}
+  vector_store:
+    embedded: {provider: chroma, path: indexes/chroma}

@@ -1,0 +1,25 @@
+profile: test
+workspace: ":temporary:"
+allow_network: false
+features:
+  mcp: false
+  observability: false
+active:
+  embedding: fixed
+  vector_store: isolated
+models:
+  fixture: {name: fixed-vector, revision: fixture-v1}
+providers:
+  embedding:
+    fixed: {provider: fake, model_ref: fixture}
+  vector_store:
+    isolated: {provider: memory}
+retrieval:
+  routes:
+    - {provider: fake, top_k: 3, timeout_ms: 1000, required: true}
+ingestion:
+  cache: []
+evaluation:
+  evaluators: []
+observability:
+  backend: memory

@@ -1,0 +1,29 @@
+profile: cloud
+workspace: ./data/cloud
+allow_network: true
+features:
+  generation: true
+active:
+  embedding: local_index
+  vector_store: embedded
+  llm: chat
+models:
+  bge: {name: bge-local, revision: fixture-v1}
+  answer: {name: chat-model, revision: fixture-v2}
+providers:
+  embedding:
+    local_index: {provider: local, model_ref: bge}
+  vector_store:
+    embedded: {provider: chroma, path: indexes/chroma}
+  llm:
+    chat:
+      provider: openai
+      model_ref: answer
+      endpoint: https://chat.example.invalid/v1
+      api_key_env: HUB_CHAT_KEY
+  reranker:
+    judge:
+      provider: llm
+      model_ref: answer
+      endpoint: https://judge.example.invalid/v1
+      api_key_env: HUB_JUDGE_KEY

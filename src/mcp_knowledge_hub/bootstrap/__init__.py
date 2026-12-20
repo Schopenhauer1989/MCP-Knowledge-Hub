@@ -1,0 +1,100 @@
+import os
+from collections.abc import Mapping, Sequence
+from pathlib import Path
+from typing import Any
+
+from pydantic import ValidationError
+
+from .schema import Config
+from .sources import ConfigError as ConfigError
+from .sources import load_layers
+
+
+def resolve_config(
+    profile: Path,
+    *,
+    modules: Sequence[Path] = (),
+    environ: Mapping[str, str] | None = None,
+    cli: Mapping[str, Any] | None = None,
+) -> Config:
+    env = os.environ if environ is None else environ
+    data = load_layers((*modules, profile), env, cli or {})
+    try:
+        config = Config.model_validate(data)
+    except ValidationError as exc:
+        error = exc.errors(include_input=False, include_context=False)[0]
+        path = ".".join(map(str, error["loc"]))
+        raise ConfigError(path, error["type"]) from None
+    _validate_references(config)
+    _check_components(config, env)
+    return config
+
+
+def _validate_references(config: Config) -> None:
+    splitter = config.ingestion.splitter
+    if splitter.overlap >= splitter.chunk_size:
+        raise ConfigError(
+            "ingestion.splitter.overlap", "must be smaller than chunk_size"
+        )
+    if config.retrieval.min_successful_routes > len(config.retrieval.routes):
+        raise ConfigError("retrieval.min_successful_routes", "exceeds route count")
+    if config.features.agent and not config.features.generation:
+        raise ConfigError(
+            "features.agent", "enable features.generation or disable agent"
+        )
+    if config.features.generation and not config.active.llm:
+        raise ConfigError("active.llm", "select a generation provider")
+    if config.retrieval.reranker.enabled and not config.active.reranker:
+        raise ConfigError("active.reranker", "select a reranker")
+    for category, alias in config.active.model_dump().items():
+        instances = getattr(config.providers, category)
+        if alias is not None and alias not in instances:
+            raise ConfigError(f"active.{category}", "unknown instance")
+        for name, component in instances.items():
+            if category == "vector_store" and component.model_ref is None:
+                continue
+            if component.model_ref not in config.models:
+                raise ConfigError(
+                    f"providers.{category}.{name}.model_ref", "unknown model"
+                )
+    for name, model in config.models.items():
+        if model.revision.lower() == "latest":
+            raise ConfigError(f"models.{name}.revision", "pin a model revision")
+
+
+def _check_components(config: Config, env: Mapping[str, str]) -> None:
+    if config.profile == "test":
+        if config.allow_network:
+            raise ConfigError("allow_network", "test requires offline operation")
+        if config.workspace != ":temporary:":
+            raise ConfigError("workspace", "test requires temporary storage")
+        for i, route in enumerate(config.retrieval.routes):
+            if route.provider != "fake":
+                raise ConfigError(
+                    f"retrieval.routes.{i}.provider", "test requires fake routes"
+                )
+    for category, component in config.components.items():
+        alias = getattr(config.active, category)
+        path = f"providers.{category}.{alias}"
+        if config.profile == "test":
+            expected = "memory" if category == "vector_store" else "fake"
+            if component.provider != expected:
+                raise ConfigError(f"{path}.provider", f"test requires {expected}")
+            if component.path:
+                raise ConfigError(f"{path}.path", "test forbids persistent storage")
+        key = component.api_key_env
+        if component.remote:
+            if not config.allow_network:
+                raise ConfigError("allow_network", f"network disabled for {path}")
+            if not component.endpoint:
+                raise ConfigError(f"{path}.endpoint", "select a remote endpoint")
+            if not key:
+                raise ConfigError(
+                    f"{path}.api_key_env", "credential reference required"
+                )
+        elif component.endpoint:
+            raise ConfigError(
+                f"{path}.endpoint", "local component cannot use a remote endpoint"
+            )
+        if key and not env.get(key, "").strip():
+            raise ConfigError(f"{path}.api_key_env", f"missing credential in {key}")

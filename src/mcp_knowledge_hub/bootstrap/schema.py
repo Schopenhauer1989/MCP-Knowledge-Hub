@@ -1,0 +1,218 @@
+import hashlib
+import json
+from typing import Any, Literal
+from urllib.parse import urlsplit
+
+from pydantic import (
+    BaseModel,
+    ConfigDict,
+    Field,
+    NonNegativeInt,
+    PositiveInt,
+    field_validator,
+)
+
+
+class Settings(BaseModel):
+    model_config = ConfigDict(
+        extra="forbid", strict=True, str_min_length=1, allow_inf_nan=False
+    )
+
+
+class Features(Settings):
+    generation: bool = False
+    agent: bool = False
+    mcp: bool = True
+    observability: bool = True
+
+
+class Active(Settings):
+    embedding: str
+    vector_store: str
+    llm: str | None = None
+    reranker: str | None = None
+
+
+class Model(Settings):
+    name: str
+    revision: str
+
+
+class Component(Settings):
+    provider: str
+    model_ref: str | None = None
+    path: str | None = None
+    endpoint: str | None = None
+    api_key_env: str | None = Field(default=None, pattern=r"^[A-Z_][A-Z0-9_]*$")
+
+    @field_validator("endpoint")
+    @classmethod
+    def check_endpoint(cls, value: str | None) -> str | None:
+        if value is None:
+            return None
+        url = urlsplit(value)
+        if (
+            url.scheme not in {"https", "http"}
+            or not url.hostname
+            or url.username is not None
+            or url.query
+            or url.fragment
+        ):
+            raise ValueError("expected a credential-free endpoint")
+        return value
+
+    @property
+    def remote(self) -> bool:
+        return self.provider in {"openai", "azure_openai", "deepseek", "remote", "llm"}
+
+
+class Providers(Settings):
+    embedding: dict[str, Component]
+    vector_store: dict[str, Component]
+    llm: dict[str, Component] = {}
+    reranker: dict[str, Component] = {}
+
+
+class Splitter(Settings):
+    provider: str = "structure_aware"
+    chunk_size: PositiveInt = 512
+    overlap: NonNegativeInt = 64
+    unit: str = "tokens"
+
+
+class Ingestion(Settings):
+    splitter: Splitter = Splitter()
+    transform: str = "metadata_enrichment"
+    cache: list[str] = ["file", "embedding"]
+    publish: str = "auto_on_all_success"
+
+
+class Route(Settings):
+    provider: str
+    top_k: PositiveInt
+    timeout_ms: PositiveInt
+    required: bool = False
+    tokenizer: str | None = None
+
+
+class Fusion(Settings):
+    provider: str = "rrf"
+    rank_constant: PositiveInt = 60
+    top_k: PositiveInt = 20
+
+
+class Reranker(Settings):
+    enabled: bool = False
+    top_k: PositiveInt = 10
+
+
+class Context(Settings):
+    top_k: PositiveInt = 5
+    max_tokens: PositiveInt = 4096
+
+
+class Retrieval(Settings):
+    execution: Literal["parallel", "serial"] = "parallel"
+    min_successful_routes: PositiveInt = 1
+    routes: list[Route] = [
+        Route(provider="dense", top_k=30, timeout_ms=3000),
+        Route(provider="bm25", top_k=30, timeout_ms=1000, tokenizer="cjk_mixed"),
+    ]
+    fusion: Fusion = Fusion()
+    reranker: Reranker = Reranker()
+    context: Context = Context()
+
+
+class MCP(Settings):
+    transport: Literal["stdio", "http"] = "stdio"
+    expose_ask: bool = False
+    host: str = "127.0.0.1"
+
+
+class Evaluator(Settings):
+    provider: str
+    enabled: bool
+
+
+class Evaluation(Settings):
+    evaluators: list[Evaluator] = [Evaluator(provider="custom", enabled=True)]
+    evidence_threshold: float = Field(default=1.0, ge=0, le=1)
+    strict_routes: bool = True
+
+
+class Capture(Settings):
+    query: str = "redacted"
+    chunk_content: bool = False
+    prompt: bool = False
+    response: bool = False
+
+
+class Observability(Settings):
+    backend: str = "sqlite"
+    trace_level: str = "standard"
+    capture: Capture = Capture()
+    retention_days: PositiveInt = 30
+    export_jsonl: bool = False
+
+
+class Runtime(Settings):
+    started_at: str | None = None
+    temp_dir: str | None = None
+
+
+class Config(Settings):
+    runtime: Runtime = Field(default_factory=Runtime, exclude=True, repr=False)
+    schema_version: Literal["1"] = "1"
+    profile: Literal["demo", "local", "cloud", "test"]
+    workspace: str
+    allow_network: bool = False
+    features: Features = Features()
+    active: Active
+    models: dict[str, Model]
+    providers: Providers
+    ingestion: Ingestion = Ingestion()
+    retrieval: Retrieval = Retrieval()
+    mcp: MCP = MCP()
+    evaluation: Evaluation = Evaluation()
+    observability: Observability = Observability()
+
+    @property
+    def components(self) -> dict[str, Component]:
+        selected = {
+            "embedding": self.providers.embedding[self.active.embedding],
+            "vector_store": self.providers.vector_store[self.active.vector_store],
+        }
+        if self.features.generation and self.active.llm:
+            selected["llm"] = self.providers.llm[self.active.llm]
+        if self.retrieval.reranker.enabled and self.active.reranker:
+            selected["reranker"] = self.providers.reranker[self.active.reranker]
+        return selected
+
+    @property
+    def fingerprint(self) -> str:
+        canonical = json.dumps(
+            self.model_dump(mode="json"),
+            sort_keys=True,
+            separators=(",", ":"),
+            ensure_ascii=False,
+            allow_nan=False,
+        )
+        return hashlib.sha256(canonical.encode("utf-8")).hexdigest()
+
+    @property
+    def summary(self) -> dict[str, Any]:
+        components = {}
+        for category, component in self.components.items():
+            info = {
+                "alias": getattr(self.active, category),
+                "provider": component.provider,
+            }
+            if component.model_ref:
+                model = self.models[component.model_ref]
+                info.update(model=model.name, revision=model.revision)
+            components[category] = info
+        return {
+            "profile": self.profile,
+            "components": components,
+            "fingerprint": self.fingerprint,
+        }
