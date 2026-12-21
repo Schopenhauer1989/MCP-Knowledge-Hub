@@ -70,12 +70,11 @@ def test_corrupt_download_never_replaces_cache(
 
 PROFILES = Path(__file__).resolve().parents[1] / "examples/config"
 CTX = ExecutionContext(trace_id="ac04")
-PROVIDERS = ["test", pytest.param("local", marks=pytest.mark.local_model)]
 
 
-@pytest.mark.parametrize("profile", PROVIDERS)
-def test_embedding_contract(profile: str):
-    config = resolve_config(PROFILES / f"{profile}.yaml", environ={})
+def test_embedding_contract(embedding_profile: Path):
+    profile = embedding_profile.stem
+    config = resolve_config(embedding_profile, environ={})
     texts = [
         "超时重试三次",
         "guide",
@@ -111,9 +110,11 @@ def test_embedding_contract(profile: str):
             assert other.embedding().embed_documents(texts, CTX) == docs
 
 
-@pytest.mark.parametrize("profile", PROVIDERS)
-def test_input_limit_includes_special_tokens_even_in_last_batch(profile: str):
-    config = resolve_config(PROFILES / f"{profile}.yaml", environ={})
+def test_input_limit_includes_special_tokens_even_in_last_batch(
+    embedding_profile: Path,
+):
+    profile = embedding_profile.stem
+    config = resolve_config(embedding_profile, environ={})
     with Registry(config) as registry:
         encoder = registry.embedding()
         limit = 512

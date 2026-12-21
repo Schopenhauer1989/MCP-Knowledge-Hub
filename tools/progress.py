@@ -2,7 +2,6 @@ import argparse
 import csv
 import os
 import re
-import subprocess
 import sys
 from difflib import unified_diff
 from io import StringIO
@@ -23,6 +22,7 @@ from .issue_tracker import (
     tracker_files,
     tracker_text,
 )
+from .verification import current_head, verify
 
 
 def update_sheet(raw: str, task: str, progress: str, evidence: str) -> str:
@@ -139,19 +139,12 @@ def check_verified_head(root: Path, evidence: str) -> None:
             file=sys.stderr,
         )
         return
-    result = subprocess.run(
-        ["git", "rev-parse", "--verify", "HEAD"],
-        cwd=root,
-        capture_output=True,
-        text=True,
-    )
-    if result.returncode:
-        raise ValueError("cannot resolve verification HEAD")
+    head = current_head(root)
     text = tracker_text((root / evidence).read_text(encoding="utf-8"))
     heads = re.findall(r"^Verified-HEAD:([^\n]*)$", text, re.M)
-    if [h.strip() for h in heads] != [result.stdout.strip()]:
+    if [h.strip() for h in heads] != [head]:
         raise ValueError(
-            f"{evidence}: expected one Verified-HEAD matching current HEAD ({result.stdout.strip()})"
+            f"{evidence}: expected one Verified-HEAD matching current HEAD ({head})"
         )
 
 
@@ -234,10 +227,10 @@ def apply(root: Path, files: dict[Path, str], changes: dict[Path, str]) -> None:
 
 def main() -> None:
     parser = argparse.ArgumentParser(
-        description="Synchronize ticket, task sheet and milestone progress"
+        description="Run TASK verify to generate an evidence draft, list checklists or synchronize tracker progress"
     )
     parser.add_argument("task", help="milestone task ID, e.g. M0-05")
-    parser.add_argument("progress", choices=[*PROGRESS, "list"])
+    parser.add_argument("progress", choices=[*PROGRESS, "list", "verify"])
     for name in ("ticket", "milestone"):
         parser.add_argument(
             f"--{name}-items",
@@ -246,8 +239,17 @@ def main() -> None:
             default=(),
             help=f"tick verified {name} items by number (see TASK list)",
         )
+    parser.add_argument(
+        "--offline",
+        action="store_true",
+        help="also run make check-embedding-offline with TASK verify",
+    )
     parser.add_argument("--commits", metavar="HASH[,HASH...]")
-    parser.add_argument("--evidence", metavar="REPO_PATH")
+    parser.add_argument(
+        "--evidence",
+        metavar="REPO_PATH",
+        help="verify creates a new Markdown file instead of writing stdout. Progress updates link existing evidence",
+    )
     parser.add_argument(
         "--dry-run",
         action="store_true",
@@ -258,6 +260,34 @@ def main() -> None:
         parser.error("tracker validation requires Python assertions")
     root = Path.cwd()
     files = tracker_files(root)
+    if args.progress == "verify":
+        if args.ticket_items or args.milestone_items or args.commits or args.dry_run:
+            parser.error("verify only accepts --offline and --evidence")
+        task_sections(files, args.task)
+        output = None
+        if args.evidence is not None:
+            path = Path(args.evidence)
+            output = root / path
+            if (
+                path.is_absolute()
+                or output.resolve() != output
+                or output.suffix != ".md"
+                or output.exists()
+                or output.is_symlink()
+            ):
+                parser.error(
+                    "expected a new repository-relative Markdown evidence file"
+                )
+        draft = verify(root, args.task, offline=args.offline)
+        if output is None:
+            sys.stdout.write(draft)
+        else:
+            output.parent.mkdir(parents=True, exist_ok=True)
+            with output.open("x", encoding="utf-8") as stream:
+                stream.write(draft)
+        return
+    if args.offline:
+        parser.error("--offline requires TASK verify")
     if args.progress == "list":
         if args.ticket_items or args.milestone_items or args.commits or args.evidence:
             parser.error("list does not accept updates")

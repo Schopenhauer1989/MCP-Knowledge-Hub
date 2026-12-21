@@ -22,3 +22,11 @@ jobs:
         env:
           UV_OFFLINE: "1"
           PYRIGHT_PYTHON_IGNORE_WARNINGS: "1"
+      - uses: actions/cache@v4
+        with:
+          path: ~/.cache/mcp-knowledge-hub
+          key: bge-${{ hashFiles('src/mcp_knowledge_hub/infrastructure/bge.py') }}
+      - name: Prepare and validate pinned model artifacts
+        run: uv run --locked knowledge-hub prepare-model --download
+      - name: Run local models and AC04 without network access
+        run: make check-embedding-offline namespace="sudo unshare --net -- runuser -u $(id -un) --"
