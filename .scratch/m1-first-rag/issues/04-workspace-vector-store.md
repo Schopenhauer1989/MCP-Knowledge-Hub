@@ -6,7 +6,7 @@
 
 Status: ready-for-agent
 
-Progress: pending
+Progress: in-progress
 
 **原任务**　M1-04 · 实现本地索引与工作区锁　｜　**模块规格**　01、12
 
