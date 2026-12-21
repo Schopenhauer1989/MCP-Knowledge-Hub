@@ -347,6 +347,7 @@ def test_verify_combines_special_checks_and_reviewed_markdown(
         "def test_plugin(record_testsuite_property):\n"
         "    record_testsuite_property('dependency', 'plugin 1.2.3')\n"
         "    record_testsuite_property('other', 'PRIVATE-CONTENT')\n"
+        "    record_testsuite_property('rerank', 'test/model@' + 'a'*40 + ' batch_size=2 duration_ms=1.00 output=' + 'c'*64)\n"
     )
     with (tmp_path / "Makefile").open("a") as f:
         f.write(
@@ -370,6 +371,7 @@ def test_verify_combines_special_checks_and_reviewed_markdown(
     proof = (tmp_path / "out.md").read_text()
     assert "make check-embedding-offline" in proof
     assert "`make check-special` 通过。2 passed, 0 skipped。plugin 1.2.3" in proof
+    assert "batch_size=2 duration_ms=1.00 output=" + "c" * 64 in proof
     assert proof.endswith(manual) and "待填写" not in proof
     assert "PRIVATE-CONTENT" not in proof and str(tmp_path) not in proof
 

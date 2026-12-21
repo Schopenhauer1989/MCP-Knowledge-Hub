@@ -16,7 +16,7 @@ from ..contracts import (
     Resources,
 )
 from ..contracts.embedding import ModelUnavailable
-from ..infrastructure import bge
+from ..infrastructure.model_files import BGE_FILES
 
 if TYPE_CHECKING:
     from onnxruntime import InferenceSession
@@ -41,8 +41,8 @@ FIXED = EmbeddingSpace(
     dimension=32,
 )
 BGE = EmbeddingSpace(
-    model=bge.MODEL,
-    revision=bge.REVISION,
+    model=BGE_FILES.name,
+    revision=BGE_FILES.revision,
     preprocessing="tokenizer.json+specials/cls/no-prefix",
     dimension=512,
 )
@@ -62,15 +62,15 @@ def load_fixed() -> Iterator[Encode]:
 
 @contextmanager
 def load_bge(cache: Path) -> Iterator[Encode]:
-    if missing := bge.required(cache):
-        raise ModelUnavailable(bge.unavailable(missing))
+    if missing := BGE_FILES.required(cache):
+        raise ModelUnavailable(BGE_FILES.unavailable(missing))
 
     from onnxruntime import InferenceSession
     from tokenizers import Tokenizer
 
-    tokenizer = Tokenizer.from_file(str(cache / bge.TOKENIZER.name))
+    tokenizer = Tokenizer.from_file(str(cache / BGE_FILES.tokenizer.name))
     session = InferenceSession(
-        str(cache / bge.WEIGHTS.name), providers=["CPUExecutionProvider"]
+        str(cache / BGE_FILES.weights.name), providers=["CPUExecutionProvider"]
     )
 
     yield bge_encoder(tokenizer, session)
@@ -214,8 +214,8 @@ class Embedding:
             return None
         from tokenizers import Tokenizer
 
-        if not bge.TOKENIZER.valid(self.tokenizer_path):
-            raise ModelUnavailable(bge.unavailable([bge.TOKENIZER]))
+        if not BGE_FILES.tokenizer.valid(self.tokenizer_path):
+            raise ModelUnavailable(BGE_FILES.unavailable([BGE_FILES.tokenizer]))
         tokenizer = Tokenizer.from_file(str(self.tokenizer_path))
         tokenizer.no_truncation()
         tokenizer.no_padding()

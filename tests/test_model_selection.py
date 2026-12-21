@@ -70,6 +70,27 @@ def test_collection_rejects_unclassified_live_case(collect_models, tmp_path: Pat
     assert "test_unknown" in result.stderr and "local_model" in result.stderr
 
 
+def test_required_local_model_cannot_skip(collect_models, tmp_path: Path):
+    (tmp_path / "test_extra.py").write_text(
+        "import pytest\ndef test_missing(local_model): pytest.skip('missing weights')\n"
+    )
+    result = subprocess.run(
+        [
+            sys.executable,
+            "-m",
+            "pytest",
+            "-q",
+            "--require-local-models",
+            "test_extra.py",
+        ],
+        cwd=tmp_path,
+        capture_output=True,
+        text=True,
+    )
+    assert result.returncode == pytest.ExitCode.TESTS_FAILED
+    assert "required local model skipped" in result.stdout
+
+
 def test_required_tokenizer_contracts_cannot_be_omitted_or_skipped(
     collect_models, tmp_path: Path
 ):

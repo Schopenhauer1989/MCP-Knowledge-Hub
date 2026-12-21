@@ -17,5 +17,6 @@ check-embedding-offline: namespace = unshare -Urn
 check-embedding-offline: offline = $(namespace) env -i HOME="$$HOME" PATH="$$PATH" UV_OFFLINE=1 uv run --locked
 check-embedding-offline:
 	$(offline) knowledge-hub prepare-model --check
+	$(offline) knowledge-hub prepare-model --model cross-encoder --check
 	$(offline) python examples/check_embedding.py
 	$(offline) pytest $(junit) -q --require-local-models -m "local_model or (ac04 and not live)"

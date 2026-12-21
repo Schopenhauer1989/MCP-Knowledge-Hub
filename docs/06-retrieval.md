@@ -38,25 +38,9 @@ flowchart TD
 - Cross-Encoder 在 CPU 上按 `batch_size` 对问题与正文配对，合计超过 512 tokens 时优先截短较长的一侧。按原始 logit 降序全局排序，同分沿用输入顺序，最后应用 `top_k`。返回的 `stage_rank` 是新名次，`extensions.rerank` 保存 `original_rank` 和 `score`。阶段结束事件的 `rerank.hits` 包含全部名次，被剔除项标记 `drop_reason=top_k`。
 - `retrieval.reranker.timeout_ms` 覆盖等待、加载与全部批次。超时停止等待，正在执行的本地调用可能继续，后续批次跳过。关闭 Registry 会等待资源归还。`on_error: fail` 返回阶段错误，`fallback` 返回带错误的 `degraded` 并保留完整原序。取消始终返回错误。
 
-在联网机器上准备示例权重，运行时只读本地文件。可将修订目录复制到离线机器的同一缓存根目录，或通过 `providers.reranker.cpu.path` 指定其他缓存根目录。
+按[本地模型准备步骤](14-deployment.md#本地向量模型)选择 `--model cross-encoder`。如需单独复现重排冒烟，可在 Linux 上断网运行以下命令。
 
 ```bash
-uv run --locked python - <<'PYTHON'
-from pathlib import Path
-from urllib.request import urlretrieve
-from mcp_knowledge_hub.plugins.cross_encoder import MODEL, REVISION, TOKENIZER, WEIGHTS
-
-root = Path.home() / ".cache" / "mcp-knowledge-hub" / MODEL / REVISION
-for item in (TOKENIZER, WEIGHTS):
-    path = root / item.name
-    if not item.valid(path):
-        path.parent.mkdir(parents=True, exist_ok=True)
-        temp = path.with_suffix(".part")
-        urlretrieve(f"https://huggingface.co/{MODEL}/resolve/{REVISION}/{item.name}", temp)
-        if not item.valid(temp):
-            raise ValueError(item.name)
-        temp.replace(path)
-PYTHON
 unshare -Urn env UV_OFFLINE=1 uv run --locked python examples/check_rerank.py
 ```
 

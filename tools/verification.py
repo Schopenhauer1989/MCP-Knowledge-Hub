@@ -89,6 +89,15 @@ def junit_summary(report: Path, target: str) -> str:
         dependencies.append(value)
     if dependencies:
         summary += "。" + "，".join(dependencies)
+    for prop in suite.findall("properties/property[@name='rerank']"):
+        value = prop.get("value", "")
+        if not re.fullmatch(
+            r"[a-zA-Z0-9_.-]+/[a-zA-Z0-9_.-]+@[a-f0-9]{40} batch_size=[1-9][0-9]* "
+            r"duration_ms=[0-9]+[.][0-9]{2} output=[0-9a-f]{64}(?:,[0-9a-f]{64})*",
+            value,
+        ):
+            raise ValueError(f"make {target}: invalid rerank observation")
+        summary += f"。重排 `{value}`"
     return summary
 
 

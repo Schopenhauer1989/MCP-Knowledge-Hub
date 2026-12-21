@@ -44,13 +44,16 @@ def pytest_itemcollected(item: pytest.Item) -> None:
         )
 
 
+REQUIRED_CASES = (
+    ("--require-local-models", "local_model", "local model"),
+    ("--require-tokenizers", "tokenizer_contract", "tokenizer contract"),
+)
+
+
 @pytest.hookimpl(wrapper=True)
 def pytest_collection_modifyitems(config: pytest.Config, items: list[pytest.Item]):
     required = {}
-    for option, marker, label in (
-        ("--require-local-models", "local_model", "local model"),
-        ("--require-tokenizers", "tokenizer_contract", "tokenizer contract"),
-    ):
+    for option, marker, label in REQUIRED_CASES:
         if config.getoption(option):
             required[label] = {
                 item.nodeid for item in items if item.get_closest_marker(marker)
@@ -69,15 +72,14 @@ def pytest_collection_modifyitems(config: pytest.Config, items: list[pytest.Item
 @pytest.hookimpl(wrapper=True)
 def pytest_runtest_makereport(item: pytest.Item):
     report: pytest.TestReport = yield
-    if (
-        report.skipped
-        and item.config.getoption("--require-tokenizers")
-        and item.get_closest_marker("tokenizer_contract")
-    ):
-        report.outcome = "failed"
-        report.longrepr = (
-            f"{item.nodeid}: required tokenizer contract skipped: {report.longrepr}"
-        )
+    if report.skipped:
+        for option, marker, label in REQUIRED_CASES:
+            if item.config.getoption(option) and item.get_closest_marker(marker):
+                report.outcome = "failed"
+                report.longrepr = (
+                    f"{item.nodeid}: required {label} skipped: {report.longrepr}"
+                )
+                break
     return report
 
 

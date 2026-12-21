@@ -49,6 +49,44 @@ def test_check_model_cache_fails_without_downloading(tmp_path: Path):
     assert not cache.exists()
 
 
+def test_prepare_cross_encoder_checks_its_own_cache_and_protects_corrupt_files(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+):
+    args = [
+        "knowledge-hub",
+        "prepare-model",
+        "--model",
+        "cross-encoder",
+        "--cache-dir",
+        str(tmp_path),
+    ]
+    monkeypatch.setattr(sys, "argv", args + ["--check"])
+    assert main() == 1
+    plan = json.loads(capsys.readouterr().out)
+    assert plan["model"] == "cross-encoder/ms-marco-MiniLM-L6-v2"
+    assert plan["bytes"] == 91_722_626
+    assert plan["required"] == ["tokenizer.json", "onnx/model.onnx"]
+    cache = tmp_path / plan["model"] / plan["revision"]
+    assert Path(plan["cache"]) == cache and not cache.exists()
+    cache.mkdir(parents=True)
+    target = cache / "tokenizer.json"
+    target.write_bytes(b"existing")
+
+    def truncated(url, **kwargs):
+        assert (
+            url
+            == f"https://huggingface.co/{plan['model']}/resolve/{plan['revision']}/tokenizer.json"
+        )
+        return io.BytesIO(b"bad")
+
+    monkeypatch.setattr(urllib.request, "urlopen", truncated)
+    monkeypatch.setattr(sys, "argv", args + ["--download"])
+    assert main() == 1
+    assert "--model cross-encoder --download" in capsys.readouterr().out
+    assert target.read_bytes() == b"existing"
+    assert list(cache.iterdir()) == [target]
+
+
 def test_corrupt_download_never_replaces_cache(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
 ):

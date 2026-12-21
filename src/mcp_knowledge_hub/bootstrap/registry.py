@@ -10,7 +10,8 @@ from pydantic import ValidationError
 
 from ..contracts import Resources, Stage, StageDescription, StageParams
 from ..core.stages import StageBinding, StageRunner
-from ..infrastructure import ResourcePool, bge
+from ..infrastructure import ResourcePool
+from ..infrastructure.model_files import BGE_FILES, CROSS_ENCODER, ModelFiles
 from ..infrastructure.workspace import Workspace, open_workspace
 from ..observability import NoOpTracer, Tracer
 from ..observability.events import Subscriber, local_dispatcher
@@ -28,11 +29,11 @@ def _storage_path(path: Path, field: str) -> Path:
         raise ConfigError(field, "invalid storage path") from None
 
 
-def embedding_cache(root: str | None, field: str) -> Path:
+def model_cache(model: ModelFiles, root: str | None, field: str) -> Path:
     try:
         if root and "\x00" in root:
             raise ValueError
-        return bge.cache_path(Path(root) if root else None)
+        return model.cache_path(Path(root) if root else None)
     except (RuntimeError, OSError, ValueError):
         raise ConfigError(field, "invalid model cache directory") from None
 
@@ -165,13 +166,13 @@ class Registry(AbstractContextManager["Registry"]):
         )
         field = f"providers.embedding.{config.active.embedding}"
         if component.provider == "local":
-            cache = embedding_cache(component.path, f"{field}.path")
+            cache = model_cache(BGE_FILES, component.path, f"{field}.path")
             encoder = Embedding(
                 BGE,
                 8,
                 resources,
                 partial(load_bge, cache),
-                tokenizer_path=cache / bge.TOKENIZER.name,
+                tokenizer_path=cache / BGE_FILES.tokenizer.name,
             )
         elif component.provider == "fake":
             encoder = Embedding(FIXED, 4, resources, load_fixed)
@@ -219,8 +220,8 @@ class Registry(AbstractContextManager["Registry"]):
             raise ConfigError(f"{field}.model_ref", "missing reranker model")
         model = config.models[component.model_ref]
         if (model.name, model.revision) != (
-            cross_encoder.MODEL,
-            cross_encoder.REVISION,
+            CROSS_ENCODER.name,
+            CROSS_ENCODER.revision,
         ):
             raise ConfigError(
                 f"models.{component.model_ref}",
@@ -230,9 +231,11 @@ class Registry(AbstractContextManager["Registry"]):
             workspace=config.workspace, configuration=f"{config.fingerprint}:reranker"
         )
 
+        cache = model_cache(CROSS_ENCODER, component.path, f"{field}.path")
+
         def borrow():
             return resources.use(
-                partial(cross_encoder.load, component.path),
+                partial(cross_encoder.load, cache),
                 model=model.name,
                 version=model.revision,
                 device="cpu",

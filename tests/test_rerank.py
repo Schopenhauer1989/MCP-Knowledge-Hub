@@ -1,3 +1,6 @@
+import json
+import subprocess
+import sys
 from contextlib import nullcontext
 from dataclasses import replace
 from pathlib import Path
@@ -223,3 +226,24 @@ def test_tied_short_list_preserves_safe_ids_and_redacts_sensitive_ones():
     assert not end.incomplete and end.rerank
     assert [h.chunk_id for h in end.rerank.hits[:2]] == ["c", "a"]
     assert_redacted(end, sentinels=("secret-token",))
+
+
+def test_offline_rerank_smoke(local_model: Path, record_testsuite_property):
+    report = json.loads(
+        subprocess.check_output(
+            [sys.executable, str(EXAMPLES / "check_rerank.py")],
+            text=True,
+        )
+    )
+    config = resolve_config(local_model, modules=[EXAMPLES / "rerank.yaml"], environ={})
+    model = report["model"]
+    assert model == config.summary["components"]["reranker"]
+    assert report["batch_size"] == 2
+    assert report["duration_ms"] >= 0
+    assert report["output"][0] == "c" * 64
+    assert sorted(report["output"]) == [c.chunk_id for c in CANDIDATES]
+    record_testsuite_property(
+        "rerank",
+        f"{model['model']}@{model['revision']} batch_size={report['batch_size']} "
+        f"duration_ms={report['duration_ms']:.2f} output={','.join(report['output'])}",
+    )

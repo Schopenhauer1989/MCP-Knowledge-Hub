@@ -26,8 +26,10 @@ jobs:
       - uses: actions/cache@v4
         with:
           path: ~/.cache/mcp-knowledge-hub
-          key: bge-${{ hashFiles('src/mcp_knowledge_hub/infrastructure/bge.py') }}
+          key: local-models-${{ hashFiles('src/mcp_knowledge_hub/infrastructure/model_files.py') }}
       - name: Prepare and validate pinned model artifacts
-        run: uv run --locked knowledge-hub prepare-model --download
+        run: |
+          uv run --locked knowledge-hub prepare-model --download
+          uv run --locked knowledge-hub prepare-model --model cross-encoder --download
       - name: Run local models and AC04 without network access
         run: make check-embedding-offline namespace="sudo unshare --net -- runuser -u $(id -un) --"

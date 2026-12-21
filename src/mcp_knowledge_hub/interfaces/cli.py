@@ -7,11 +7,11 @@ from uuid import uuid4
 
 from ..bootstrap import ConfigError, Registry
 from ..bootstrap.local import local_config, run_text
-from ..bootstrap.registry import embedding_cache
+from ..bootstrap.registry import model_cache
 from ..bootstrap.schema import Config
 from ..bootstrap.sources import ENV_PREFIX
 from ..contracts import ContractError, ExecutionContext
-from ..infrastructure import bge
+from ..infrastructure.model_files import BGE_FILES, MODELS, ModelFiles
 from ..observability.events import Subscriber, read_trace
 from ..observability.redaction import safe_version
 
@@ -58,15 +58,17 @@ def diagnostics(config: Config, registry: Registry):
     }
 
 
-def prepare_model(root: str | None, mode: Literal["check", "download"] | None) -> int:
-    cache = embedding_cache(root, "--cache-dir")
-    required = bge.required(cache)
+def prepare_model(
+    model: ModelFiles, root: str | None, mode: Literal["check", "download"] | None
+) -> int:
+    cache = model_cache(model, root, "--cache-dir")
+    required = model.required(cache)
     print(
         json.dumps(
             {
-                "model": bge.MODEL,
-                "revision": bge.REVISION,
-                "bytes": sum(item.size for item in bge.FILES),
+                "model": model.name,
+                "revision": model.revision,
+                "bytes": sum(item.size for item in model.files),
                 "cache": str(cache),
                 "required": [item.name for item in required],
             }
@@ -78,14 +80,14 @@ def prepare_model(root: str | None, mode: Literal["check", "download"] | None) -
     if mode == "download":
         for item in required:
             try:
-                bge.download(cache, item)
+                model.download(cache, item)
             except OSError:
                 error = ContractError(
                     code="MODEL_UNAVAILABLE",
                     stage="prepare-model",
                     retryable=True,
                     trace_id=uuid4().hex,
-                    safe_message=bge.unavailable([item]),
+                    safe_message=model.unavailable([item]),
                 )
                 print(error.model_dump_json())
                 return 1
@@ -109,6 +111,7 @@ def main(*, subscribers: tuple[Subscriber, ...] = ()) -> int:
     search.add_argument("--collection", default="default")
     search.add_argument("--filter", action="append", default=[], metavar="FIELD=VALUE")
     prepare = commands.add_parser("prepare-model", allow_abbrev=False)
+    prepare.add_argument("--model", choices=MODELS.keys(), default=BGE_FILES.key)
     prepare.add_argument("--cache-dir")
     mode = prepare.add_mutually_exclusive_group()
     mode.add_argument("--download", dest="mode", action="store_const", const="download")
@@ -122,7 +125,7 @@ def main(*, subscribers: tuple[Subscriber, ...] = ()) -> int:
     args = parser.parse_args()
     try:
         if args.command == "prepare-model":
-            return prepare_model(args.cache_dir, args.mode)
+            return prepare_model(MODELS[args.model], args.cache_dir, args.mode)
         if args.command == "init":
             with PROFILE.open("x", encoding="utf-8") as stream:
                 stream.write(DEFAULT_PROFILE)
