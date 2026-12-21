@@ -6,7 +6,11 @@
 
 Status: ready-for-agent
 
-Progress: verifying
+Progress: completed
+
+Commits: ce1959a,4b6a5bf
+
+Verification: docs/verification/M2-02.md
 
 [原任务、规格与决策](../../../planning/tasks/M2-hybrid-mcp.md#m2-02) · AC05 的排序部分。并发、过滤与降级归 M2-03，重排归 M2-04。
 
@@ -18,9 +22,9 @@ Progress: verifying
 
 ## 验收条件
 
-- [ ] A/B 与 B/C 融合后 B 居首，每个 Chunk 只出现一次，可查各命中路线的原排名、融合贡献和总分。
-- [ ] 同路重复只取最佳排名，单路、空输入及并列结果符合规格。
-- [ ] 按配置应用排名常数和融合上限，先累加再截断。
-- [ ] 留存可复现的命令、环境、结果和已知限制。
+- [x] A/B 与 B/C 融合后 B 居首，每个 Chunk 只出现一次，可查各命中路线的原排名、融合贡献和总分。
+- [x] 同路重复只取最佳排名，单路、空输入及并列结果符合规格。
+- [x] 按配置应用排名常数和融合上限，先累加再截断。
+- [x] 留存可复现的命令、环境、结果和已知限制。
 
 ## Comments
