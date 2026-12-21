@@ -13,7 +13,7 @@ M1-06,交付单路检索与引用回查,M1,首批试用,应用,通过,6,M1-05,M2
 M2-01,建立稀疏检索路径,M2,首批试用,检索,通过,5,M1-02 M1-04,M2-03 M3-06,R01 R10,docs/05-ingestion.md docs/06-retrieval.md,实现 BM25、英语标识符和 CJK 混合分词，可选中日分词插件,构建可持久化稀疏索引及分词配置指纹,中日英和代码标识符用例通过，切换分词器后拒用旧索引,,docs/verification/M2-01.md
 M2-02,实现 RRF 排序融合,M2,首批试用,检索,通过,4,M0-03,M2-03,R01 R12,docs/06-retrieval.md,合并同一 ID 的多路排名，计算贡献并作稳定并列处理,返回唯一候选、各路原始排名与融合贡献,以 A/B 和 B/C 两路验证 B 居首，验证重复、单路和空列表,,docs/verification/M2-02.md
 M2-03,并发调度与过滤,M2,首批试用,检索,通过,7,M2-01 M2-02 M1-06,M2-05 M3-07,R01 R09 R11,docs/06-retrieval.md docs/12-storage.md,同代发布两类索引，执行硬过滤、独立超时和降级,正常、部分失败、全部失败的状态可区分,噪声文档占满未过滤榜单时仍能在目标集合检索，任一路失败不会放宽过滤,,docs/verification/M2-03.md
-M2-04,接入本地重排器,M2,首批试用,模型,待验证,5,M1-03,M2-05 M3-04,R01 R12,docs/03-plugin-system.md docs/06-retrieval.md,支持关闭或加载 Cross-Encoder，统一批量打分与超时,保留重排前后名次和耗时,替身用例改变候选次序可复盘，本地实际模型另作冒烟,,
+M2-04,接入本地重排器,M2,首批试用,模型,通过,5,M1-03,M2-05 M3-04,R01 R12,docs/03-plugin-system.md docs/06-retrieval.md,支持关闭或加载 Cross-Encoder，统一批量打分与超时,保留重排前后名次和耗时,替身用例改变候选次序可复盘，本地实际模型另作冒烟,,docs/verification/M2-04.md
 M2-05,合并重叠证据与预算,M2,首批试用,检索,待开发,8,M2-03 M2-04,M2-06 M3-05 M4-02,R12 R13,docs/04-data-models.md docs/06-retrieval.md,组合重排、同源区间合并、引用和真实 Token 截断,分别返回 RetrievalResult 与 ContextResult,同一来源不重复计数，两个不同来源不丢，截断后的覆盖率按实际范围计算,,
 M2-06,接入 Stdio 与共享核心,M2,首批试用,接口,待开发,9,M2-05,M2-07 M5-02 M6-01,R26 R27 R28 R29 R45,docs/01-architecture.md docs/08-mcp-server.md,提供七个只读工具、轻量适配器、共享实例发现与有界回读,客户端可检索并取回同版本证据,stdout 无非协议日志，两个进程只初始化一份持久化实例，退出一个后另一个可用,,
 M2-07,完成双客户端首次试用,M2,首批试用,集成,待开发,10,M2-06,M6-06,R30 R54 R56,docs/08-mcp-server.md docs/15-external-skill.md docs/16-development-roadmap.md,在干净工作区用 Codex 与 Claude Code 分别跑固定使用场景,两份真实客户端记录和可复现的失败清单,在项目端关闭 Agent 与生成模型，分别列集合、查询、回读和查 Trace，未执行的格子注明待测,,
