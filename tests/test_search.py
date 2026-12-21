@@ -46,7 +46,7 @@ sys.exit(status)
     return json.loads(result.stdout)
 
 
-@pytest.mark.live
+@pytest.mark.local_model
 def test_offline_search_pins_published_snapshot_and_ranks_guide(tmp_path: Path):
     configure(tmp_path, real=True)
     report = invoke(tmp_path, "ingest", str(EXAMPLES / "corpus/guide.md"))
