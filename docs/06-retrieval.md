@@ -30,6 +30,36 @@ flowchart TD
 
 融合后的 `stage_rank` 是新名次，`route_ranks` 和 `scores` 保留各路最佳位置及其原始分数。读取 `extensions["rrf"]` 中的 `contributions` 和 `score` 可复核各路贡献与总分。排序用精确分数判定并列，输出浮点数，避免舍入误差改变并列顺序。
 
+## 本地重排
+
+[独立示例](../examples/check_rerank.py) 将[重排模块](../examples/rerank.yaml)与 local Profile 合并。使用 `registry.reranker().rerank(query, candidates, texts=..., context=..., parent=...)`，传入已排序的候选、同一快照内按 Chunk ID 索引的正文、执行上下文与父 Span。当前只支持独立调用，`search` 尚未接入。
+
+- 关闭时返回 `skipped`，直接透传全部候选。启用时空输入成功，无需加载模型。
+- Cross-Encoder 在 CPU 上按 `batch_size` 对问题与正文配对，合计超过 512 tokens 时优先截短较长的一侧。按原始 logit 降序全局排序，同分沿用输入顺序，最后应用 `top_k`。返回的 `stage_rank` 是新名次，`extensions.rerank` 保存 `original_rank` 和 `score`。阶段结束事件的 `rerank.hits` 包含全部名次，被剔除项标记 `drop_reason=top_k`。
+- `retrieval.reranker.timeout_ms` 覆盖等待、加载与全部批次。超时停止等待，正在执行的本地调用可能继续，后续批次跳过。关闭 Registry 会等待资源归还。`on_error: fail` 返回阶段错误，`fallback` 返回带错误的 `degraded` 并保留完整原序。取消始终返回错误。
+
+在联网机器上准备示例权重，运行时只读本地文件。可将修订目录复制到离线机器的同一缓存根目录，或通过 `providers.reranker.cpu.path` 指定其他缓存根目录。
+
+```bash
+uv run --locked python - <<'PYTHON'
+from pathlib import Path
+from urllib.request import urlretrieve
+from mcp_knowledge_hub.plugins.cross_encoder import MODEL, REVISION, TOKENIZER, WEIGHTS
+
+root = Path.home() / ".cache" / "mcp-knowledge-hub" / MODEL / REVISION
+for item in (TOKENIZER, WEIGHTS):
+    path = root / item.name
+    if not item.valid(path):
+        path.parent.mkdir(parents=True, exist_ok=True)
+        temp = path.with_suffix(".part")
+        urlretrieve(f"https://huggingface.co/{MODEL}/resolve/{REVISION}/{item.name}", temp)
+        if not item.valid(temp):
+            raise ValueError(item.name)
+        temp.replace(path)
+PYTHON
+unshare -Urn env UV_OFFLINE=1 uv run --locked python examples/check_rerank.py
+```
+
 ## 单路 BM25
 
 在 BM25 路线的 `tokenizer` 选择 `cjk_mixed`（默认）、`jieba`（安装 `zh` 扩展）或 `sudachipy`（安装 `ja` 扩展，含核心词典）。缺少所选插件依赖时组装失败。显式配置 `tokenizer_fallback: cjk_mixed` 可允许回退并记录警告。通过 `build_tokenizer(config)` 返回的 `requested` 与 `effective` 核对实际选择。专用分词只处理连续的中日文，英文与标识符统一忽略大小写。

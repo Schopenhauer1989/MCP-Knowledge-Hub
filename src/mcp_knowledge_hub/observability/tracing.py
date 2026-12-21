@@ -25,6 +25,9 @@ from ..contracts.execution import (
     FilterSources,
     FusionHit,
     IngestProgress,
+    RerankHit,
+    RerankProgress,
+    RerankResult,
     RouteHit,
     RouteProgress,
 )
@@ -81,6 +84,7 @@ class _Execution:
         dense: RouteProgress | None = None,
         bm25: RouteProgress | None = None,
         fusion: tuple[FusionHit, ...] | None = None,
+        rerank: RerankProgress | None = None,
         ingest: IngestProgress | None = None,
     ) -> None:
         self.seq += 1
@@ -90,6 +94,7 @@ class _Execution:
                 dense=dense,
                 bm25=bm25,
                 fusion=fusion,
+                rerank=rerank,
                 ingest=ingest,
                 incomplete=self.incomplete,
                 config_fingerprint=self.config_fingerprint,
@@ -120,6 +125,25 @@ class Span:
         self._id = span_id
         self._route: RouteProgress | None = None
         self._fusion: tuple[FusionHit, ...] | None = None
+
+        self._rerank: RerankProgress | None = None
+
+    def record_rerank(self, ranked: list[tuple[Candidate, float]], top_k: int) -> None:
+        if self._execution is not None:
+            with self._execution.observe():
+                self._rerank = RerankProgress(
+                    top_k=top_k,
+                    hits=tuple(
+                        RerankHit(
+                            chunk_id=c.chunk_id,
+                            original_rank=c.stage_rank,
+                            rank=rank,
+                            score=score,
+                            drop_reason="top_k" if rank > top_k else None,
+                        )
+                        for rank, (c, score) in enumerate(ranked, 1)
+                    ),
+                )
 
     def record_fusion(self, candidates: tuple[Candidate, ...]) -> None:
         if self._execution is not None:
@@ -190,9 +214,12 @@ class Span:
             if isinstance(result, ContractError):
                 error = result
                 kind = ERROR_KINDS.get(result.code, "failed")
+            elif stage == "rerank" and isinstance(result, RerankResult):
+                kind = result.status
+                error = result.error
             elif (
                 stage == "root"
-                and isinstance(result, QueryResult)
+                and isinstance(result, (QueryResult, RerankResult))
                 and result.status == "degraded"
             ):
                 kind = "degraded"
@@ -218,6 +245,7 @@ class Span:
                     dense=child._route if stage == "dense" else None,
                     bm25=child._route if stage == "bm25" else None,
                     fusion=child._fusion,
+                    rerank=child._rerank,
                     component_version=component_version,
                 )
 

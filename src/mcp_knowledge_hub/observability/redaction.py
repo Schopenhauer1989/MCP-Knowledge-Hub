@@ -2,6 +2,7 @@ import re
 from hashlib import sha256
 
 from ..contracts import ContractError, SourceRange, TraceEvent
+from ..contracts.execution import RERANK_ERRORS
 
 _CREDENTIAL = re.compile(
     r"authorization|bearer|api[-_ ]?key|secret|password|token|^sk[-_]|^gh[pousr]_|^xox[a-z]-|^eyJ",
@@ -48,6 +49,9 @@ def safe_event(event: TraceEvent) -> TraceEvent:
     error = None
     if event.error or kind in _ERRORS:
         code, message = _ERRORS.get(kind, _ERRORS["failed"])
+        if stage == "rerank" and event.error and event.error.code in RERANK_ERRORS:
+            code = event.error.code
+            message = RERANK_ERRORS[code]
         error = ContractError(
             trace_id=trace_id,
             stage=stage,
@@ -60,6 +64,7 @@ def safe_event(event: TraceEvent) -> TraceEvent:
         dense=event.dense,
         bm25=event.bm25,
         fusion=event.fusion,
+        rerank=event.rerank,
         ingest=event.ingest,
         config_fingerprint=event.config_fingerprint,
         component_version=safe_version(event.component_version)

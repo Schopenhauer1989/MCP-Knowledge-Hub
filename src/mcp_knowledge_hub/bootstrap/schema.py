@@ -109,6 +109,9 @@ class Fusion(Settings):
 
 
 class Reranker(Settings):
+    batch_size: PositiveInt = 8
+    timeout_ms: PositiveInt = 3000
+    on_error: Literal["fail", "fallback"] = "fail"
     enabled: bool = False
     top_k: PositiveInt = 10
 

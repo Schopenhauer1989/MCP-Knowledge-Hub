@@ -192,6 +192,53 @@ class Registry(AbstractContextManager["Registry"]):
             )
         return encoder
 
+    def reranker(self):
+        from ..application.reranking import Reranker
+
+        config = self._config
+        options = config.retrieval.reranker
+        if not options.enabled:
+            return Reranker(
+                options.top_k, options.batch_size, options.timeout_ms, options.on_error
+            )
+
+        from ..plugins import cross_encoder
+
+        component = config.components["reranker"]
+        field = f"providers.reranker.{config.active.reranker}"
+        if component.provider != "cross_encoder":
+            raise ConfigError(f"{field}.provider", "expected cross_encoder")
+        if component.model_ref is None:
+            raise ConfigError(f"{field}.model_ref", "missing reranker model")
+        model = config.models[component.model_ref]
+        if (model.name, model.revision) != (
+            cross_encoder.MODEL,
+            cross_encoder.REVISION,
+        ):
+            raise ConfigError(
+                f"models.{component.model_ref}",
+                "expected pinned Cross-Encoder model and revision",
+            )
+        resources = self._pool.scope(
+            workspace=config.workspace, configuration=f"{config.fingerprint}:reranker"
+        )
+
+        def borrow():
+            return resources.use(
+                partial(cross_encoder.load, component.path),
+                model=model.name,
+                version=model.revision,
+                device="cpu",
+            )
+
+        return Reranker(
+            options.top_k,
+            options.batch_size,
+            options.timeout_ms,
+            options.on_error,
+            borrow,
+        )
+
     def _retrieval_routes(self):
         from ..application.routes import Route
         from . import build_tokenizer

@@ -13,7 +13,7 @@ from pydantic import (
 
 from .base import Contract, FrozenMap
 from .documents import SourceRange
-from .query import SearchFilters
+from .query import Candidate, SearchFilters
 
 
 class ContractError(Contract):
@@ -50,6 +50,16 @@ class RouteProgress(Contract):
     maximum: float | None = None
 
 
+class RerankHit(RouteHit):
+    original_rank: int = Field(gt=0)
+    drop_reason: Literal["top_k"] | None = None
+
+
+class RerankProgress(Contract):
+    top_k: int = Field(gt=0)
+    hits: tuple[RerankHit, ...]
+
+
 class FusionHit(RouteHit):
     contributions: FrozenMap[float]
 
@@ -78,6 +88,7 @@ class TraceEvent(Contract):
 
     bm25: RouteProgress | None = None
     fusion: tuple[FusionHit, ...] | None = None
+    rerank: RerankProgress | None = None
     dense: RouteProgress | None = None
     ingest: IngestProgress | None = None
     trace_id: str
@@ -115,3 +126,19 @@ class ExecutionContext(Contract):
     @property
     def cancellation(self) -> Event:
         return self._cancellation
+
+
+RERANK_ERRORS = {
+    "CANCELLED": "Reranking cancelled",
+    "RERANK_FAILED": "Cross-Encoder inference failed",
+    "INVALID_CANDIDATES": "Expected unique chunk IDs with matching text",
+    "TIMEOUT": "Reranking timed out",
+    "MODEL_UNAVAILABLE": "Check local Cross-Encoder weights and tokenizer",
+    "INVALID_SCORES": "Expected one finite score per candidate",
+}
+
+
+class RerankResult(Contract):
+    status: Literal["skipped", "success", "degraded"]
+    error: ContractError | None = None
+    candidates: tuple[Candidate, ...]
