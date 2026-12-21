@@ -1,6 +1,8 @@
 import argparse
 import csv
 import os
+import re
+import subprocess
 import sys
 from difflib import unified_diff
 from io import StringIO
@@ -10,13 +12,16 @@ from tempfile import NamedTemporaryFile
 from .issue_tracker import (
     PROGRESS,
     SHEET,
+    Section,
     check_tracker,
+    checklist,
     implementation_tickets,
     milestone_sections,
     task_rows,
     ticket_fields,
     ticket_parts,
     tracker_files,
+    tracker_text,
 )
 
 
@@ -85,6 +90,71 @@ def update_milestone(raw: str, line: int, label: str) -> str:
     return "".join(lines)
 
 
+def task_sections(files: dict[Path, str], task: str) -> tuple[Section, Section]:
+    ticket = implementation_tickets(files).get(task)
+    section = milestone_sections(files).get(task)
+    if not ticket or not section or not section.text:
+        raise ValueError(f"{task}: missing ticket or milestone section")
+    return ticket, section
+
+
+def item_numbers(value: str) -> tuple[int, ...]:
+    if not re.fullmatch(r"[1-9][0-9]*(?:,[1-9][0-9]*)*", value):
+        raise argparse.ArgumentTypeError(
+            "expected comma-separated item numbers starting at 1"
+        )
+    numbers = tuple(map(int, value.split(",")))
+    if len(set(numbers)) != len(numbers):
+        raise argparse.ArgumentTypeError("duplicate item number")
+    return numbers
+
+
+def mark_items(
+    raw: str, section: Section, numbers: tuple[int, ...], *, ticket: bool
+) -> str:
+    if not numbers:
+        return raw
+    items = checklist(section.text, ticket=ticket)
+    lines = raw.split("\n")
+    for number in numbers:
+        if number > len(items):
+            raise ValueError(
+                f"{section.path}: no checklist item {number} ({len(items)} items)"
+            )
+        item = items[number - 1]
+        if item.mark.lower() == "x":
+            continue
+        line = section.line + item.line
+        col = item.column
+        if item.mark != " " or lines[line][col - 1 : col + 2] != "[ ]":
+            raise ValueError(f"{section.path}: invalid checkbox at line {line + 1}")
+        lines[line] = lines[line][:col] + "x" + lines[line][col + 1 :]
+    return "\n".join(lines)
+
+
+def check_verified_head(root: Path, evidence: str) -> None:
+    if not (root / ".git").exists():
+        print(
+            "progress: no Git checkout, cannot compare evidence with HEAD",
+            file=sys.stderr,
+        )
+        return
+    result = subprocess.run(
+        ["git", "rev-parse", "--verify", "HEAD"],
+        cwd=root,
+        capture_output=True,
+        text=True,
+    )
+    if result.returncode:
+        raise ValueError("cannot resolve verification HEAD")
+    text = tracker_text((root / evidence).read_text(encoding="utf-8"))
+    heads = re.findall(r"^Verified-HEAD:([^\n]*)$", text, re.M)
+    if [h.strip() for h in heads] != [result.stdout.strip()]:
+        raise ValueError(
+            f"{evidence}: expected one Verified-HEAD matching current HEAD ({result.stdout.strip()})"
+        )
+
+
 def propose(
     root: Path,
     files: dict[Path, str],
@@ -92,11 +162,16 @@ def propose(
     progress: str,
     commits: str | None,
     evidence: str | None,
+    ticket_items: tuple[int, ...] = (),
+    milestone_items: tuple[int, ...] = (),
 ) -> dict[Path, str]:
-    ticket = implementation_tickets(files).get(task)
-    section = milestone_sections(files).get(task)
-    if not ticket or not section or not section.text:
-        raise ValueError(f"{task}: missing ticket or milestone section")
+    ticket, section = task_sections(files, task)
+    if (ticket_items or milestone_items) and progress not in {
+        "verifying",
+        "blocked",
+        "completed",
+    }:
+        raise ValueError("mark verified items when verifying, blocked or completed")
     header = ticket_parts(ticket.text)[0]
     fields = ticket_fields(task, header)
     updates = {"Progress": progress}
@@ -110,13 +185,20 @@ def propose(
     if evidence:
         relative = os.path.relpath(root / evidence, section.path.parent)
         label = f"[{label}]({Path(relative).as_posix()})"
+    ticket_text = mark_items(files[ticket.path], ticket, ticket_items, ticket=True)
+    milestone_text = mark_items(
+        files[section.path], section, milestone_items, ticket=False
+    )
     changes = {
-        ticket.path: update_ticket(files[ticket.path], header, updates),
-        section.path: update_milestone(files[section.path], section.line, label),
+        ticket.path: update_ticket(ticket_text, header, updates),
+        section.path: update_milestone(milestone_text, section.line, label),
         root / SHEET: update_sheet(files[root / SHEET], task, progress, evidence),
     }
     check_tracker(root, files | changes)
-    return {path: text for path, text in changes.items() if files[path] != text}
+    changes = {path: text for path, text in changes.items() if files[path] != text}
+    if changes and progress == "completed":
+        check_verified_head(root, evidence)
+    return changes
 
 
 def replace(path: Path, text: str) -> None:
@@ -155,7 +237,15 @@ def main() -> None:
         description="Synchronize ticket, task sheet and milestone progress"
     )
     parser.add_argument("task", help="milestone task ID, e.g. M0-05")
-    parser.add_argument("progress", choices=PROGRESS)
+    parser.add_argument("progress", choices=[*PROGRESS, "list"])
+    for name in ("ticket", "milestone"):
+        parser.add_argument(
+            f"--{name}-items",
+            type=item_numbers,
+            metavar="N[,N...]",
+            default=(),
+            help=f"tick verified {name} items by number (see TASK list)",
+        )
     parser.add_argument("--commits", metavar="HASH[,HASH...]")
     parser.add_argument("--evidence", metavar="REPO_PATH")
     parser.add_argument(
@@ -168,8 +258,25 @@ def main() -> None:
         parser.error("tracker validation requires Python assertions")
     root = Path.cwd()
     files = tracker_files(root)
+    if args.progress == "list":
+        if args.ticket_items or args.milestone_items or args.commits or args.evidence:
+            parser.error("list does not accept updates")
+        ticket, milestone = task_sections(files, args.task)
+        for name, section in (("ticket", ticket), ("milestone", milestone)):
+            for number, item in enumerate(
+                checklist(section.text, ticket=name == "ticket"), 1
+            ):
+                print(f"{name} {number} [{item.mark}] {item.label}")
+        return
     changes = propose(
-        root, files, args.task, args.progress, args.commits, args.evidence
+        root,
+        files,
+        args.task,
+        args.progress,
+        args.commits,
+        args.evidence,
+        args.ticket_items,
+        args.milestone_items,
     )
     if args.dry_run:
         for path, text in changes.items():

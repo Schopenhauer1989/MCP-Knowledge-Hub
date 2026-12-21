@@ -30,6 +30,12 @@ def test_installed_packages_import_outside_checkout(tmp_path: Path):
         ("core", "import os, chromadb"),
         ("core", "import ragas"),
         ("core", "from deepeval import metrics"),
+        ("application", "from ..plugins.loaders import Loader"),
+        ("application", "from mcp_knowledge_hub import interfaces as ui"),
+        ("application", "import mcp_knowledge_hub.plugins.embedding"),
+        ("application.jobs", "from ... import plugins"),
+        ("application", "from chromadb import Collection"),
+        ("application", "if TYPE_CHECKING:\n    import onnxruntime as ort"),
         ("", "import mcp_knowledge_hub.agent"),
     ],
 )
@@ -37,12 +43,25 @@ def test_boundary_check_detects_forbidden_imports(package: str, source: str):
     assert forbidden_imports(package, source)
 
 
+LAYERS = {
+    "": set(),
+    "contracts": {"contracts"},
+    "core": {"core", "contracts"},
+    "application": {
+        "application",
+        "contracts",
+        "core",
+        "infrastructure",
+        "observability",
+    },
+}
+
+
 def test_package_dependency_directions():
     root = Path(__file__).resolve().parents[1] / "src" / "mcp_knowledge_hub"
     files = [
         root / "__init__.py",
-        *root.glob("contracts/**/*.py"),
-        *root.glob("core/**/*.py"),
+        *(path for layer in LAYERS if layer for path in (root / layer).rglob("*.py")),
     ]
     for path in files:
         package = ".".join(path.parent.relative_to(root).parts)
@@ -66,11 +85,7 @@ def imported_modules(package: str, source: str) -> Iterator[str]:
 
 def forbidden_imports(package: str, source: str) -> list[str]:
     root = "mcp_knowledge_hub"
-    allowed_layers = {
-        "": set(),
-        "contracts": {"contracts"},
-        "core": {"core", "contracts"},
-    }[package.partition(".")[0]]
+    allowed_layers = LAYERS[package.partition(".")[0]]
     allowed_external = sys.stdlib_module_names | {"pydantic"}
     violations = []
     for module in imported_modules(f"{root}.{package}" if package else root, source):

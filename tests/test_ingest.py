@@ -12,6 +12,8 @@ from mcp_knowledge_hub.contracts import ContractError, ExecutionContext, TraceEv
 from mcp_knowledge_hub.infrastructure.workspace import Workspace
 from mcp_knowledge_hub.interfaces.cli import DEFAULT_PROFILE
 
+pytestmark = pytest.mark.ac04
+
 EXAMPLES = Path(__file__).resolve().parents[1] / "examples"
 
 
@@ -107,7 +109,7 @@ def test_cli_publishes_and_reopens_chroma(source: Path, tmp_path: Path):
         check_guide(workspace, registry, report["generation"])
 
 
-@pytest.mark.live
+@pytest.mark.local_model
 @pytest.mark.parametrize("store", ["memory", "chroma"])
 def test_offline_bge_guide_and_txt_budget(tmp_path: Path, source: Path, store: str):
     config = local_profile(tmp_path, real=True, store=store)

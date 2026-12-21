@@ -80,10 +80,43 @@ def implementation_tickets(files: dict[Path, str]) -> dict[str, Section]:
     return tickets
 
 
+@dataclass(frozen=True)
+class ChecklistItem:
+    line: int
+    column: int
+    mark: str
+    label: str
+
+
+def checklist(text: str, *, ticket: bool) -> list[ChecklistItem]:
+    offset = 0
+    if ticket:
+        parts = ticket_parts(text)
+        if len(parts) != 2:
+            return []
+        offset = text.count("\n") - parts[1].count("\n")
+        text = parts[1]
+    text = re.split(
+        r"^ {0,3}(?:##(?:[ \t]|$)|(?![-*+]\s)\S[^\n]*\n {0,3}-+[ \t]*$)",
+        text,
+        maxsplit=1,
+        flags=re.M,
+    )[0]
+    items = []
+    for line, content in enumerate(text.split("\n"), offset):
+        if match := re.match(r"^[ \t]*[-*] \[(.)\](.*)", content):
+            items.append(
+                ChecklistItem(line, match.start(1), match[1], match[2].strip())
+            )
+    return items
+
+
 def assert_complete(task: str, source: str, text: str) -> None:
-    boxes = re.findall(r"^\s*[-*] \[(.)\]", text, re.M)
-    assert boxes and all(mark.lower() == "x" for mark in boxes), (
+    items = checklist(text, ticket=source == "ticket")
+    pending = [str(i) for i, item in enumerate(items, 1) if item.mark.lower() != "x"]
+    assert items and not pending, (
         f"{task}: missing or incomplete {source} checklist"
+        + (f" (unchecked: {', '.join(pending)})" if pending else "")
     )
 
 
@@ -143,13 +176,7 @@ def check_ticket(text: str, row: dict[str, str]) -> None:
             r"[a-f0-9]{7,40}(?:, *[a-f0-9]{7,40})*", fields.get("Commits", "")
         ), f"{task}: missing or invalid Commits"
         assert sections, f"{task}: missing 验收条件"
-        criteria = re.split(
-            r"^ {0,3}(?:##(?:[ \t]|$)|(?![-*+]\s)\S[^\n]*\n {0,3}-+[ \t]*$)",
-            sections[0],
-            maxsplit=1,
-            flags=re.M,
-        )[0]
-        assert_complete(task, "ticket", criteria)
+        assert_complete(task, "ticket", text)
 
 
 def task_rows(raw: str) -> csv.DictReader:

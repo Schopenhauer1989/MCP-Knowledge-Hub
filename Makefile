@@ -12,4 +12,4 @@ check-embedding-offline: offline = unshare -Urn env -i HOME="$$HOME" PATH="$$PAT
 check-embedding-offline:
 	$(offline) knowledge-hub prepare-model --check
 	$(offline) python examples/check_embedding.py
-	$(offline) pytest -q -m live tests/test_embeddings.py
+	$(offline) pytest -q -m "local_model or (ac04 and not live)"
