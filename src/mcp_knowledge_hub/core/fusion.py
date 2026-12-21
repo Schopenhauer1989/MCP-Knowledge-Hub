@@ -8,6 +8,13 @@ from ..contracts import Candidate
 
 
 @dataclass(frozen=True)
+class _RouteHit:
+    rank: int
+    score: float
+    contribution: Fraction
+
+
+@dataclass(frozen=True)
 class ReciprocalRankFusion:
     rank_constant: int
     top_k: int
@@ -15,24 +22,22 @@ class ReciprocalRankFusion:
     def fuse(
         self, routes: Mapping[str, Sequence[Candidate]], limit: int | None = None
     ) -> tuple[Candidate, ...]:
-        matches: dict[str, dict[str, Candidate]] = defaultdict(dict)
+        matches: dict[str, dict[str, _RouteHit]] = defaultdict(dict)
         for route, hits in routes.items():
             for hit in hits:
                 by_route = matches[hit.chunk_id]
                 previous = by_route.get(route)
-                if (
-                    previous is None
-                    or hit.route_ranks[route] < previous.route_ranks[route]
-                ):
-                    by_route[route] = hit
+                rank = hit.route_ranks[route]
+                if previous is None or rank < previous.rank:
+                    by_route[route] = _RouteHit(
+                        rank, hit.scores[route], Fraction(1, self.rank_constant + rank)
+                    )
 
         ordered = []
         for chunk_id, hits in matches.items():
-            ranks = {route: hit.route_ranks[route] for route, hit in hits.items()}
-            total = sum(
-                Fraction(1, self.rank_constant + rank) for rank in ranks.values()
-            )
-            ordered.append((-total, min(ranks.values()), chunk_id))
+            total = sum(hit.contribution for hit in hits.values())
+            best_rank = min(hit.rank for hit in hits.values())
+            ordered.append((-total, best_rank, chunk_id))
 
         count = self.top_k if limit is None else min(limit, self.top_k)
         result = []
@@ -40,13 +45,14 @@ class ReciprocalRankFusion:
             nsmallest(count, ordered), 1
         ):
             hits = matches[chunk_id]
-            ranks = {r: h.route_ranks[r] for r, h in hits.items()}
-            contributions = {r: 1 / (self.rank_constant + n) for r, n in ranks.items()}
+            contributions = {
+                route: float(hit.contribution) for route, hit in hits.items()
+            }
             result.append(
                 Candidate(
                     chunk_id=chunk_id,
-                    route_ranks=ranks,
-                    scores={r: h.scores[r] for r, h in hits.items()},
+                    route_ranks={route: hit.rank for route, hit in hits.items()},
+                    scores={route: hit.score for route, hit in hits.items()},
                     stage_rank=rank,
                     extensions={
                         "rrf": {
