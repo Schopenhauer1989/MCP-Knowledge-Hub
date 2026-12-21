@@ -6,7 +6,7 @@
 
 Status: ready-for-agent
 
-Progress: in-progress
+Progress: verifying
 
 [原任务、规格与决策](../../../planning/tasks/M2-hybrid-mcp.md#m2-01) · AC05 的 BM25 单路输入。融合归 M2-02，同代发布、硬过滤、并发与降级归 M2-03。
 
