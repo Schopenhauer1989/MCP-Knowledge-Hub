@@ -9,6 +9,8 @@ from pathlib import Path
 from tempfile import TemporaryDirectory
 from xml.etree import ElementTree
 
+from .issue_tracker import tracker_text
+
 
 def git(root: Path, *args: str) -> str:
     result = subprocess.run(["git", *args], cwd=root, capture_output=True, text=True)
@@ -19,6 +21,11 @@ def git(root: Path, *args: str) -> str:
 
 def current_head(root: Path) -> str:
     return git(root, "rev-parse", "--verify", "HEAD")
+
+
+def verified_heads(markdown: str) -> list[str]:
+    matches = re.findall(r"^Verified-HEAD:([^\n]*)$", tracker_text(markdown), re.M)
+    return [head.strip() for head in matches]
 
 
 def clean_head(root: Path) -> str:
@@ -56,14 +63,52 @@ def junit_summary(report: Path, target: str) -> str:
         )
     except (OSError, ElementTree.ParseError, ValueError, KeyError):
         raise ValueError(f"make {target}: missing or invalid JUnit XML") from None
-    if root.tag != "testsuites" or len(suite.findall("testcase")) != total:
+    cases = suite.findall("testcase")
+    if (
+        root.tag != "testsuites"
+        or len(cases) != total
+        or len(suite.findall("testcase/skipped")) != skipped
+    ):
         raise ValueError(f"make {target}: inconsistent JUnit XML")
-    if failed or errors or not 0 <= skipped < total:
+    if (
+        failed
+        or errors
+        or suite.find("testcase/failure") is not None
+        or suite.find("testcase/error") is not None
+        or not 0 <= skipped < total
+    ):
         raise ValueError(f"make {target}: failed or empty test suite")
-    return f"{total - skipped} passed, {skipped} skipped"
+    summary = f"{total - skipped} passed, {skipped} skipped"
+    dependencies = []
+    for prop in suite.findall("properties/property[@name='dependency']"):
+        value = prop.get("value", "")
+        if not re.fullmatch(r"[A-Za-z0-9._-]+ [0-9][A-Za-z0-9.+!-]*", value):
+            raise ValueError(f"make {target}: invalid dependency version")
+        dependencies.append(value)
+    if dependencies:
+        summary += "。" + "，".join(dependencies)
+    return summary
 
 
-def verify(root: Path, task: str, *, offline: bool) -> str:
+def manual_section(task: str, path: Path | None) -> str:
+    if path is None:
+        return f"""## 人工验收
+
+- 输入、脱敏配置和专项复现命令待填写。
+- 对照 `uv run --locked python -m tools.progress {task} list` 记录逐项断言、实测结果与验收结论。
+- 失败原因及处理结果待填写。
+- 替身、未验证项和已知限制待填写。"""
+    content = path.read_text(encoding="utf-8").rstrip("\n")
+    if not content.strip() or verified_heads(content):
+        raise ValueError("expected nonempty manual observations without Verified-HEAD")
+    return content
+
+
+def verify(root: Path, task: str, *, checks: list[str], manual: Path | None) -> str:
+    for target in checks:
+        if not re.fullmatch(r"check-[a-z0-9]+(?:-[a-z0-9]+)*", target):
+            raise ValueError(f"expected a check-* Make target: {target}")
+    observations = manual_section(task, manual)
     head = clean_head(root)
     started = datetime.now(UTC).isoformat(timespec="seconds")
     dependencies = versions(root)
@@ -73,12 +118,9 @@ def verify(root: Path, task: str, *, offline: bool) -> str:
     if uv.returncode:
         raise ValueError("cannot determine uv version")
     environment = f"{platform.system()} {platform.release()} {platform.machine()}，Python {platform.python_version()}"
-    targets = ["check"]
-    if offline:
-        targets.append("check-embedding-offline")
     results = []
     with TemporaryDirectory() as directory:
-        for target in targets:
+        for target in dict.fromkeys(["check", *checks]):
             report = Path(directory) / f"{target}.xml"
             result = subprocess.run(
                 ["make", target, f"JUNIT_XML={report}"],
@@ -90,7 +132,7 @@ def verify(root: Path, task: str, *, offline: bool) -> str:
             if clean_head(root) != head:
                 raise ValueError("HEAD changed during verification")
             results.append(f"- `make {target}` 通过。{junit_summary(report, target)}。")
-    checks = "\n".join(results)
+    summary = "\n".join(results)
     return f"""# {task} 验收记录
 
 Verified-HEAD: {head}
@@ -101,12 +143,7 @@ Verified-HEAD: {head}
 
 ## 自动检查
 
-{checks}
+{summary}
 
-## 人工验收
-
-- 输入、脱敏配置和专项复现命令待填写。
-- 对照 `uv run --locked python -m tools.progress {task} list` 记录逐项断言、实测结果与验收结论。
-- 失败原因及处理结果待填写。
-- 替身、未验证项和已知限制待填写。
+{observations}
 """

@@ -1,4 +1,5 @@
 import sys
+from importlib.metadata import version
 from pathlib import Path
 
 import pytest
@@ -6,6 +7,8 @@ import pytest
 from mcp_knowledge_hub.bootstrap import ConfigError, build_tokenizer, resolve_config
 from mcp_knowledge_hub.contracts import Chunk, SourceRange
 from mcp_knowledge_hub.infrastructure.workspace import open_workspace
+
+PLUGIN_MODULES = {"jieba": ("jieba",), "sudachipy": ("sudachipy", "sudachidict_core")}
 
 
 def test_demo_tokenizer_keeps_identifiers_and_splits_cjk_runs():
@@ -43,7 +46,7 @@ def tokenizer_for(name: str):
     return build_tokenizer(config)
 
 
-@pytest.mark.parametrize("name", ["jieba", "sudachipy"])
+@pytest.mark.parametrize("name", PLUGIN_MODULES)
 def test_missing_plugin_records_fallback_without_reusing_default_fingerprint(
     name: str, monkeypatch: pytest.MonkeyPatch
 ):
@@ -55,12 +58,13 @@ def test_missing_plugin_records_fallback_without_reusing_default_fingerprint(
     assert tokenizer.fingerprint != tokenizer_for("cjk_mixed").fingerprint
 
 
-@pytest.mark.parametrize("name", ["cjk_mixed", "jieba", "sudachipy"])
-def test_tokenizer_contract(name: str):
-    if name != "cjk_mixed":
-        pytest.importorskip(name)
-    if name == "sudachipy":
-        pytest.importorskip("sudachidict_core")
+@pytest.mark.tokenizer_contract
+@pytest.mark.parametrize("name", ["cjk_mixed", *PLUGIN_MODULES])
+def test_tokenizer_contract(name: str, record_testsuite_property):
+    for module in PLUGIN_MODULES.get(name, ()):
+        pytest.importorskip(module)
+        package = module.replace("_", "-")
+        record_testsuite_property("dependency", f"{package} {version(package)}")
     tokenizer = tokenizer_for(name)
     assert tokenizer.requested == tokenizer.effective == name
     tokens = tokenizer.tokenize("清华大学 東京都 C++ Get_Chunk")

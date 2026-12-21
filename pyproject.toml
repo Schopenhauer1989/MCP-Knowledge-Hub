@@ -40,6 +40,7 @@ markers = [
     "live: derived from local_model or remote",
     "remote: calls an external provider (implies live)",
     "local_model: requires cached model weights and runs offline (implies live)",
+    "tokenizer_contract: shared contract for a BM25 tokenizer",
     "ac04: persistence acceptance scenarios",
 ]
 
