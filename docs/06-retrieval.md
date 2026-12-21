@@ -24,6 +24,14 @@ flowchart TD
 5. 重排器只重排已输入的候选。LLM 返回未知 ID、重复 ID 或丢项时校验失败，按配置明确报错或退回融合排序并标记降级，保留原始排名。
 6. 对同一文档版本的重叠范围求并集，保留全部来源 ID。按最高优先候选排序，在上下文条数及 Token 双预算内装入。相同文本来自不同来源时保留来源清单。截断内容必须同步裁剪引用区间。预算用尽时标注删减原因。
 
+## 单路 BM25
+
+在 BM25 路线的 `tokenizer` 选择 `cjk_mixed`（默认）、`jieba`（安装 `zh` 扩展）或 `sudachipy`（安装 `ja` 扩展，含核心词典）。缺少可选依赖时回退到默认分词，记录警告。通过 `build_tokenizer(route)` 返回的 `requested` 与 `effective` 核对实际选择。专用分词只处理连续的中日文，英文与标识符统一忽略大小写。
+
+在持久工作区用 `workspace.sparse.build(collection_id, generation, chunks, tokenizer)` 对检索文本建库。重开时用 `workspace.sparse.open(collection_id, generation, tokenizer)`，再调用 `index.retrieve(text, limit=route.top_k)`。分词配置、实际插件或词典内容变化时，需另建代次。安装原先缺失的插件也会触发这项检查。
+
+此接口供单路检索使用。[M2-03](../planning/tasks/M2-hybrid-mcp.md#m2-03) 负责与 Dense 同代发布及过滤调度。当前 CLI 仍只接受单路 Dense 配置。
+
 ## 可解释性验收
 
 对源样本设定 Dense 为 A、B，BM25 为 B、C。B 累积 `1/62 + 1/61`，应排在 A 和 C 前。若重排后 B 跌出限制，Trace 必须显示最终出现排名与首次淘汰位置。没有被召回显示为空，不能写成分数零。固定 Top-K 与固定上下文预算分列报告，默认基础回归使用 Top-K。

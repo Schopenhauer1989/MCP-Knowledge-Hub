@@ -13,6 +13,7 @@ import portalocker
 from ..contracts import EmbeddingSpace
 from ..contracts.storage import DenseIndexRef
 from .manifest import Manifest
+from .sparse import SparseIndexes
 from .vectors import ChromaIndex, MemoryIndex, VectorStore, Writer
 
 if TYPE_CHECKING:
@@ -32,6 +33,7 @@ class Workspace:
         self._memory: dict[str, MemoryIndex] = {}
         self._manifest = manifest
         self.manifest = Manifest(manifest, writer, root)
+        self.sparse = SparseIndexes(root, writer)
         manifest.execute("""
             CREATE TABLE IF NOT EXISTS dense_builds (
                 collection_id TEXT NOT NULL,
