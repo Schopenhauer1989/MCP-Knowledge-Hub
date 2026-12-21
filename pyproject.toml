@@ -17,6 +17,10 @@ dependencies = [
     "tokenizers>=0.22,<1",
 ]
 
+[project.optional-dependencies]
+zh = ["jieba>=0.42.1,<1"]
+ja = ["sudachipy>=0.7,<1", "sudachidict-core"]
+
 [project.scripts]
 knowledge-hub = "mcp_knowledge_hub.interfaces.cli:main"
 

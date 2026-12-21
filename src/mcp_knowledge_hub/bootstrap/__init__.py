@@ -6,8 +6,9 @@ from typing import Any
 from pydantic import ValidationError
 
 from ..core.splitting import Splitter, TokenCounter
+from ..plugins.tokenization import MixedTokenizer, load_tokenizer
 from .registry import Registry as Registry
-from .schema import Config
+from .schema import Config, Route
 from .sources import ENV_PREFIX, load_layers
 from .sources import ConfigError as ConfigError
 
@@ -126,3 +127,14 @@ def build_splitter(config: Config, counter: TokenCounter) -> Splitter:
         config.ingestion.transform,
         counter,
     )
+
+
+def build_tokenizer(route: Route) -> MixedTokenizer:
+    if route.provider != "bm25" or route.tokenizer not in (
+        None,
+        "cjk_mixed",
+        "jieba",
+        "sudachipy",
+    ):
+        raise ConfigError("retrieval.routes.tokenizer", "unsupported BM25 tokenizer")
+    return load_tokenizer(route.tokenizer or "cjk_mixed")
