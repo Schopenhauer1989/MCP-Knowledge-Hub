@@ -22,6 +22,11 @@ def pytest_addoption(parser: pytest.Parser) -> None:
         action="store_true",
         help="Require the selection to contain all collected local model cases",
     )
+    parser.addoption(
+        "--require-tokenizers",
+        action="store_true",
+        help="Require all tokenizer contracts to run without skips",
+    )
 
 
 def pytest_itemcollected(item: pytest.Item) -> None:
@@ -41,16 +46,39 @@ def pytest_itemcollected(item: pytest.Item) -> None:
 
 @pytest.hookimpl(wrapper=True)
 def pytest_collection_modifyitems(config: pytest.Config, items: list[pytest.Item]):
-    required = {item.nodeid for item in items if item.get_closest_marker("local_model")}
+    required = {}
+    for option, marker, label in (
+        ("--require-local-models", "local_model", "local model"),
+        ("--require-tokenizers", "tokenizer_contract", "tokenizer contract"),
+    ):
+        if config.getoption(option):
+            required[label] = {
+                item.nodeid for item in items if item.get_closest_marker(marker)
+            }
     yield
-    if config.getoption("--require-local-models"):
-        if not required:
-            raise pytest.UsageError("No local model tests collected")
-        missing = required.difference(item.nodeid for item in items)
+    for label, cases in required.items():
+        if not cases:
+            raise pytest.UsageError(f"No {label} tests collected")
+        missing = cases.difference(item.nodeid for item in items)
         if missing:
             raise pytest.UsageError(
-                "Missing local model cases: " + ", ".join(sorted(missing))
+                f"Missing {label} cases: " + ", ".join(sorted(missing))
             )
+
+
+@pytest.hookimpl(wrapper=True)
+def pytest_runtest_makereport(item: pytest.Item):
+    report: pytest.TestReport = yield
+    if (
+        report.skipped
+        and item.config.getoption("--require-tokenizers")
+        and item.get_closest_marker("tokenizer_contract")
+    ):
+        report.outcome = "failed"
+        report.longrepr = (
+            f"{item.nodeid}: required tokenizer contract skipped: {report.longrepr}"
+        )
+    return report
 
 
 @pytest.fixture

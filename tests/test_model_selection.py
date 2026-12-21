@@ -68,3 +68,31 @@ def test_collection_rejects_unclassified_live_case(collect_models, tmp_path: Pat
     result = collect_models("-m", "not live")
     assert result.returncode != 0
     assert "test_unknown" in result.stderr and "local_model" in result.stderr
+
+
+def test_required_tokenizer_contracts_cannot_be_omitted_or_skipped(
+    collect_models, tmp_path: Path
+):
+    option = "--require-tokenizers"
+    empty = collect_models(option)
+    assert empty.returncode != 0 and "No tokenizer contract" in empty.stderr
+    (tmp_path / "test_extra.py").write_text(
+        """import pytest
+
+@pytest.mark.tokenizer_contract
+@pytest.mark.parametrize("name", ["default", "optional"])
+def test_contract(name):
+    if name == "optional":
+        pytest.skip("plugin unavailable")
+"""
+    )
+    partial = collect_models(option, "-k", "not optional")
+    assert partial.returncode != 0 and "test_contract[optional]" in partial.stderr
+    command = [sys.executable, "-m", "pytest", "-q", "test_extra.py"]
+    regular = subprocess.run(command, cwd=tmp_path, capture_output=True, text=True)
+    assert regular.returncode == 0, regular.stderr
+    strict = subprocess.run(
+        [*command, option], cwd=tmp_path, capture_output=True, text=True
+    )
+    assert strict.returncode == pytest.ExitCode.TESTS_FAILED
+    assert "plugin unavailable" in strict.stdout

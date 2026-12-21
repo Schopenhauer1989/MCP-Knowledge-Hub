@@ -336,3 +336,61 @@ def test_verify_can_stream_draft_outside_clean_checkout(tmp_path, verification_r
     for path in ("../outside.md", "proof.md", "out.txt"):
         invalid = progress(tmp_path, "verify", "--evidence", path)
         assert invalid.returncode != 0 and "new repository-relative" in invalid.stderr
+
+
+def test_verify_combines_special_checks_and_reviewed_markdown(
+    tmp_path, verification_repo
+):
+    manual = "## 专项验收结论\n\n通过。\n\n### 限制\n\n仅验证示例。\n"
+    (tmp_path / "proof.md").write_text(manual)
+    (tmp_path / "test_special.py").write_text(
+        "def test_plugin(record_testsuite_property):\n"
+        "    record_testsuite_property('dependency', 'plugin 1.2.3')\n"
+        "    record_testsuite_property('other', 'PRIVATE-CONTENT')\n"
+    )
+    with (tmp_path / "Makefile").open("a") as f:
+        f.write(
+            "check-special:\n"
+            f'\t@"{sys.executable}" -m pytest -q --junitxml="$(JUNIT_XML)" test_example.py test_special.py\n'
+        )
+    verification_repo("add", ".")
+    verification_repo("commit", "-m", "add special check")
+    result = progress(
+        tmp_path,
+        "verify",
+        "--offline",
+        "--check",
+        "check-special",
+        "--manual",
+        "proof.md",
+        "--evidence",
+        "out.md",
+    )
+    assert result.returncode == 0, result.stderr
+    proof = (tmp_path / "out.md").read_text()
+    assert "make check-embedding-offline" in proof
+    assert "`make check-special` 通过。2 passed, 0 skipped。plugin 1.2.3" in proof
+    assert proof.endswith(manual) and "待填写" not in proof
+    assert "PRIVATE-CONTENT" not in proof and str(tmp_path) not in proof
+
+
+def test_verify_requires_a_fresh_report_for_each_check(tmp_path, verification_repo):
+    with (tmp_path / "Makefile").open("a") as f:
+        f.write("check-extra:\n\t@echo 'all tests passed'\n")
+    verification_repo("commit", "-am", "missing report")
+    result = progress(
+        tmp_path, "verify", "--check", "check-extra", "--evidence", "out.md"
+    )
+    assert result.returncode != 0 and "make check-extra" in result.stderr
+    assert "JUnit" in result.stderr and not (tmp_path / "out.md").exists()
+
+
+@pytest.mark.parametrize("manual", ["  \n", "## 结论\nVerified-HEAD: fake\n"])
+def test_verify_rejects_empty_or_conflicting_observations(
+    tmp_path, verification_repo, manual
+):
+    (tmp_path / "proof.md").write_text(manual)
+    verification_repo("commit", "-am", "invalid manual content")
+    result = progress(tmp_path, "verify", "--manual", "proof.md")
+    assert result.returncode != 0 and "manual" in result.stderr
+    assert not result.stdout
