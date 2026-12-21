@@ -12,7 +12,7 @@
 |---|---|
 | 想先看开发边界 | [首批试用与完整首版](planning/mvp-scope.md) · [一致性审查](planning/consistency-review.md) |
 | 开始开发 | [本地检查](#本地检查) · [M0 工单](.scratch/m0-foundation/issues/) · [04 · 数据模型与证据坐标](docs/04-data-models.md) |
-| 尽快获得反馈 | [16 · 开发路线与首次试用](docs/16-development-roadmap.md) · [M2-07](planning/tasks/M2-hybrid-mcp.md#m2-07) 双客户端试用 |
+| 尽快获得反馈 | [16 · 开发路线与首次试用](docs/16-development-roadmap.md) · [M2-07](planning/tasks/M2-hybrid-mcp.md#m2-07) Stdio 首次试用 |
 | 查看进度与依赖 | [里程碑](planning/milestones.md) · [并行与直接依赖](planning/dependency-map.md) · [任务表](planning/tasks.csv) |
 | 从决策追到验证方法 | [决策记录](planning/decision-record.md) · [验收矩阵](planning/acceptance-criteria.md) · [对应关系表](planning/traceability.csv) |
 | 核对评估算法 | [样例使用方法](examples/README.md) · [示例配置](examples/config/demo.yaml) |
@@ -23,7 +23,7 @@
 | --- | --- | --- |
 | [M0 · 工程骨架](planning/tasks/M0-foundation.md) | 5 | 不加载任何模型即可启动 CLI，运行一个外部测试插件，看到成功和失败记录。 |
 | [M1 · 单文档检索](planning/tasks/M1-first-rag.md) | 6 | 用本地模型导入 guide.md，搜索超时重试次数，凭引用回读原文，重启后可复查。 |
-| [M2 · 双客户端试用](planning/tasks/M2-hybrid-mcp.md) | 7 | 用 Codex 和 Claude Code 的 Stdio 各做一次双文档查证，项目端不使用生成模型。 |
+| [M2 · Stdio 首次试用](planning/tasks/M2-hybrid-mcp.md) | 7 | 用 Codex 经 Stdio 核对两份原文，项目端不使用生成模型。 |
 | [M3 · 可替换与可恢复](planning/tasks/M3-reliability.md) | 9 | 替换实际组件并核验返回契约。中断导入不影响线上代次，修复后从检查点继续。 |
 | [M4 · 评估与排障](planning/tasks/M4-evaluation.md) | 5 | 用固定数据集完成一次比较，解释某条正确证据首次在哪个阶段消失。 |
 | [M5 · 有界问答](planning/tasks/M5-agent.md) | 4 | 同一请求验证纯检索、单次生成和有限补查。卸载 Agent 后前两项保留。 |

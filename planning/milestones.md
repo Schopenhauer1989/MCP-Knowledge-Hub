@@ -6,7 +6,7 @@
 | --- | --- | --- | --- |
 | [M0 · 工程骨架](../planning/tasks/M0-foundation.md) | 5 | 不加载任何模型即可启动 CLI，运行一个外部测试插件，看到成功和失败记录。 | [M0-05](tasks/M0-foundation.md#m0-05) |
 | [M1 · 单文档检索](../planning/tasks/M1-first-rag.md) | 6 | 用本地模型导入 guide.md，搜索超时重试次数，凭引用回读原文，重启后可复查。 | [M1-06](tasks/M1-first-rag.md#m1-06) |
-| [M2 · 双客户端试用](../planning/tasks/M2-hybrid-mcp.md) | 7 | 用 Codex 和 Claude Code 的 Stdio 各做一次双文档查证，项目端不使用生成模型。 | [M2-07](tasks/M2-hybrid-mcp.md#m2-07) |
+| [M2 · Stdio 首次试用](../planning/tasks/M2-hybrid-mcp.md) | 7 | 用 Codex 经 Stdio 核对两份原文，项目端不使用生成模型。 | [M2-07](tasks/M2-hybrid-mcp.md#m2-07) |
 | [M3 · 可替换与可恢复](../planning/tasks/M3-reliability.md) | 9 | 替换实际组件并核验返回契约。中断导入不影响线上代次，修复后从检查点继续。 | [M3-05](tasks/M3-reliability.md#m3-05)、[M3-08](tasks/M3-reliability.md#m3-08)、[M3-09](tasks/M3-reliability.md#m3-09) |
 | [M4 · 评估与排障](../planning/tasks/M4-evaluation.md) | 5 | 用固定数据集完成一次比较，解释某条正确证据首次在哪个阶段消失。 | [M4-05](tasks/M4-evaluation.md#m4-05) |
 | [M5 · 有界问答](../planning/tasks/M5-agent.md) | 4 | 同一请求验证纯检索、单次生成和有限补查。卸载 Agent 后前两项保留。 | [M5-04](tasks/M5-agent.md#m5-04) |

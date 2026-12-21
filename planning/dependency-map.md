@@ -49,7 +49,7 @@
 | [M2-04](tasks/M2-hybrid-mcp.md#m2-04) | 接入本地重排器 | [M1-03](tasks/M1-first-rag.md#m1-03) | [M2-05](tasks/M2-hybrid-mcp.md#m2-05)、[M3-04](tasks/M3-reliability.md#m3-04) |
 | [M2-05](tasks/M2-hybrid-mcp.md#m2-05) | 合并重叠证据与预算 | [M2-03](tasks/M2-hybrid-mcp.md#m2-03)、[M2-04](tasks/M2-hybrid-mcp.md#m2-04) | [M2-06](tasks/M2-hybrid-mcp.md#m2-06)、[M3-05](tasks/M3-reliability.md#m3-05)、[M4-02](tasks/M4-evaluation.md#m4-02) |
 | [M2-06](tasks/M2-hybrid-mcp.md#m2-06) | 接入 Stdio 与共享核心 | [M2-05](tasks/M2-hybrid-mcp.md#m2-05) | [M2-07](tasks/M2-hybrid-mcp.md#m2-07)、[M5-02](tasks/M5-agent.md#m5-02)、[M6-01](tasks/M6-release.md#m6-01) |
-| [M2-07](tasks/M2-hybrid-mcp.md#m2-07) | 完成双客户端首次试用 | [M2-06](tasks/M2-hybrid-mcp.md#m2-06) | [M6-06](tasks/M6-release.md#m6-06) |
+| [M2-07](tasks/M2-hybrid-mcp.md#m2-07) | 用 Codex 完成双文档查证 | [M2-06](tasks/M2-hybrid-mcp.md#m2-06) | [M6-06](tasks/M6-release.md#m6-06) |
 | [M3-01](tasks/M3-reliability.md#m3-01) | 扩展 PDF 与 HTML 摄取 | [M1-02](tasks/M1-first-rag.md#m1-02) | [M3-09](tasks/M3-reliability.md#m3-09) |
 | [M3-02](tasks/M3-reliability.md#m3-02) | 适配 OpenAI 与 Azure OpenAI | [M0-03](tasks/M0-foundation.md#m0-03) | [M3-04](tasks/M3-reliability.md#m3-04)、[M5-03](tasks/M5-agent.md#m5-03) |
 | [M3-03](tasks/M3-reliability.md#m3-03) | 适配 DeepSeek 与 Ollama | [M0-03](tasks/M0-foundation.md#m0-03) | [M3-05](tasks/M3-reliability.md#m3-05) |

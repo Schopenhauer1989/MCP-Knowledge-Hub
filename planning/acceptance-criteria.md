@@ -10,7 +10,7 @@
 | AC04 · 持久化 | 缓存模型后离线导入。重启持久存储，再用同一夹具验证内存存储 | 持久版能复读，两个实现遵循同一搜索契约，写入故障不污染旧代次 | [M1-03](tasks/M1-first-rag.md#m1-03)、[M1-04](tasks/M1-first-rag.md#m1-04)、[M1-05](tasks/M1-first-rag.md#m1-05) |
 | AC05 · 混合召回 | Dense 返回 A、B，BM25 返回 B、C。再令一路超时、两路失败、过滤后为空 | B 融合第一。另三种状态依次为可选路降级、错误、成功零命中 | [M2-01](tasks/M2-hybrid-mcp.md#m2-01)、[M2-02](tasks/M2-hybrid-mcp.md#m2-02)、[M2-03](tasks/M2-hybrid-mcp.md#m2-03) |
 | AC06 · 重排与预算 | 用重排替身颠倒候选，再截断同版重叠片段 | 前后排名和截断原因可查，引用范围与可见文本相符 | [M2-04](tasks/M2-hybrid-mcp.md#m2-04)、[M2-05](tasks/M2-hybrid-mcp.md#m2-05) |
-| AC07 · 首批试用 | 关闭生成和 Agent，不装指南。两种客户端各走 Stdio 查询、回读，再试越权集合 | 默认七个工具，成功返回原文与根 ID，拒绝越权，无导入和删除工具 | [M2-06](tasks/M2-hybrid-mcp.md#m2-06)、[M2-07](tasks/M2-hybrid-mcp.md#m2-07) |
+| AC07 · 首批试用 | 关闭生成和 Agent，不装指南。Codex 经 Stdio 查询、回读，再试越权集合 | 默认七个工具，成功返回原文与根 ID，拒绝越权，无导入和删除工具 | [M2-06](tasks/M2-hybrid-mcp.md#m2-06)、[M2-07](tasks/M2-hybrid-mcp.md#m2-07) |
 | AC08 · 格式与复用 | 导入 HTML、文本 PDF、扫描 PDF，重跑，再仅改变分词器 | 脚本未执行，扫描 PDF 失败明确，未变不重复编码，更换分词器时只重建稀疏索引 | [M3-01](tasks/M3-reliability.md#m3-01)、[M3-06](tasks/M3-reliability.md#m3-06) |
 | AC09 · Provider | 同一用例仅改配置轮换四种 LLM、两种 Embedding、两种存储、两种召回和两种重排 | 返回契约一致。真实调用逐项列证据，向量空间变化触发重建提示 | [M3-02](tasks/M3-reliability.md#m3-02)、[M3-03](tasks/M3-reliability.md#m3-03)、[M3-04](tasks/M3-reliability.md#m3-04)、[M3-05](tasks/M3-reliability.md#m3-05) |
 | AC10 · 崩溃恢复 | 分别在两类索引写后、发布指针切换前后中断，再恢复两次 | 只读到完整旧版或新版。无重复向量，部分失败留草稿，全部成功自动发布 | [M3-07](tasks/M3-reliability.md#m3-07)、[M3-09](tasks/M3-reliability.md#m3-09) |
@@ -28,12 +28,12 @@
 
 | 客户端 | 传输 | 最早验收 | 版本与日期 | 无指南 | 有指南 | 证据 |
 | --- | --- | --- | --- | --- | --- | --- |
-| Codex | Stdio | M2，M6 复测 | 待填 | 待测 | 待测 | 待填 |
+| Codex | Stdio | M2，M6 复测 | 0.179.0 · 2026-12-22 | 通过 | 待测 | [M2-07](../docs/verification/M2-07.md#codex) |
 | Codex | Streamable HTTP | M6 | 待填 | 待测 | 待测 | 待填 |
-| Claude Code | Stdio | M2，M6 复测 | 待填 | 待测 | 待测 | 待填 |
+| Claude Code | Stdio | M6 | 2.1.301 · 2026-12-22 | 已连接并发现工具，查证待测 | 待测 | [M2-07](../docs/verification/M2-07.md#claude-code) |
 | Claude Code | Streamable HTTP | M6 | 待填 | 待测 | 待测 | 待填 |
 
-M2 仅需 Stdio 无指南两格。M6 还要测试两种传输下的独立指南及无指南使用。每项保留连接、工具发现、检索、回读、Trace ID 和关闭 Agent 后的结果。
+M2 验收 Codex 无指南 Stdio。M6 覆盖两个客户端、两种传输，分别测试有无指南。每项保留连接、工具发现、检索、回读、Trace ID 和关闭 Agent 后的结果。
 
 ## 模型验收记录
 

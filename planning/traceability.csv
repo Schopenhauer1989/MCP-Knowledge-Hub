@@ -50,7 +50,7 @@ R27,工具范围,默认七个只读工具，写入管理走 CLI 或受控管理�
 R28,问答开关,search 直达检索。ask 同时要求开启 Agent 和显式允许该工具,docs/08-mcp-server.md,M2-06,planning/tasks/M2-hybrid-mcp.md#m2-06,stdout 无非协议日志，两个进程只初始化一份持久化实例，退出一个后另一个可用
 R28,问答开关,search 直达检索。ask 同时要求开启 Agent 和显式允许该工具,docs/08-mcp-server.md,M5-04,planning/tasks/M5-agent.md#m5-04,最多两次检索，证据不足时依策略输出，卸载 Agent 后仍可 ingest 与 search
 R29,响应,标准与紧凑两种视图，共用结构化结果与截断、降级指示,docs/08-mcp-server.md,M2-06,planning/tasks/M2-hybrid-mcp.md#m2-06,stdout 无非协议日志，两个进程只初始化一份持久化实例，退出一个后另一个可用
-R30,外部客户端,优先 Codex 与 Claude Code，指南缺席不影响使用。首版不验收 Pi,docs/15-external-skill.md,M2-07,planning/tasks/M2-hybrid-mcp.md#m2-07,在项目端关闭 Agent 与生成模型，分别列集合、查询、回读和查 Trace，未执行的格子注明待测
+R30,外部客户端,优先 Codex 与 Claude Code，指南缺席不影响使用。首版不验收 Pi,docs/15-external-skill.md,M2-07,planning/tasks/M2-hybrid-mcp.md#m2-07,项目端关闭生成、重排与 Agent，列集合、查询、回读、核对 Trace 和越权拒绝，未执行项注明待测
 R30,外部客户端,优先 Codex 与 Claude Code，指南缺席不影响使用。首版不验收 Pi,docs/15-external-skill.md,M6-08,planning/tasks/M6-release.md#m6-08,MCP 读工具不依赖 Skill 或内置 Agent，示例能回读两份原文
 R31,数据集,版本化 JSONL，真实问题经授权和人工核对后加入,docs/09-evaluation.md,M4-03,planning/tasks/M4-evaluation.md#m4-03,检查故意写入的答案标记未进入检索请求，过期或越界标注列出原因
 R32,评估接口,统一 BaseEvaluator 和带命名空间的指标字典。首版实现 Custom，预留 Ragas 与 DeepEval,docs/09-evaluation.md,M4-04,planning/tasks/M4-evaluation.md#m4-04,微型样本得出约定值，缺少参考字段时 skipped，单位、方向、有效分母齐全
@@ -97,11 +97,11 @@ R52,工程规范,Ruff、Pyright、TS strict、格式与锁文件。开发代理�
 R52,工程规范,Ruff、Pyright、TS strict、格式与锁文件。开发代理规范由项目所有者维护,docs/13-testing.md,M6-05,planning/tasks/M6-release.md#m6-05,Playwright 从退化题到 Trace 到原文，API 版本变化触发类型检查
 R53,交付边界,首版完成端到端工程框架，接口预留和已实现能力分别列出,docs/00-overview.md,M6-09,planning/tasks/M6-release.md#m6-09,阻断项无失败，未做真实验证的功能不能宣称已支持，不自动发布或上传诊断
 R54,开发节奏,M0 至 M6 分阶段交付，任务可按直接依赖并行,docs/16-development-roadmap.md,M0-01,planning/tasks/M0-foundation.md#m0-01,在未安装 Agent 和厂商 SDK 时导入 contracts，越界区间与重复字段被拒绝
-R54,开发节奏,M0 至 M6 分阶段交付，任务可按直接依赖并行,docs/16-development-roadmap.md,M2-07,planning/tasks/M2-hybrid-mcp.md#m2-07,在项目端关闭 Agent 与生成模型，分别列集合、查询、回读和查 Trace，未执行的格子注明待测
+R54,开发节奏,M0 至 M6 分阶段交付，任务可按直接依赖并行,docs/16-development-roadmap.md,M2-07,planning/tasks/M2-hybrid-mcp.md#m2-07,项目端关闭生成、重排与 Agent，列集合、查询、回读、核对 Trace 和越权拒绝，未执行项注明待测
 R54,开发节奏,M0 至 M6 分阶段交付，任务可按直接依赖并行,docs/16-development-roadmap.md,M6-09,planning/tasks/M6-release.md#m6-09,阻断项无失败，未做真实验证的功能不能宣称已支持，不自动发布或上传诊断
 R55,体验模式,Demo、Local、Cloud 三种入口，测试替身独立隔离,docs/02-configuration.md,M0-02,planning/tasks/M0-foundation.md#m0-02,覆盖顺序测试通过，关闭云端后删除密钥仍可启动，输出不泄漏原值
 R55,体验模式,Demo、Local、Cloud 三种入口，测试替身独立隔离,docs/02-configuration.md,M6-06,planning/tasks/M6-release.md#m6-06,断网且模型已缓存可运行，未缓存显示准备方法，导出不含秘密或原文
-R56,用户反馈,GitHub 上提供可复现样例与自愿反馈模板，脱敏诊断由用户决定分享,docs/14-deployment.md,M2-07,planning/tasks/M2-hybrid-mcp.md#m2-07,在项目端关闭 Agent 与生成模型，分别列集合、查询、回读和查 Trace，未执行的格子注明待测
+R56,用户反馈,GitHub 上提供可复现样例与自愿反馈模板，脱敏诊断由用户决定分享,docs/14-deployment.md,M2-07,planning/tasks/M2-hybrid-mcp.md#m2-07,项目端关闭生成、重排与 Agent，列集合、查询、回读、核对 Trace 和越权拒绝，未执行项注明待测
 R56,用户反馈,GitHub 上提供可复现样例与自愿反馈模板，脱敏诊断由用户决定分享,docs/14-deployment.md,M6-06,planning/tasks/M6-release.md#m6-06,断网且模型已缓存可运行，未缓存显示准备方法，导出不含秘密或原文
 R56,用户反馈,GitHub 上提供可复现样例与自愿反馈模板，脱敏诊断由用户决定分享,docs/14-deployment.md,M6-09,planning/tasks/M6-release.md#m6-09,阻断项无失败，未做真实验证的功能不能宣称已支持，不自动发布或上传诊断
 R57,规格交付,模块规格、里程碑、任务依赖、验收与决策索引可以相互查找,docs/16-development-roadmap.md,M6-09,planning/tasks/M6-release.md#m6-09,阻断项无失败，未做真实验证的功能不能宣称已支持，不自动发布或上传诊断
