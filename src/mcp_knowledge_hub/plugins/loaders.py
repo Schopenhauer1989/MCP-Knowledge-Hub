@@ -15,6 +15,7 @@ from mcp_knowledge_hub.contracts import (
     DocumentVersion,
     TextRange,
 )
+from mcp_knowledge_hub.contracts.execution import SkipReason
 
 
 def _identity(*parts: str) -> str:
@@ -90,17 +91,19 @@ class Loader:
         self.collection_id = collection_id
         self.root = source_root.resolve(strict=True)
 
-    def discover(self) -> Iterator[Path]:
+    def discover(self) -> Iterator[tuple[Path, SkipReason | None]]:
         for directory, subdirs, files in self.root.walk(on_error=_scan_error):
             subdirs.sort()
             for name in sorted(files):
                 path = directory / name
-                if (
-                    path.suffix.lower() in SUPPORTED
-                    and not path.is_symlink()
-                    and path.is_file()
-                ):
-                    yield path.relative_to(self.root)
+                reason: SkipReason | None = None
+                if path.is_symlink():
+                    reason = "symlink"
+                elif path.suffix.lower() not in SUPPORTED:
+                    reason = "unsupported_format"
+                elif not path.is_file():
+                    reason = "not_file"
+                yield path.relative_to(self.root), reason
 
     def identify(self, source: Path) -> Document:
         source_id = _identity(str(self.root))

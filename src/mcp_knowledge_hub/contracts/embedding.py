@@ -30,3 +30,7 @@ class EmbeddingVector(Contract):
         if not math.isclose(math.hypot(*self.values), 1.0, rel_tol=1e-6):
             raise ValueError("Expected an L2-normalized vector")
         return self
+
+
+class ModelUnavailable(RuntimeError):
+    pass

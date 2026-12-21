@@ -56,6 +56,7 @@ def safe_event(event: TraceEvent) -> TraceEvent:
             retryable=event.error.retryable if event.error else False,
         )
     return TraceEvent(
+        ingest=event.ingest,
         config_fingerprint=event.config_fingerprint,
         component_version=safe_version(event.component_version)
         if event.component_version

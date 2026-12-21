@@ -33,6 +33,9 @@ class SnapshotMember(Contract):
 
 
 class Snapshot(Contract):
+    parent: str | None
+    run_id: str
+    published_at: str
     build: DenseIndexRef
     members: tuple[SnapshotMember, ...]
 

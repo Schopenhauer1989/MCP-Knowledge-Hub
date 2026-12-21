@@ -12,6 +12,7 @@ from typing import TypeVar
 from uuid import uuid4
 
 from ..contracts import ContractError, ExecutionContext, Query, SourceRange, TraceEvent
+from ..contracts.execution import IngestProgress
 from .debug import LocalDebug
 from .events import EventDispatcher
 from .redaction import ERROR_KINDS
@@ -61,10 +62,12 @@ class _Execution:
         error: ContractError | None = None,
         source_ranges: tuple[SourceRange, ...] = (),
         component_version: str | None = None,
+        ingest: IngestProgress | None = None,
     ) -> None:
         self.seq += 1
         self.incomplete = not self.dispatcher.publish(
             TraceEvent(
+                ingest=ingest,
                 incomplete=self.incomplete,
                 config_fingerprint=self.config_fingerprint,
                 component_version=component_version,
@@ -188,6 +191,7 @@ class IngestTrace(Span):
         dispatcher: EventDispatcher | None,
         fingerprint: str,
         stage: str = "ingest",
+        progress: IngestProgress | None = None,
     ):
         execution = (
             _Execution(
@@ -198,6 +202,7 @@ class IngestTrace(Span):
         )
         super().__init__(execution, uuid4().hex)
         self.context = context
+        self.progress = progress
         self._stage = stage
         self._start = time.monotonic()
         self.record("start")
@@ -206,4 +211,12 @@ class IngestTrace(Span):
         if self._execution and self._id:
             with self._execution.observe():
                 elapsed = (time.monotonic() - self._start) * 1000
-                self._execution.emit(self._id, None, self._stage, kind, elapsed, error)
+                self._execution.emit(
+                    self._id,
+                    None,
+                    self._stage,
+                    kind,
+                    elapsed,
+                    error,
+                    ingest=self.progress,
+                )

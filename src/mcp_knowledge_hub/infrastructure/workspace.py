@@ -21,13 +21,17 @@ if TYPE_CHECKING:
 
 class Workspace:
     def __init__(
-        self, manifest: sqlite3.Connection, client: Client | None, writer: Writer
+        self,
+        manifest: sqlite3.Connection,
+        client: Client | None,
+        writer: Writer,
+        root: Path | None,
     ):
         self._writer = writer
         self._client = client
         self._memory: dict[str, MemoryIndex] = {}
         self._manifest = manifest
-        self.manifest = Manifest(manifest, writer)
+        self.manifest = Manifest(manifest, writer, root)
         manifest.execute("""
             CREATE TABLE IF NOT EXISTS dense_builds (
                 collection_id TEXT NOT NULL,
@@ -45,6 +49,9 @@ class Workspace:
         generation: str,
         build_fingerprint: str,
         space: EmbeddingSpace,
+        *,
+        run_id: str | None = None,
+        parent: str | None = None,
     ) -> VectorStore:
         with self._writer.access():
             build = DenseIndexRef(
@@ -68,28 +75,16 @@ class Workspace:
                     )
                 except sqlite3.IntegrityError:
                     raise ValueError("Index generation already exists") from None
+                if run_id is not None:
+                    self._manifest.execute(
+                        "INSERT INTO snapshots(run_id, generation, collection_id, parent) VALUES(?, ?, ?, ?)",
+                        (run_id, generation, collection_id, parent),
+                    )
                 return self._bind(build, create=True)
 
     def open_index(self, collection_id: str, generation: str) -> VectorStore:
         with self._writer.access():
-            row = self._manifest.execute(
-                """SELECT build_fingerprint, space, index_ref, published_at FROM dense_builds
-                LEFT JOIN snapshots ON snapshots.generation = dense_builds.generation
-                    AND json_extract(snapshots.build, '$.collection_id') = dense_builds.collection_id
-                WHERE dense_builds.collection_id = ? AND dense_builds.generation = ?
-                    AND (snapshots.generation IS NULL OR published_at IS NOT NULL)""",
-                (collection_id, generation),
-            ).fetchone()
-            if row is None:
-                raise KeyError("Unknown index generation")
-            fingerprint, space, ref, published = row
-            build = DenseIndexRef(
-                collection_id=collection_id,
-                generation=generation,
-                build_fingerprint=fingerprint,
-                space=EmbeddingSpace.model_validate_json(space),
-                index_ref=ref,
-            )
+            build, published = self.manifest.build(collection_id, generation)
             index = self._bind(build, create=False)
             if published:
                 index.seal()
@@ -161,4 +156,4 @@ def open_workspace(root: Path | None, chroma_path: Path | None) -> Iterator[Work
             )
         writer = Writer()
         stack.callback(writer.close)
-        yield Workspace(manifest, client, writer)
+        yield Workspace(manifest, client, writer, root if client is not None else None)

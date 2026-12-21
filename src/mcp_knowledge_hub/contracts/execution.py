@@ -1,4 +1,5 @@
 from threading import Event
+from typing import Literal
 
 from pydantic import AwareDatetime, Field, NonNegativeFloat, NonNegativeInt, PrivateAttr
 
@@ -14,7 +15,20 @@ class ContractError(Contract):
     trace_id: str
 
 
+type SkipReason = Literal["unsupported_format", "symlink", "not_file"]
+
+
+class IngestProgress(Contract):
+    document_id: str = Field(pattern=r"^[a-f0-9]{64}$")
+    version_id: str | None = Field(default=None, pattern=r"^[a-f0-9]{64}$")
+    chunks: NonNegativeInt = 0
+    encoded: NonNegativeInt = 0
+    written: NonNegativeInt = 0
+    reason: SkipReason | None = None
+
+
 class TraceEvent(Contract):
+    ingest: IngestProgress | None = None
     trace_id: str
     event_id: str
     seq: NonNegativeInt

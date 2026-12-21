@@ -15,6 +15,7 @@ from ..contracts import (
     ExecutionContext,
     Resources,
 )
+from ..contracts.embedding import ModelUnavailable
 from ..infrastructure import bge
 
 if TYPE_CHECKING:
@@ -23,10 +24,6 @@ if TYPE_CHECKING:
 
 type Batch = tuple[str, ...]
 type Encode = Callable[[Batch, int], list[list[float]]]
-
-
-class _Unavailable(Exception):
-    pass
 
 
 class _InvalidOutput(Exception):
@@ -66,7 +63,7 @@ def load_fixed() -> Iterator[Encode]:
 @contextmanager
 def load_bge(cache: Path) -> Iterator[Encode]:
     if missing := bge.required(cache):
-        raise _Unavailable(bge.unavailable(missing))
+        raise ModelUnavailable(bge.unavailable(missing))
 
     from onnxruntime import InferenceSession
     from tokenizers import Tokenizer
@@ -199,7 +196,7 @@ class Embedding:
             return fail(
                 "INPUT_TOO_LONG", f"Input exceeds {self.max_input_tokens} tokens"
             )
-        except _Unavailable as exc:
+        except ModelUnavailable as exc:
             return fail("MODEL_UNAVAILABLE", str(exc))
         except Exception:
             return fail("MODEL_UNAVAILABLE", "Cannot load or run embedding model")
@@ -218,7 +215,7 @@ class Embedding:
         from tokenizers import Tokenizer
 
         if not bge.TOKENIZER.valid(self.tokenizer_path):
-            raise _Unavailable(bge.unavailable([bge.TOKENIZER]))
+            raise ModelUnavailable(bge.unavailable([bge.TOKENIZER]))
         tokenizer = Tokenizer.from_file(str(self.tokenizer_path))
         tokenizer.no_truncation()
         tokenizer.no_padding()

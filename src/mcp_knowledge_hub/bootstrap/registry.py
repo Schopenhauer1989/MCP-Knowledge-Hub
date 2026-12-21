@@ -199,6 +199,7 @@ class Registry(AbstractContextManager["Registry"]):
         subscribers: tuple[Subscriber, ...] = (),
     ):
         from ..application.ingestion import Ingestion
+        from ..plugins.loaders import Loader
         from . import build_splitter
 
         config = self._config
@@ -219,6 +220,7 @@ class Registry(AbstractContextManager["Registry"]):
         return Ingestion(
             workspace,
             encoder,
+            lambda collection, root: Loader(collection_id=collection, source_root=root),
             build_splitter(config, encoder),
             dispatcher,
             config.fingerprint,

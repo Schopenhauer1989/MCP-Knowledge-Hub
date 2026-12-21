@@ -1,6 +1,9 @@
 import sqlite3
+from hashlib import sha256
+from pathlib import Path
+from tempfile import NamedTemporaryFile
 
-from ..contracts import DocumentVersion, ExecutionContext
+from ..contracts import DocumentVersion, EmbeddingSpace, ExecutionContext
 from ..contracts.storage import (
     Checkpoint,
     DenseIndexRef,
@@ -12,57 +15,125 @@ from .vectors import VectorStore, Writer
 
 
 class Manifest:
-    def __init__(self, db: sqlite3.Connection, writer: Writer):
+    def __init__(self, db: sqlite3.Connection, writer: Writer, root: Path | None):
         self._db = db
         self._writer = writer
+        self._versions: dict[str, DocumentVersion] = {}
+        self._directory = None
+        if root is not None:
+            directory = root / "artifacts" / "versions"
+            if root not in directory.resolve().parents:
+                raise OSError("Version directory outside workspace")
+            self._directory = directory
         db.executescript("""
             CREATE TABLE IF NOT EXISTS collections (
                 collection_id TEXT PRIMARY KEY, active TEXT
             );
             CREATE TABLE IF NOT EXISTS snapshots (
-                generation TEXT PRIMARY KEY, run_id TEXT UNIQUE NOT NULL, parent TEXT, build TEXT NOT NULL,
-                published_at TEXT
+                generation TEXT PRIMARY KEY, run_id TEXT UNIQUE NOT NULL,
+                collection_id TEXT NOT NULL, parent TEXT, published_at TEXT
             );
             CREATE TABLE IF NOT EXISTS checkpoints (
                 run_id TEXT NOT NULL, document_id TEXT NOT NULL, data TEXT NOT NULL,
                 PRIMARY KEY (run_id, document_id)
             );
-            CREATE TABLE IF NOT EXISTS versions (
-                version_id TEXT PRIMARY KEY, data TEXT NOT NULL
+            CREATE TABLE IF NOT EXISTS chunk_sets (
+                set_id TEXT PRIMARY KEY, version_id TEXT NOT NULL, data TEXT NOT NULL
             );
             CREATE TABLE IF NOT EXISTS members (
-                generation TEXT NOT NULL, document_id TEXT NOT NULL,
-                version_id TEXT NOT NULL, data TEXT NOT NULL,
+                generation TEXT NOT NULL, document_id TEXT NOT NULL, set_id TEXT NOT NULL,
                 PRIMARY KEY (generation, document_id)
             );
         """)
+
+    def build(self, collection_id: str, generation: str) -> tuple[DenseIndexRef, bool]:
+        with self._writer.access():
+            row = self._db.execute(
+                """
+                SELECT build_fingerprint, space, index_ref, published_at FROM dense_builds
+                LEFT JOIN snapshots USING(collection_id, generation)
+                WHERE collection_id = ? AND generation = ?
+                    AND (run_id IS NULL OR published_at IS NOT NULL)
+            """,
+                (collection_id, generation),
+            ).fetchone()
+            if row is None:
+                raise KeyError("Unknown index generation")
+            fingerprint, space, ref, published = row
+            return DenseIndexRef(
+                collection_id=collection_id,
+                generation=generation,
+                build_fingerprint=fingerprint,
+                space=EmbeddingSpace.model_validate_json(space),
+                index_ref=ref,
+            ), published is not None
 
     def active_snapshot(self, collection_id: str) -> Snapshot | None:
         with self._writer.access():
             row = self._db.execute(
                 """
-                SELECT build FROM collections JOIN snapshots ON active = generation
-                WHERE collection_id = ?
+                SELECT active, parent, run_id, published_at FROM collections
+                JOIN snapshots ON active = generation
+                WHERE collections.collection_id = ?
             """,
                 (collection_id,),
             ).fetchone()
             if row is None:
                 return None
-            build = DenseIndexRef.model_validate_json(row[0])
-            return Snapshot(build=build, members=self._members(build.generation))
+            generation, parent, run_id, published_at = row
+            build, _ = self.build(collection_id, generation)
+            return Snapshot(
+                build=build,
+                parent=parent,
+                run_id=run_id,
+                published_at=published_at,
+                members=self._members(generation),
+            )
 
     def _members(self, generation: str) -> tuple[SnapshotMember, ...]:
         rows = self._db.execute(
-            "SELECT data FROM members WHERE generation = ? ORDER BY document_id",
+            "SELECT data FROM members JOIN chunk_sets USING(set_id) WHERE generation = ? ORDER BY document_id",
             (generation,),
         )
         return tuple(SnapshotMember.model_validate_json(row[0]) for row in rows)
+
+    def _version_path(self, version_id: str) -> Path:
+        assert self._directory is not None
+        path = self._directory / (sha256(version_id.encode()).hexdigest() + ".json")
+        if path.is_symlink():
+            raise ValueError("Unexpected version link")
+        return path
+
+    def _store_version(self, version: DocumentVersion) -> None:
+        if self._directory is None:
+            self._versions.setdefault(version.id, version)
+            return
+        self._directory.mkdir(parents=True, exist_ok=True)
+        path = self._version_path(version.id)
+        if not path.exists():
+            with NamedTemporaryFile(
+                dir=self._directory, delete_on_close=False
+            ) as stream:
+                stream.write(version.model_dump_json().encode())
+                stream.close()
+                Path(stream.name).replace(path)
+        if self._version(version.id) != version:
+            raise ValueError("Version mismatch")
+
+    def _version(self, version_id: str) -> DocumentVersion:
+        if self._directory is None:
+            return self._versions[version_id]
+        path = self._version_path(version_id)
+        version = DocumentVersion.model_validate_json(path.read_bytes())
+        if version.id != version_id:
+            raise ValueError("Version mismatch")
+        return version
 
     def read_version(self, version_id: str) -> DocumentVersion:
         with self._writer.access():
             row = self._db.execute(
                 """
-                SELECT versions.data FROM versions JOIN members USING(version_id)
+                SELECT 1 FROM chunk_sets JOIN members USING(set_id)
                 JOIN snapshots USING(generation)
                 WHERE version_id = ? AND published_at IS NOT NULL
             """,
@@ -70,65 +141,101 @@ class Manifest:
             ).fetchone()
             if row is None:
                 raise KeyError("Unknown published version")
-            return DocumentVersion.model_validate_json(row[0])
+            return self._version(version_id)
 
-    def begin(self, run_id: str, build: DenseIndexRef, parent: str | None) -> None:
-        with self._writer.access(), self._db:
-            self._db.execute(
-                "INSERT INTO snapshots(run_id, generation, parent, build) VALUES(?, ?, ?, ?)",
-                (run_id, build.generation, parent, build.model_dump_json()),
-            )
+    def _draft(self, run_id: str) -> tuple[str, str | None]:
+        row = self._db.execute(
+            "SELECT generation, parent FROM snapshots WHERE run_id = ? AND published_at IS NULL",
+            (run_id,),
+        ).fetchone()
+        if row is None:
+            raise ValueError("Expected an unpublished draft")
+        return row
 
     def stage(
-        self, generation: str, member: SnapshotMember, version: DocumentVersion
+        self,
+        run_id: str,
+        member: SnapshotMember,
+        version: DocumentVersion,
+        checkpoint: Checkpoint,
     ) -> None:
         with self._writer.access(), self._db:
+            generation, _ = self._draft(run_id)
+            if (
+                member.chunk_set.document_version_id != version.id
+                or member.document.id != version.document_id
+                or checkpoint.document_id != version.document_id
+                or checkpoint.version_id != version.id
+            ):
+                raise ValueError("Unrelated version")
+            self._store_version(version)
             self._db.execute(
-                "INSERT OR IGNORE INTO versions VALUES (?, ?)",
-                (version.id, version.model_dump_json()),
+                "INSERT OR IGNORE INTO chunk_sets VALUES (?, ?, ?)",
+                (member.chunk_set.id, version.id, member.model_dump_json()),
             )
             self._db.execute(
-                "INSERT INTO members VALUES (?, ?, ?, ?)",
-                (generation, member.document.id, version.id, member.model_dump_json()),
+                "INSERT INTO members VALUES (?, ?, ?)",
+                (generation, member.document.id, member.chunk_set.id),
             )
+            self._checkpoint(run_id, checkpoint.model_copy(update={"status": "staged"}))
 
     def publish(self, index: VectorStore, context: ExecutionContext) -> None:
         build = index.build
         with self._writer.access(), self._db:
-            parent, stored = self._db.execute(
-                "SELECT parent, build FROM snapshots WHERE generation = ? AND published_at IS NULL",
-                (build.generation,),
+            if context.run_id is None:
+                raise ValueError("Missing run")
+            generation, parent = self._draft(context.run_id)
+            stored = self._db.execute(
+                """
+                SELECT index_ref, build_fingerprint, space FROM snapshots
+                JOIN dense_builds USING(collection_id, generation)
+                WHERE generation = ? AND collection_id = ?
+            """,
+                (generation, build.collection_id),
             ).fetchone()
-            if DenseIndexRef.model_validate_json(stored) != build:
+            if generation != build.generation or stored != (
+                build.index_ref,
+                build.build_fingerprint,
+                build.space.model_dump_json(),
+            ):
                 raise ValueError("Draft build mismatch")
-            members = self._members(build.generation)
-            index.validate(
-                [chunk.id for member in members for chunk in member.chunk_set.chunks],
-                context,
-            )
+            checkpoints = self.checkpoints(context.run_id)
+            if not checkpoints or any(cp.status != "staged" for cp in checkpoints):
+                raise ValueError("Incomplete draft")
+            members = self._members(generation)
+            ids: list[str] = []
+            for member in members:
+                version = self._version(member.chunk_set.document_version_id)
+                for chunk in member.chunk_set.chunks:
+                    chunk.verify_source(version)
+                    ids.append(chunk.id)
+            index.validate(ids, context)
             self._db.execute(
                 "INSERT OR IGNORE INTO collections(collection_id) VALUES (?)",
                 (build.collection_id,),
             )
             updated = self._db.execute(
                 "UPDATE collections SET active = ? WHERE collection_id = ? AND active IS ?",
-                (build.generation, build.collection_id, parent),
+                (generation, build.collection_id, parent),
             )
             if updated.rowcount != 1:
                 raise ParentConflict
             self._db.execute(
                 "UPDATE snapshots SET published_at = CURRENT_TIMESTAMP WHERE generation = ?",
-                (build.generation,),
+                (generation,),
             )
-
             index.seal()
+
+    def _checkpoint(self, run_id: str, record: Checkpoint) -> None:
+        self._db.execute(
+            "INSERT OR REPLACE INTO checkpoints VALUES (?, ?, ?)",
+            (run_id, record.document_id, record.model_dump_json()),
+        )
 
     def checkpoint(self, run_id: str, record: Checkpoint) -> None:
         with self._writer.access(), self._db:
-            self._db.execute(
-                "INSERT OR REPLACE INTO checkpoints VALUES (?, ?, ?)",
-                (run_id, record.document_id, record.model_dump_json()),
-            )
+            self._draft(run_id)
+            self._checkpoint(run_id, record)
 
     def checkpoints(self, run_id: str) -> tuple[Checkpoint, ...]:
         with self._writer.access():
@@ -146,12 +253,13 @@ class Manifest:
                 for data, published in rows
             )
 
-    def inherit(self, generation: str, parent: str) -> None:
+    def inherit(self, run_id: str) -> None:
         with self._writer.access(), self._db:
+            generation, parent = self._draft(run_id)
             self._db.execute(
                 """
                 INSERT OR IGNORE INTO members
-                SELECT ?, document_id, version_id, data FROM members WHERE generation = ?
+                SELECT ?, document_id, set_id FROM members WHERE generation = ?
             """,
                 (generation, parent),
             )

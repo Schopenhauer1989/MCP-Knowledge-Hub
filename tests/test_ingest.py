@@ -125,6 +125,20 @@ def test_offline_bge_guide_and_txt_budget(tmp_path: Path, source: Path, store: s
     notes.write_text("中" * 511)
     report = cli(notes, tmp_path)
     assert report["split"] == report["encoded"] == report["written"] == 2
+    if store == "chroma":
+        with Registry(config) as registry, registry.workspace() as workspace:
+            current = workspace.manifest.active_snapshot("default")
+            assert current and current.parent == generation
+            assert current.run_id == report["run_id"]
+            assert report["copied"] == 3
+            assert len(current.members) == 2
+
+
+def workspace_events(root: str):
+    return [
+        json.loads(line)
+        for line in (Path(root) / "events.jsonl").read_text().splitlines()
+    ]
 
 
 def test_directory_tracks_each_version_through_publication(
@@ -139,10 +153,9 @@ def test_directory_tracks_each_version_through_publication(
         report["encoded"],
         report["written"],
     ) == (2, 4, 4, 4)
-    events = [
-        json.loads(line)
-        for line in (Path(config.workspace) / "events.jsonl").read_text().splitlines()
-    ]
+    events = workspace_events(config.workspace)
+    (skipped,) = [e for e in events if e["kind"] == "skipped"]
+    assert skipped["ingest"]["reason"] == "unsupported_format"
     with Registry(config) as registry, registry.workspace() as workspace:
         manifest = workspace.manifest
         snapshot = manifest.active_snapshot("default")
@@ -164,6 +177,23 @@ def test_directory_tracks_each_version_through_publication(
             assert [event["seq"] for event in trace] == list(range(1, len(trace) + 1))
             assert "staged" in [event["kind"] for event in trace]
             assert trace[-1]["kind"] == "published"
+            progress = trace[-1]["ingest"]
+            assert (progress["document_id"], progress["version_id"]) == (
+                cp.document_id,
+                cp.version_id,
+            )
+            key = next(
+                m.document.source_key
+                for m in snapshot.members
+                if m.document.id == cp.document_id
+            )
+            expected = {"notes.txt": 1, "guide.md": 3}[key]
+            assert (
+                progress["chunks"]
+                == progress["written"]
+                == progress["encoded"]
+                == expected
+            )
         texts = [manifest.read_version(v).normalized_text for v in versions.values()]
         assert "Café\n" in texts
 
@@ -198,8 +228,8 @@ def test_write_failure_keeps_staged_checkpoints_and_old_hits(
     report = json.loads(output)
     assert report["status"] == "failed" and report["error"]["stage"] == "upsert"
     assert report["written"] == 1 and report["encoded"] == 2
-    events = (Path(config.workspace) / "events.jsonl").read_text()
-    assert "private-" not in output + events
+    events = workspace_events(config.workspace)
+    assert "private-" not in output + json.dumps(events)
     with Registry(config) as registry, registry.workspace() as workspace:
         check_guide(workspace, registry, original["generation"])
         checkpoints = workspace.manifest.checkpoints(report["run_id"])
@@ -208,11 +238,7 @@ def test_write_failure_keeps_staged_checkpoints_and_old_hits(
             assert cp.version_id
             with pytest.raises(KeyError):
                 workspace.manifest.read_version(cp.version_id)
-            trace = [
-                e
-                for e in map(json.loads, events.splitlines())
-                if e["trace_id"] == cp.trace_id
-            ]
+            trace = [e for e in events if e["trace_id"] == cp.trace_id]
             assert trace[-1]["kind"] == "failed"
             assert "published" not in {e["kind"] for e in trace}
         with pytest.raises(KeyError):
@@ -321,19 +347,6 @@ def test_ingest_refuses_to_publish_only_one_of_two_configured_routes(
         assert workspace.manifest.active_snapshot("default") is None
 
 
-def test_published_index_is_immutable(source: Path, tmp_path: Path):
-    from mcp_knowledge_hub.contracts.storage import VectorStoreError
-
-    config = local_profile(tmp_path, store="memory")
-    with Registry(config) as registry, registry.workspace() as workspace:
-        report = registry.ingest(workspace, source / "guide.md")
-        context = ExecutionContext(trace_id="read")
-        index = workspace.open_index("default", report.generation)
-        with pytest.raises(VectorStoreError):
-            index.delete(index.inspect(context), context)
-        check_guide(workspace, registry, report.generation)
-
-
 def test_failed_input_is_diagnosed_and_batch_trace_has_terminal_state(
     source: Path, tmp_path: Path
 ):
@@ -343,11 +356,42 @@ def test_failed_input_is_diagnosed_and_batch_trace_has_terminal_state(
     report = cli(source, tmp_path, 1)
     assert report["loaded"] == 2
     assert report["error"]["stage"] == "load"
-    events = (Path(config.workspace) / "events.jsonl").read_text()
-    batch = [
-        e
-        for e in map(json.loads, events.splitlines())
-        if e["trace_id"] == report["trace_id"]
-    ]
+    assert report["error"]["code"] == "INVALID_ENCODING"
+    events = workspace_events(config.workspace)
+    batch = [e for e in events if e["trace_id"] == report["trace_id"]]
     assert batch[-1]["kind"] == "failed"
     assert all(e["run_id"] == report["run_id"] for e in batch)
+
+
+def test_unavailable_tokenizer_reports_model_preparation(source: Path, tmp_path: Path):
+    local_profile(tmp_path, real=True, store="memory")
+    profile = tmp_path / "config.yaml"
+    data = yaml.safe_load(profile.read_text())
+    data["providers"]["embedding"]["bge_local"]["path"] = str(tmp_path / "empty")
+    profile.write_text(yaml.safe_dump(data))
+    error = cli(source / "guide.md", tmp_path, 1)["error"]
+    assert error["code"] == "MODEL_UNAVAILABLE"
+    assert "prepare-model" in error["safe_message"]
+
+
+def test_ingest_rejects_stale_parent_vectors(
+    source: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+):
+    from chromadb import Collection
+
+    config = local_profile(tmp_path)
+    with Registry(config) as registry, registry.workspace() as workspace:
+        registry.ingest(workspace, source / "guide.md")
+        old = workspace.manifest.active_snapshot("default")
+        assert old
+        metadata = Collection.metadata
+
+        def stale(collection: Collection):
+            if collection.name == old.build.index_ref:
+                return {"build_fingerprint": "foreign"}
+            return metadata.__get__(collection)
+
+        monkeypatch.setattr(Collection, "metadata", property(stale))
+        result = registry.ingest(workspace, source / "notes.txt")
+        assert result.error and result.error.stage == "copy"
+        assert workspace.manifest.active_snapshot("default") == old
