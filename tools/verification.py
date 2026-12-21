@@ -13,9 +13,11 @@ from .issue_tracker import tracker_text
 
 
 def git(root: Path, *args: str) -> str:
-    result = subprocess.run(["git", *args], cwd=root, capture_output=True, text=True)
+    result = subprocess.run(
+        ["git", "--literal-pathspecs", *args], cwd=root, capture_output=True, text=True
+    )
     if result.returncode:
-        raise ValueError("cannot inspect verification checkout")
+        raise ValueError(result.stderr.strip() or f"git {args[0]} failed")
     return result.stdout.strip()
 
 
@@ -104,10 +106,23 @@ def manual_section(task: str, path: Path | None) -> str:
     return content
 
 
-def verify(root: Path, task: str, *, checks: list[str], manual: Path | None) -> str:
+def check_targets(checks: list[str]) -> list[str]:
     for target in checks:
         if not re.fullmatch(r"check-[a-z0-9]+(?:-[a-z0-9]+)*", target):
             raise ValueError(f"expected a check-* Make target: {target}")
+    return list(dict.fromkeys(["check", *checks]))
+
+
+def report_title(task: str) -> str:
+    return f"# {task} 验收记录"
+
+
+def check_label(target: str) -> str:
+    return f"- `make {target}` 通过。"
+
+
+def verify(root: Path, task: str, *, checks: list[str], manual: Path | None) -> str:
+    targets = check_targets(checks)
     observations = manual_section(task, manual)
     head = clean_head(root)
     started = datetime.now(UTC).isoformat(timespec="seconds")
@@ -120,7 +135,7 @@ def verify(root: Path, task: str, *, checks: list[str], manual: Path | None) -> 
     environment = f"{platform.system()} {platform.release()} {platform.machine()}，Python {platform.python_version()}"
     results = []
     with TemporaryDirectory() as directory:
-        for target in dict.fromkeys(["check", *checks]):
+        for target in targets:
             report = Path(directory) / f"{target}.xml"
             result = subprocess.run(
                 ["make", target, f"JUNIT_XML={report}"],
@@ -131,9 +146,9 @@ def verify(root: Path, task: str, *, checks: list[str], manual: Path | None) -> 
                 raise ValueError(f"make {target} failed (exit {result.returncode})")
             if clean_head(root) != head:
                 raise ValueError("HEAD changed during verification")
-            results.append(f"- `make {target}` 通过。{junit_summary(report, target)}。")
+            results.append(f"{check_label(target)}{junit_summary(report, target)}。")
     summary = "\n".join(results)
-    return f"""# {task} 验收记录
+    return f"""{report_title(task)}
 
 Verified-HEAD: {head}
 

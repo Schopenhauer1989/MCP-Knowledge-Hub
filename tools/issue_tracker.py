@@ -120,7 +120,13 @@ def assert_complete(task: str, source: str, text: str) -> None:
     )
 
 
-def check_milestone(root: Path, path: Path, section: str, row: dict[str, str]) -> None:
+def check_milestone(
+    root: Path,
+    path: Path,
+    section: str,
+    row: dict[str, str],
+    proposed_evidence: Path | None,
+) -> None:
     task, status, evidence = row["id"], row["status"], row["evidence"]
     assert section, f"{task}: empty milestone section"
     label = section.splitlines()[0].rsplit(" · ", 1)[-1]
@@ -133,7 +139,9 @@ def check_milestone(root: Path, path: Path, section: str, row: dict[str, str]) -
         assert not Path(evidence).is_absolute() and target.is_relative_to(root), (
             f"{task}: evidence outside repository"
         )
-        assert target.is_file(), f"{task}: missing evidence {evidence}"
+        assert target == proposed_evidence or target.is_file(), (
+            f"{task}: missing evidence {evidence}"
+        )
         assert (path.parent / link[2]).resolve() == target, (
             f"{task}: wrong evidence link"
         )
@@ -162,6 +170,9 @@ def ticket_parts(text: str) -> list[str]:
     )
 
 
+COMMIT_LIST = re.compile(r"[a-f0-9]{7,40}(?:, *[a-f0-9]{7,40})*")
+
+
 def check_ticket(text: str, row: dict[str, str]) -> None:
     task, status, evidence = row["id"], row["status"], row["evidence"]
     header, *sections = ticket_parts(text)
@@ -172,9 +183,9 @@ def check_ticket(text: str, row: dict[str, str]) -> None:
     assert fields.get("Verification", "") == evidence, f"{task}: wrong Verification"
     if status == PROGRESS["completed"]:
         assert evidence, f"{task}: missing evidence"
-        assert re.fullmatch(
-            r"[a-f0-9]{7,40}(?:, *[a-f0-9]{7,40})*", fields.get("Commits", "")
-        ), f"{task}: missing or invalid Commits"
+        assert COMMIT_LIST.fullmatch(fields.get("Commits", "")), (
+            f"{task}: missing or invalid Commits"
+        )
         assert sections, f"{task}: missing 验收条件"
         assert_complete(task, "ticket", text)
 
@@ -189,7 +200,12 @@ def task_rows(raw: str) -> csv.DictReader:
     return reader
 
 
-def check_tracker(root: Path, files: dict[Path, str] | None = None) -> None:
+def check_tracker(
+    root: Path,
+    files: dict[Path, str] | None = None,
+    *,
+    proposed_evidence: Path | None = None,
+) -> None:
     if files is None:
         files = tracker_files(root)
     sections = milestone_sections(files)
@@ -208,7 +224,7 @@ def check_tracker(root: Path, files: dict[Path, str] | None = None) -> None:
     for row in rows:
         task = row["id"]
         section = sections[task]
-        check_milestone(root, section.path, section.text, row)
+        check_milestone(root, section.path, section.text, row, proposed_evidence)
         if task in tickets:
             check_ticket(tickets[task].text, row)
         else:

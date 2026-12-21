@@ -394,3 +394,148 @@ def test_verify_rejects_empty_or_conflicting_observations(
     result = progress(tmp_path, "verify", "--manual", "proof.md")
     assert result.returncode != 0 and "manual" in result.stderr
     assert not result.stdout
+
+
+def acceptance_args(root: Path, git) -> tuple[str, ...]:
+    (root / "proof.md").write_text("## 验收结论\n\n通过。仅验证本地示例。\n")
+    git("commit", "-am", "review observations")
+    return (
+        "accept",
+        "--manual",
+        "proof.md",
+        "--commits",
+        git("rev-parse", "--short", "HEAD"),
+        "--ticket-items",
+        "1",
+    )
+
+
+def test_accept_previews_then_commits_only_the_verified_task(
+    tmp_path, verification_repo
+):
+    git = verification_repo
+    args = acceptance_args(tmp_path, git)
+    head = git("rev-parse", "HEAD")
+    proof = "docs/verification/M0-02.md"
+    preview = progress(tmp_path, *args, "--offline", "--dry-run")
+    assert preview.returncode == 0, preview.stderr
+    assert "+Progress: completed" in preview.stdout and proof in preview.stdout
+    assert git("status", "--porcelain") == "" and git("rev-parse", "HEAD") == head
+
+    result = progress(tmp_path, *args, "--offline")
+    assert result.returncode == 0, result.stderr
+    assert git("rev-parse", "HEAD^") == head
+    assert git("status", "--porcelain") == ""
+    assert set(git("diff", "--name-only", head, "HEAD").splitlines()) == {
+        TICKET,
+        MILESTONE,
+        SHEET,
+        proof,
+    }
+    check_tracker(tmp_path)
+    evidence = (tmp_path / proof).read_text()
+    assert f"Verified-HEAD: {head}" in evidence
+    assert "make check-embedding-offline" in evidence
+    assert evidence.endswith((tmp_path / "proof.md").read_text())
+    assert "PRIVATE-CONTENT" not in evidence
+    assert progress(tmp_path, *args).returncode != 0
+    assert (tmp_path / proof).read_text() == evidence
+
+
+def test_accept_requires_explicit_review_and_a_clean_checkout(
+    tmp_path, verification_repo
+):
+    git = verification_repo
+    args = acceptance_args(tmp_path, git)
+    head = git("rev-parse", "HEAD")
+    original = records(tmp_path)
+    for invalid, reason in [
+        (args[:1] + args[3:], "--manual"),
+        (args[:3] + args[5:], "--commits"),
+        (args[:-2], "ticket checklist"),
+        ((*args, "--commits", "fffffff"), "verified history"),
+        ((*args, "--evidence", "proof.md"), "new repository-relative"),
+    ]:
+        result = progress(tmp_path, *invalid)
+        assert result.returncode != 0 and reason in result.stderr
+    (tmp_path / "other").write_text("in progress")
+    git("add", "other")
+    result = progress(tmp_path, *args)
+    assert result.returncode != 0 and "clean" in result.stderr
+    assert git("rev-parse", "HEAD") == head
+    assert git("diff", "--cached", "--name-only") == "other"
+    assert records(tmp_path) == original
+    assert not (tmp_path / "docs/verification/M0-02.md").exists()
+
+
+@pytest.mark.parametrize("failure", ["check", "commit"])
+def test_failed_acceptance_leaves_no_partial_records(
+    tmp_path, verification_repo, failure
+):
+    git = verification_repo
+    args = acceptance_args(tmp_path, git)
+    if failure == "check":
+        (tmp_path / "Makefile").write_text("check:\n\t@false\n")
+        git("commit", "-am", "failing check")
+    else:
+        hook = tmp_path / ".git/hooks/pre-commit"
+        hook.write_text("#!/bin/sh\nexit 1\n")
+        hook.chmod(0o755)
+        git("config", "core.hooksPath", str(hook.parent))
+    head = git("rev-parse", "HEAD")
+    original = records(tmp_path)
+    result = progress(tmp_path, *args)
+    assert result.returncode != 0 and failure in result.stderr
+    assert git("rev-parse", "HEAD") == head
+    assert git("status", "--porcelain") == ""
+    assert records(tmp_path) == original
+    assert not (tmp_path / "docs/verification/M0-02.md").exists()
+
+
+def test_accept_prepares_reusable_worktree_checks_and_rejects_stale_results(
+    tmp_path, verification_repo, tmp_path_factory
+):
+    git = verification_repo
+    (tmp_path / "pyproject.toml").write_text(
+        '[project]\nname="example"\nversion="1"\nrequires-python=">=3.13"\ndependencies=[]\n'
+    )
+    with (tmp_path / ".gitignore").open("a") as ignore:
+        ignore.write(".venv/\n")
+    subprocess.run(["uv", "lock", "--offline"], cwd=tmp_path, check=True)
+    git("add", ".")
+    args = acceptance_args(tmp_path, git)
+    hooks = tmp_path_factory.mktemp("accept") / "reviewer's files"
+    head = git("rev-parse", "HEAD")
+    result = progress(tmp_path, *args, "--offline", "--prepare", str(hooks))
+    assert result.returncode == 0, result.stderr
+    assert git("status", "--porcelain") == "" and git("rev-parse", "HEAD") == head
+
+    def run(script):
+        return subprocess.run(
+            ["bash", str(hooks / script)],
+            cwd=tmp_path,
+            env=dict(
+                os.environ,
+                PYTHONPATH=str(Path(__file__).resolve().parents[1]),
+                UV_OFFLINE="1",
+            ),
+            capture_output=True,
+            text=True,
+        )
+
+    checked = run("check.sh")
+    assert checked.returncode == 0, checked.stderr
+    assert git("status", "--porcelain") == ""
+    git("commit", "--allow-empty", "-m", "new target")
+    head = git("rev-parse", "HEAD")
+    stale = run("record.sh")
+    assert stale.returncode != 0 and "Verified-HEAD" in stale.stderr
+    assert git("status", "--porcelain") == ""
+    for script in ("check.sh", "record.sh", "check.sh"):
+        result = run(script)
+        assert result.returncode == 0, result.stderr
+    assert git("rev-parse", "HEAD^") == head
+    assert git("status", "--porcelain") == ""
+    proof = (tmp_path / "docs/verification/M0-02.md").read_text()
+    assert f"Verified-HEAD: {head}" in proof and "check-embedding-offline" in proof
+    check_tracker(tmp_path)

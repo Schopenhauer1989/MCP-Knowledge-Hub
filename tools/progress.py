@@ -8,6 +8,7 @@ from io import StringIO
 from pathlib import Path
 from tempfile import NamedTemporaryFile
 
+from .acceptance import commit_acceptance, prepare_hooks, read_report, reviewed_head
 from .issue_tracker import (
     PROGRESS,
     SHEET,
@@ -21,7 +22,7 @@ from .issue_tracker import (
     ticket_parts,
     tracker_files,
 )
-from .verification import current_head, verified_heads, verify
+from .verification import clean_head, current_head, verified_heads, verify
 
 
 def update_sheet(raw: str, task: str, progress: str, evidence: str) -> str:
@@ -154,6 +155,8 @@ def propose(
     evidence: str | None,
     ticket_items: tuple[int, ...] = (),
     milestone_items: tuple[int, ...] = (),
+    *,
+    proof: Path | None = None,
 ) -> dict[Path, str]:
     ticket, section = task_sections(files, task)
     if (ticket_items or milestone_items) and progress not in {
@@ -184,9 +187,9 @@ def propose(
         section.path: update_milestone(milestone_text, section.line, label),
         root / SHEET: update_sheet(files[root / SHEET], task, progress, evidence),
     }
-    check_tracker(root, files | changes)
+    check_tracker(root, files | changes, proposed_evidence=proof)
     changes = {path: text for path, text in changes.items() if files[path] != text}
-    if changes and progress == "completed":
+    if changes and progress == "completed" and proof is None:
         check_verified_head(root, evidence)
     return changes
 
@@ -203,10 +206,20 @@ def replace(path: Path, text: str) -> None:
             tmp.unlink(missing_ok=True)
 
 
-def apply(root: Path, files: dict[Path, str], changes: dict[Path, str]) -> None:
+def apply(
+    root: Path,
+    files: dict[Path, str],
+    changes: dict[Path, str],
+    *,
+    acceptance: tuple[str, str, Path] | None = None,
+) -> None:
     written = []
     try:
         for path, text in changes.items():
+            if path not in files:
+                create_evidence(path, text)
+                written.append(path)
+                continue
             if path.resolve() != path or path.read_bytes() != files[path].encode(
                 "utf-8"
             ):
@@ -216,18 +229,101 @@ def apply(root: Path, files: dict[Path, str], changes: dict[Path, str]) -> None:
             replace(path, text)
             written.append(path)
         check_tracker(root)
+        if acceptance:
+            task, head, proof = acceptance
+            commit_acceptance(root, task, head, written, proof)
     except BaseException:
         for path in reversed(written):
-            replace(path, files[path])
+            if not path.is_file() or path.read_bytes() != changes[path].encode("utf-8"):
+                continue
+            if path in files:
+                replace(path, files[path])
+            else:
+                path.unlink()
         raise
+
+
+def new_evidence(root: Path, name: str) -> Path:
+    path = Path(name)
+    output = root / path
+    if (
+        path.is_absolute()
+        or output.resolve() != output
+        or output.suffix != ".md"
+        or output.exists()
+        or output.is_symlink()
+    ):
+        raise ValueError("expected a new repository-relative Markdown evidence file")
+    return output
+
+
+def create_evidence(output: Path, draft: str) -> None:
+    if output.resolve() != output:
+        raise ValueError(f"refusing to write evidence through a link: {output}")
+    output.parent.mkdir(parents=True, exist_ok=True)
+    stream = output.open("x", encoding="utf-8", newline="")
+    try:
+        with stream:
+            stream.write(draft)
+    except BaseException:
+        output.unlink(missing_ok=True)
+        raise
+
+
+def preview(root: Path, files: dict[Path, str], changes: dict[Path, str]) -> None:
+    for path, text in changes.items():
+        name = str(path.relative_to(root))
+        sys.stdout.writelines(
+            unified_diff(
+                files.get(path, "").splitlines(True),
+                text.splitlines(True),
+                name,
+                name,
+                n=0,
+            )
+        )
+
+
+def accept(root: Path, files: dict[Path, str], args: argparse.Namespace) -> None:
+    if not args.commits or not args.manual:
+        raise ValueError("accept requires --commits and --manual")
+    head = reviewed_head(root, args.commits)
+    evidence = args.evidence or f"docs/verification/{args.task}.md"
+    proof = new_evidence(root, evidence)
+    changes = propose(
+        root,
+        files,
+        args.task,
+        "completed",
+        args.commits,
+        evidence,
+        args.ticket_items,
+        args.milestone_items,
+        proof=proof,
+    )
+    if args.prepare:
+        prepare_hooks(root, args, evidence)
+        return
+    if args.from_report:
+        draft = read_report(args.from_report, args.task, args.manual, args.checks)
+    else:
+        draft = verify(root, args.task, checks=args.checks, manual=args.manual)
+    if clean_head(root) != head or verified_heads(draft) != [head]:
+        raise ValueError("Verified-HEAD must match the current HEAD")
+    changes[proof] = draft
+    if args.dry_run:
+        preview(root, files, changes)
+        return
+    apply(root, files, changes, acceptance=(args.task, head, proof))
+    print(f"{args.task} completed in {current_head(root)}")
 
 
 def main() -> None:
     parser = argparse.ArgumentParser(
-        description="Run TASK verify to generate an evidence draft, list checklists or synchronize tracker progress"
+        description="Use TASK list to inspect checklists, verify for evidence or accept to verify and commit completion"
     )
     parser.add_argument("task", help="milestone task ID, e.g. M0-05")
-    parser.add_argument("progress", choices=[*PROGRESS, "list", "verify"])
+    parser.add_argument("progress", choices=[*PROGRESS, "list", "verify", "accept"])
     for name in ("ticket", "milestone"):
         parser.add_argument(
             f"--{name}-items",
@@ -242,14 +338,14 @@ def main() -> None:
         action="append",
         default=[],
         metavar="check-TARGET",
-        help="also run a Make check with JUnit output during TASK verify (repeatable)",
+        help="also run a Make check with JUnit output during verify or accept (repeatable)",
     )
     parser.add_argument(
         "--offline",
         dest="checks",
         action="append_const",
         const="check-embedding-offline",
-        help="also run make check-embedding-offline with TASK verify",
+        help="also run make check-embedding-offline with verify or accept",
     )
     parser.add_argument(
         "--manual",
@@ -261,46 +357,53 @@ def main() -> None:
     parser.add_argument(
         "--evidence",
         metavar="REPO_PATH",
-        help="verify creates a new Markdown file instead of writing stdout. Progress updates link existing evidence",
+        help="new Markdown path for verify or accept, existing evidence for progress updates",
     )
     parser.add_argument(
         "--dry-run",
         action="store_true",
         help="validate and print the diff without writing",
     )
+    modes = parser.add_mutually_exclusive_group()
+    modes.add_argument(
+        "--prepare",
+        type=Path,
+        metavar="DIR",
+        help="accept: create worktree check and record scripts in a new external directory",
+    )
+    modes.add_argument(
+        "--from-report",
+        type=Path,
+        metavar="PATH",
+        help="accept: record a trusted report from the locked check step instead of running checks",
+    )
     args = parser.parse_args()
+    if (args.prepare or args.from_report) and args.progress != "accept":
+        parser.error("--prepare and --from-report require TASK accept")
+    if args.prepare and args.dry_run:
+        parser.error("--prepare cannot be used with --dry-run")
     if not __debug__:
         parser.error("tracker validation requires Python assertions")
     root = Path.cwd()
     files = tracker_files(root)
+    if args.progress == "accept":
+        accept(root, files, args)
+        return
     if args.progress == "verify":
         if args.ticket_items or args.milestone_items or args.commits or args.dry_run:
             parser.error("verify does not accept tracker updates or --dry-run")
         task_sections(files, args.task)
         output = None
         if args.evidence is not None:
-            path = Path(args.evidence)
-            output = root / path
-            if (
-                path.is_absolute()
-                or output.resolve() != output
-                or output.suffix != ".md"
-                or output.exists()
-                or output.is_symlink()
-            ):
-                parser.error(
-                    "expected a new repository-relative Markdown evidence file"
-                )
+            output = new_evidence(root, args.evidence)
         draft = verify(root, args.task, checks=args.checks, manual=args.manual)
         if output is None:
             sys.stdout.write(draft)
         else:
-            output.parent.mkdir(parents=True, exist_ok=True)
-            with output.open("x", encoding="utf-8") as stream:
-                stream.write(draft)
+            create_evidence(output, draft)
         return
     if args.checks or args.manual is not None:
-        parser.error("--check, --offline and --manual require TASK verify")
+        parser.error("--check, --offline and --manual require TASK verify or accept")
     if args.progress == "list":
         if args.ticket_items or args.milestone_items or args.commits or args.evidence:
             parser.error("list does not accept updates")
@@ -322,13 +425,7 @@ def main() -> None:
         args.milestone_items,
     )
     if args.dry_run:
-        for path, text in changes.items():
-            name = str(path.relative_to(root))
-            sys.stdout.writelines(
-                unified_diff(
-                    files[path].splitlines(True), text.splitlines(True), name, name, n=0
-                )
-            )
+        preview(root, files, changes)
     else:
         apply(root, files, changes)
         print(f"{args.task} {args.progress} ({len(changes)} files updated)")

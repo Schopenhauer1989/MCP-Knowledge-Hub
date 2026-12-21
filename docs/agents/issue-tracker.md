@@ -35,12 +35,30 @@ Keep `Status:` for triage. For milestone tickets, start the title with the ticke
 From the repository root, run `uv run --locked python -m tools.progress TASK STATE` to sync the ticket, [task sheet](../../planning/tasks.csv) and milestone. Add `--dry-run` to validate and preview the diff. The command runs the [tracker check](../../tests/test_issue_tracker.py) before and after writing. For manual edits run `uv run --locked pytest -q tests/test_issue_tracker.py`.
 
 1. Set `in-progress` when starting a ticket whose dependencies are all `completed`. Switch to `verifying` for acceptance.
-2. After review and fixes, run `uv run --locked python -m tools.progress TASK verify` from a clean Git checkout. It runs `make check` and prints Markdown with the checked HEAD, environment and JUnit counts. Run any remaining checks on the same HEAD. If HEAD changes, verify the new commit.
-   - Add `--offline` for the [offline model and AC04 checks](../14-deployment.md#本地向量模型). Repeat `--check` for additional `check-*` Make targets that write pytest reports to `JUNIT_XML`, for example `--check check-tokenizers`. Suites can overlap.
-   - Use `--manual /path/to/observations.md` to replace the manual template with a reviewed, redacted Markdown section including observations, conclusions and limits. Keep the input outside the checkout or in ignored scratch space.
-   - Add `--evidence docs/verification/TASK.md` to create a new file without overwriting earlier evidence. When integrating under a worktree lock, redirect stdout outside the checkout and bring the record into the completion step.
-3. Run `uv run --locked python -m tools.progress TASK list` to see the numbered checklists. Ticket and milestone numbers are independent. Pass only verified numbers, for example `verifying --ticket-items 1,3 --milestone-items 1`. Record gaps and failures under `## Comments`. Keep `verifying` or use `blocked` with the blocker and next step.
-4. Use `completed --commits HASH[,HASH...] --evidence PATH` with the reviewed implementation and fix hashes and repository-relative evidence path. You can tick the last verified items in the same command. Both lists must be complete. In a Git checkout the tool compares the evidence with HEAD when recording completion. The tracker check validates historical commit formats without requiring Git history, including in source archives. Commit the tracker update separately.
+2. After review and fixes, use `uv run --locked python -m tools.progress TASK list`. Ticket and milestone numbers are independent. Mark only verified items, for example `verifying --ticket-items 1,3 --milestone-items 1`. Record gaps under `## Comments` and keep the task `verifying` or `blocked` until resolved.
+3. Review the observations, reproduction commands, conclusions and limits in a redacted Markdown file outside the checkout or in ignored scratch space. Run any task-specific checks on the same commit. Recheck observations if the implementation changes.
+
+### Record acceptance
+
+From a clean checkout, use the reviewed implementation and fix hashes and the remaining verified item numbers. Both checklists must be complete after the update.
+
+```sh
+uv run --locked python -m tools.progress TASK accept \
+  --manual /path/to/observations.md --commits HASH[,HASH...] \
+  --ticket-items 1,2 --milestone-items 1
+```
+
+`accept` runs `make check`, ties the evidence to the checked HEAD and commits only the tracker changes and new `docs/verification/TASK.md`. Use `--dry-run` to run the checks and preview the diff without recording it. Add `--offline` for the [offline model and AC04 checks](../14-deployment.md#本地向量模型) or repeat `--check` for additional Make targets with JUnit output, such as `--check check-tokenizers`. Suites can overlap.
+
+**Under a worktree lock**, add `--prepare DIR` to the acceptance command in the task checkout. Choose a new directory outside both checkouts. This copies the observations and prepares scripts without running checks or committing. From the original checkout, use absolute paths with the worktree helper.
+
+```sh
+python3 /path/to/worktree.py finish --record DIR/record.sh TASK_PATH -- bash DIR/check.sh
+```
+
+Keep that directory available for retries. The record step uses the trusted local report produced by the check step for the integrated HEAD. The helper checks the acceptance commit again before merging.
+
+**For separate verification**, `TASK verify` accepts the same checks and optional `--manual`. It prints a report or creates a new file with `--evidence PATH`. To record previously reviewed evidence, use `TASK completed --commits HASH[,HASH...] --evidence PATH` with any remaining verified items and commit the tracker update separately. In a Git checkout completion requires the evidence to match HEAD. Source archives only validate historical commit formats.
 
 ## Wayfinding
 
