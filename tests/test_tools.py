@@ -234,3 +234,105 @@ def test_completion_requires_current_verification_in_checkout(tmp_path: Path):
     check_tracker(tmp_path)
     git("commit", "--allow-empty", "-m", "acceptance")
     assert "0 files updated" in progress(tmp_path, "completed").stdout
+
+
+@pytest.fixture
+def verification_repo(tmp_path: Path):
+    sample_tracker(tmp_path, checklist=" ")
+    (tmp_path / "pyproject.toml").write_text(
+        '[project]\nname="example"\nversion="1"\ndependencies=["pydantic>=2"]\n'
+    )
+    (tmp_path / "test_example.py").write_text(
+        "def test_example():\n    print('PRIVATE-CONTENT')\n"
+    )
+    (tmp_path / ".gitignore").write_text("__pycache__/\n.pytest_cache/\n")
+    (tmp_path / "Makefile").write_text(
+        "check check-embedding-offline:\n"
+        '\t@echo "unstructured PRIVATE-CONTENT"\n'
+        f'\t@"{sys.executable}" -m pytest -q --junitxml="$(JUNIT_XML)" test_example.py\n'
+    )
+
+    def git(*args):
+        return subprocess.check_output(["git", *args], cwd=tmp_path, text=True).strip()
+
+    git("init", "-q")
+    git("config", "user.name", "Test")
+    git("config", "user.email", "test@example.invalid")
+    git("add", ".")
+    git("commit", "-qm", "implementation")
+    return git
+
+
+def test_verify_creates_redacted_evidence_without_deciding_acceptance(
+    tmp_path: Path, verification_repo
+):
+    head = verification_repo("rev-parse", "HEAD")
+    original = records(tmp_path)
+    proof = "docs/verification/M0-02.md"
+    result = progress(tmp_path, "verify", "--offline", "--evidence", proof)
+    assert result.returncode == 0, result.stderr
+    draft = (tmp_path / proof).read_text()
+    assert draft.count("Verified-HEAD:") == 1 and f"Verified-HEAD: {head}" in draft
+    assert "make check" in draft and "make check-embedding-offline" in draft
+    assert draft.count("1 passed") == 2
+    assert "Python" in draft and "pydantic" in draft
+    assert "PRIVATE-CONTENT" not in draft and str(tmp_path) not in draft
+    assert "替身" in draft and "失败原因" in draft and "限制" in draft
+    assert records(tmp_path) == original
+    assert progress(tmp_path, "verify", "--evidence", proof).returncode != 0
+    assert (tmp_path / proof).read_text() == draft
+    complete = progress(
+        tmp_path,
+        "completed",
+        "--ticket-items",
+        "1",
+        "--commits",
+        head,
+        "--evidence",
+        proof,
+    )
+    assert complete.returncode == 0, complete.stderr
+
+
+@pytest.mark.parametrize(
+    "recipe",
+    [
+        "false",
+        "true",
+        'echo broken > "$(JUNIT_XML)"',
+        'echo \'<testsuites><testsuite tests="1" errors="0" failures="1" skipped="0"><testcase><failure/></testcase></testsuite></testsuites>\' > "$(JUNIT_XML)"',
+    ],
+)
+def test_verify_rejects_failure_or_missing_and_invalid_reports(
+    tmp_path, verification_repo, recipe
+):
+    (tmp_path / "Makefile").write_text(f"check:\n\t@{recipe}\n")
+    verification_repo("commit", "-am", "invalid check")
+    result = progress(tmp_path, "verify", "--evidence", "out.md")
+    assert result.returncode != 0 and "check" in result.stderr
+    assert "Verified-HEAD:" not in result.stdout
+    assert not (tmp_path / "out.md").exists()
+
+
+def test_verify_rejects_changed_checkout(tmp_path, verification_repo):
+    with (tmp_path / "Makefile").open("a") as f:
+        f.write("\t@git commit --allow-empty -qm changed\n")
+    dirty = progress(tmp_path, "verify")
+    assert dirty.returncode != 0 and "clean" in dirty.stderr
+    verification_repo("commit", "-am", "change during check")
+    changed = progress(tmp_path, "verify")
+    assert changed.returncode != 0 and "HEAD" in changed.stderr
+    assert "Verified-HEAD:" not in changed.stdout
+
+
+def test_verify_can_stream_draft_outside_clean_checkout(tmp_path, verification_repo):
+    result = progress(tmp_path, "verify")
+    assert result.returncode == 0, result.stderr
+    assert "PRIVATE-CONTENT" not in result.stdout
+    assert (
+        "make check" in result.stdout and "check-embedding-offline" not in result.stdout
+    )
+    assert verification_repo("status", "--porcelain") == ""
+    for path in ("../outside.md", "proof.md", "out.txt"):
+        invalid = progress(tmp_path, "verify", "--evidence", path)
+        assert invalid.returncode != 0 and "new repository-relative" in invalid.stderr

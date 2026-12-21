@@ -68,11 +68,11 @@ def test_ingest_selected_file_in_memory(source: Path, tmp_path: Path):
         check_guide(workspace, registry, report.generation)
 
 
-def local_profile(tmp_path: Path, *, real: bool = False, store: str = "chroma"):
+def local_profile(tmp_path: Path, *, model: Path | None = None, store: str = "chroma"):
     profile = tmp_path / "config.yaml"
     data = yaml.safe_load(profile.read_text())
-    if real:
-        data.update(yaml.safe_load((EXAMPLES / "config/local.yaml").read_text()))
+    if model is not None:
+        data.update(yaml.safe_load(model.read_text()))
     data["workspace"] = str(tmp_path / "workspace")
     data["providers"]["vector_store"][data["active"]["vector_store"]]["provider"] = (
         store
@@ -109,10 +109,11 @@ def test_cli_publishes_and_reopens_chroma(source: Path, tmp_path: Path):
         check_guide(workspace, registry, report["generation"])
 
 
-@pytest.mark.local_model
 @pytest.mark.parametrize("store", ["memory", "chroma"])
-def test_offline_bge_guide_and_txt_budget(tmp_path: Path, source: Path, store: str):
-    config = local_profile(tmp_path, real=True, store=store)
+def test_offline_bge_guide_and_txt_budget(
+    tmp_path: Path, source: Path, store: str, local_model: Path
+):
+    config = local_profile(tmp_path, model=local_model, store=store)
     assert not (
         config.allow_network or config.features.generation or config.features.agent
     )
@@ -366,7 +367,7 @@ def test_failed_input_is_diagnosed_and_batch_trace_has_terminal_state(
 
 
 def test_unavailable_tokenizer_reports_model_preparation(source: Path, tmp_path: Path):
-    local_profile(tmp_path, real=True, store="memory")
+    local_profile(tmp_path, model=EXAMPLES / "config/local.yaml", store="memory")
     profile = tmp_path / "config.yaml"
     data = yaml.safe_load(profile.read_text())
     data["providers"]["embedding"]["bge_local"]["path"] = str(tmp_path / "empty")

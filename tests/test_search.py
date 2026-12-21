@@ -13,10 +13,10 @@ EXAMPLES = Path(__file__).resolve().parents[1] / "examples"
 QUESTION = "演示服务发生超时时最多重试几次？"
 
 
-def configure(root: Path, *, real: bool = False):
+def configure(root: Path, *, model: Path | None = None):
     config = yaml.safe_load(DEFAULT_PROFILE)
-    if real:
-        config.update(yaml.safe_load((EXAMPLES / "config/local.yaml").read_text()))
+    if model is not None:
+        config.update(yaml.safe_load(model.read_text()))
     else:
         config["providers"]["vector_store"]["isolated"]["provider"] = "chroma"
     config["workspace"] = "data"
@@ -46,9 +46,10 @@ sys.exit(status)
     return json.loads(result.stdout)
 
 
-@pytest.mark.local_model
-def test_offline_search_pins_published_snapshot_and_ranks_guide(tmp_path: Path):
-    configure(tmp_path, real=True)
+def test_offline_search_pins_published_snapshot_and_ranks_guide(
+    tmp_path: Path, local_model: Path
+):
+    configure(tmp_path, model=local_model)
     report = invoke(tmp_path, "ingest", str(EXAMPLES / "corpus/guide.md"))
     result = invoke(tmp_path, "search", QUESTION)
     assert result["snapshot_id"] == report["generation"]
@@ -249,7 +250,7 @@ def test_search_rejects_incompatible_query_encoder_before_loading_weights(
     cli, tmp_path
 ):
     cli("ingest", str(EXAMPLES / "corpus/guide.md"))
-    configure(tmp_path, real=True)
+    configure(tmp_path, model=EXAMPLES / "config/local.yaml")
     result = cli("search", QUESTION, status=1)
     assert result["code"] == "DIMENSION_MISMATCH"
     trace = cli("trace", "show", result["trace_id"])
