@@ -6,7 +6,7 @@
 
 Status: ready-for-agent
 
-Progress: pending
+Progress: in-progress
 
 **原任务**　M1-05 · 跑通首条摄取链路　｜　**模块规格**　05、12
 

@@ -86,7 +86,7 @@
 
 ## M1-05
 
-**跑通首条摄取链路**　应用 · 首批试用 · 第 5 批 · 待开发
+**跑通首条摄取链路**　应用 · 首批试用 · 第 5 批 · 进行中
 
 **前置**　[M1-02](../tasks/M1-first-rag.md#m1-02)、[M1-03](../tasks/M1-first-rag.md#m1-03)、[M1-04](../tasks/M1-first-rag.md#m1-04)、[M0-05](../tasks/M0-foundation.md#m0-05)
 
