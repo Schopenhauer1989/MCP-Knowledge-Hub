@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import os
 import sqlite3
 from collections.abc import Iterator
 from contextlib import ExitStack, closing, contextmanager
@@ -10,7 +11,7 @@ from uuid import uuid4
 import portalocker
 
 from ..contracts import EmbeddingSpace
-from ..contracts.storage import IndexBuild
+from ..contracts.storage import DenseIndexRef
 from .vectors import ChromaIndex, MemoryIndex, VectorStore, Writer
 
 if TYPE_CHECKING:
@@ -44,7 +45,7 @@ class Workspace:
         space: EmbeddingSpace,
     ) -> VectorStore:
         with self._writer.access():
-            build = IndexBuild(
+            build = DenseIndexRef(
                 collection_id=collection_id,
                 generation=generation,
                 build_fingerprint=build_fingerprint,
@@ -65,15 +66,7 @@ class Workspace:
                     )
                 except sqlite3.IntegrityError:
                     raise ValueError("Index generation already exists") from None
-                if self._client is None:
-                    self._memory[build.index_ref] = MemoryIndex()
-                else:
-                    self._client.create_collection(
-                        name=build.index_ref,
-                        embedding_function=None,
-                        configuration={"hnsw": {"space": "cosine"}},
-                    )
-            return self.open_index(collection_id, generation)
+                return self._bind(build, create=True)
 
     def open_index(self, collection_id: str, generation: str) -> VectorStore:
         with self._writer.access():
@@ -84,35 +77,54 @@ class Workspace:
             if row is None:
                 raise KeyError("Unknown index generation")
             fingerprint, space, ref = row
-            build = IndexBuild(
+            build = DenseIndexRef(
                 collection_id=collection_id,
                 generation=generation,
                 build_fingerprint=fingerprint,
                 space=EmbeddingSpace.model_validate_json(space),
                 index_ref=ref,
             )
-            if self._client is None:
-                return VectorStore(build, self._memory[ref], self._writer)
-            return VectorStore(
-                build,
-                ChromaIndex(
-                    self._client.get_collection(name=ref, embedding_function=None)
-                ),
-                self._writer,
+            return self._bind(build, create=False)
+
+    def _bind(self, build: DenseIndexRef, *, create: bool) -> VectorStore:
+        ref = build.index_ref
+        if self._client is None:
+            if create:
+                self._memory[ref] = MemoryIndex()
+            return VectorStore(build, self._memory[ref], self._writer)
+
+        if create:
+            collection = self._client.create_collection(
+                name=ref,
+                embedding_function=None,
+                configuration={"hnsw": {"space": "cosine"}},
             )
+        else:
+            collection = self._client.get_collection(name=ref, embedding_function=None)
+        return VectorStore(build, ChromaIndex(collection), self._writer)
+
+
+@contextmanager
+def _writer_lock(root: Path) -> Iterator[None]:
+    root.mkdir(parents=True, exist_ok=True)
+    owner = os.getpid()
+    with (root / ".writer.lock").open("a+b") as handle:
+        try:
+            portalocker.lock(handle, portalocker.LOCK_EX | portalocker.LOCK_NB)
+        except portalocker.AlreadyLocked:
+            raise BlockingIOError("workspace is busy") from None
+        try:
+            yield
+        finally:
+            if os.getpid() == owner:
+                portalocker.unlock(handle)
 
 
 @contextmanager
 def open_workspace(root: Path | None, chroma_path: Path | None) -> Iterator[Workspace]:
     with ExitStack() as stack:
         if root is not None:
-            root.mkdir(parents=True, exist_ok=True)
-            try:
-                stack.enter_context(
-                    portalocker.Lock(root / ".writer.lock", fail_when_locked=True)
-                )
-            except portalocker.AlreadyLocked:
-                raise BlockingIOError("workspace is busy") from None
+            stack.enter_context(_writer_lock(root))
         path = (
             root / "manifest.sqlite3"
             if root is not None and chroma_path is not None
@@ -123,12 +135,14 @@ def open_workspace(root: Path | None, chroma_path: Path | None) -> Iterator[Work
         )
         client = None
         if chroma_path is not None:
+            stack.enter_context(_writer_lock(chroma_path))
             from chromadb.api.client import Client
             from chromadb.config import Settings
 
             client = stack.enter_context(
                 Client(
                     settings=Settings(
+                        chroma_api_impl="chromadb.api.rust.RustBindingsAPI",
                         is_persistent=True,
                         persist_directory=str(chroma_path),
                         anonymized_telemetry=False,

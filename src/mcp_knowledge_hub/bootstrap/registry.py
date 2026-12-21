@@ -19,6 +19,13 @@ if TYPE_CHECKING:
     from ..plugins.embedding import Embedding
 
 
+def _storage_path(path: Path, field: str) -> Path:
+    try:
+        return path.resolve()
+    except (OSError, RuntimeError, ValueError):
+        raise ConfigError(field, "invalid storage path") from None
+
+
 def embedding_cache(root: str | None, field: str) -> Path:
     try:
         if root and "\x00" in root:
@@ -129,16 +136,18 @@ class Registry(AbstractContextManager["Registry"]):
         root = (
             None
             if config.workspace == ":temporary:"
-            else Path(config.workspace).resolve()
+            else _storage_path(Path(config.workspace), "workspace")
         )
         if component.provider == "memory":
             return open_workspace(root, None)
         if component.provider == "chroma":
             if root is None:
                 raise ConfigError("workspace", "Chroma requires persistent storage")
-            return open_workspace(
-                root, (root / (component.path or "indexes/chroma")).resolve()
-            )
+            field = f"providers.vector_store.{config.active.vector_store}.path"
+            path = _storage_path(root / (component.path or "indexes/chroma"), field)
+            if root not in path.parents:
+                raise ConfigError(field, "expected a directory inside the workspace")
+            return open_workspace(root, path)
         raise ConfigError(
             f"providers.vector_store.{config.active.vector_store}.provider",
             "unknown vector store",

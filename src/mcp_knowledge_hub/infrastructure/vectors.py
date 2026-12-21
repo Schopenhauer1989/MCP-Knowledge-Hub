@@ -2,13 +2,13 @@ from __future__ import annotations
 
 import math
 import os
-from collections.abc import Iterator, Mapping, Sequence
+from collections.abc import Iterable, Iterator, Mapping, Sequence
 from contextlib import contextmanager
 from threading import RLock
 from typing import TYPE_CHECKING
 
-from ..contracts import EmbeddingVector
-from ..contracts.storage import IndexBuild, VectorHit
+from ..contracts import ContractError, EmbeddingVector, ExecutionContext
+from ..contracts.storage import DenseIndexRef, VectorHit, VectorStoreError
 
 if TYPE_CHECKING:
     from chromadb import Collection
@@ -88,43 +88,76 @@ class Writer:
 
 class VectorStore:
     def __init__(
-        self, build: IndexBuild, index: MemoryIndex | ChromaIndex, writer: Writer
+        self, build: DenseIndexRef, index: MemoryIndex | ChromaIndex, writer: Writer
     ):
         self._writer = writer
         self._build = build
         self._index = index
 
     @property
-    def build(self) -> IndexBuild:
+    def build(self) -> DenseIndexRef:
         return self._build
 
-    def _validate(self, vector: EmbeddingVector) -> None:
-        if vector.space.dimension != self.build.space.dimension:
-            raise ValueError(
-                f"Vector dimension mismatch: expected {self.build.space.dimension}, got {vector.space.dimension}"
+    @contextmanager
+    def _operation(
+        self,
+        context: ExecutionContext,
+        stage: str,
+        vectors: Iterable[EmbeddingVector] = (),
+    ) -> Iterator[None]:
+        def failure(code: str, message: str) -> VectorStoreError:
+            return VectorStoreError(
+                ContractError(
+                    code=code,
+                    stage=stage,
+                    trace_id=context.trace_id,
+                    retryable=False,
+                    safe_message=message,
+                )
             )
-        if vector.space != self.build.space:
-            raise ValueError("Incompatible embedding space")
 
-    def upsert(self, entries: Mapping[str, EmbeddingVector]) -> None:
         with self._writer.access():
-            for vector in entries.values():
-                self._validate(vector)
+            if context.cancellation.is_set():
+                raise failure("CANCELLED", "Execution cancelled")
+            expected = self.build.space.dimension
+            for vector in vectors:
+                actual = len(vector.values)
+                if actual != expected or vector.space.dimension != expected:
+                    raise failure(
+                        "DIMENSION_MISMATCH",
+                        f"Vector dimension mismatch: expected {expected}, got {actual}",
+                    )
+                if vector.space != self.build.space:
+                    raise failure("SPACE_MISMATCH", "Incompatible embedding space")
+            try:
+                yield
+            except Exception:
+                raise failure(
+                    "STORE_FAILURE", "Vector store operation failed"
+                ) from None
+
+    def upsert(
+        self, entries: Mapping[str, EmbeddingVector], context: ExecutionContext
+    ) -> None:
+        with self._operation(context, "upsert", entries.values()):
             if entries:
                 self._index.upsert(entries)
 
-    def search(self, query: EmbeddingVector, limit: int) -> tuple[VectorHit, ...]:
-        with self._writer.access():
-            self._validate(query)
-            if limit <= 0:
-                raise ValueError("Expected a positive limit")
+    def search(
+        self, query: EmbeddingVector, context: ExecutionContext, *, limit: int
+    ) -> tuple[VectorHit, ...]:
+        if limit <= 0:
+            raise ValueError("Expected a positive limit")
+        with self._operation(context, "search", (query,)):
             return self._index.search(query, limit)
 
-    def inspect(self) -> tuple[str, ...]:
-        with self._writer.access():
+    def inspect(self, context: ExecutionContext) -> tuple[str, ...]:
+        with self._operation(context, "inspect"):
             return self._index.inspect()
 
-    def delete(self, ids: Sequence[str]) -> None:
-        with self._writer.access():
+    def delete(self, ids: Sequence[str], context: ExecutionContext) -> None:
+        with self._operation(context, "delete"):
             if ids:
-                self._index.delete(ids)
+                self._index.delete(
+                    (ids,) if isinstance(ids, str) else tuple(dict.fromkeys(ids))
+                )
