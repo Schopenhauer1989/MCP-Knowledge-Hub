@@ -1,12 +1,13 @@
 import json
 import select
 import subprocess
-from contextlib import contextmanager
+from contextlib import ExitStack, contextmanager
 from pathlib import Path
 
 import yaml
 
 from mcp_knowledge_hub.interfaces.cli import DEFAULT_PROFILE
+from tests.redaction import SENTINEL, assert_redacted
 
 
 def configure(root: Path, allowed=("demo",), **context):
@@ -37,6 +38,7 @@ class Client:
         line = self.process.stdout.readline()
         assert line, self.process.stderr.read()
         response = json.loads(line)
+        assert_redacted(response)
         assert response["jsonrpc"] == "2.0" and response["id"] == self.sequence
         return response["result"]
 
@@ -51,7 +53,7 @@ class Client:
 
 
 @contextmanager
-def stdio(root, *options):
+def stdio(root, *options, expect_crash=False):
     with subprocess.Popen(
         ["knowledge-hub", "mcp", *options],
         cwd=root,
@@ -74,7 +76,9 @@ def stdio(root, *options):
         finally:
             process.stdin.close()
             process.wait(timeout=10)
-        assert process.returncode == 0, process.stderr.read()
+        errors = process.stderr.read()
+        assert_redacted(errors)
+        assert (process.returncode != 0) == expect_crash, errors
         assert process.stdout.read() == ""
 
 
@@ -110,7 +114,7 @@ def publish(root, collection="demo", **files):
 def test_browse_only_authorized_published_versions(tmp_path):
     configure(tmp_path)
     publish(tmp_path, guide="use me", notes="another")
-    publish(tmp_path, "private", hidden="secret")
+    publish(tmp_path, "private", hidden=SENTINEL)
     with stdio(tmp_path) as client:
         assert client.call("list_collections") == {
             "collections": ["demo"],
@@ -133,10 +137,13 @@ def test_browse_only_authorized_published_versions(tmp_path):
         )
         for key in ("path", "api_key", "plugin", "command"):
             data = client.call(
-                "list_collections", error="INVALID_ARGUMENT", **{key: str(tmp_path)}
+                "list_collections",
+                error="INVALID_ARGUMENT",
+                **{key: str(tmp_path / SENTINEL)},
             )
-            assert str(tmp_path) not in str(data)
+            assert_redacted(data, sentinels=(SENTINEL, str(tmp_path)))
         client.call("ingest", error="UNKNOWN_TOOL")
+    assert_redacted((tmp_path / "data/core.jsonl").read_text())
 
 
 def test_search_carries_root_and_exact_visible_ranges_within_policy(tmp_path):
@@ -228,6 +235,9 @@ def test_readback_is_bounded_versioned_and_rechecks_access(tmp_path):
             "read_document", **version, start=0, end=5, error="EVIDENCE_UNAVAILABLE"
         )
         assert client.call("list_collections")["collections"] == []
+        with stdio(tmp_path) as new_client:
+            assert status(tmp_path)["clients"] == 2
+            new_client.call("get_chunk", **ref, error="ACCESS_DENIED")
     configure(tmp_path)
     publish(tmp_path, guide="replacement")
     with stdio(tmp_path) as client:
@@ -250,16 +260,16 @@ def test_concurrent_adapters_share_one_owner_until_last_disconnect(tmp_path):
     snapshot = publish(tmp_path, guide="shared evidence")
     alias = tmp_path / "alias"
     alias.symlink_to(tmp_path, target_is_directory=True)
-    first, second = stdio(tmp_path), stdio(alias, "--transport", "stdio")
-    with ThreadPoolExecutor() as pool:
-        a, b = pool.map(lambda context: context.__enter__(), (first, second))
-        try:
 
-            def query(client):
-                return client.call(
-                    "search_knowledge", collection="demo", query="shared"
-                )
+    def query(client):
+        return client.call("search_knowledge", collection="demo", query="shared")
 
+    first, second = ExitStack(), ExitStack()
+    with second, ThreadPoolExecutor() as pool:
+        with first:
+            connecting = pool.submit(first.enter_context, stdio(tmp_path))
+            b = second.enter_context(stdio(alias, "--transport", "stdio"))
+            a = connecting.result()
             left, right = pool.map(query, (a, b))
             assert left["snapshot_id"] == right["snapshot_id"] == snapshot
             assert left["trace_id"] != right["trace_id"]
@@ -270,24 +280,19 @@ def test_concurrent_adapters_share_one_owner_until_last_disconnect(tmp_path):
                 ["knowledge-hub", "ingest", "demo"], cwd=tmp_path, capture_output=True
             )
             assert conflict.returncode != 0
-        finally:
-            first.__exit__(None, None, None)
-        try:
-            assert query(b)["snapshot_id"] == snapshot
-            item = b.call(
-                "get_chunk", collection="demo", chunk_id=left["results"][0]["chunk_id"]
-            )
-            assert item["text"] == "shared evidence"
-            assert status(tmp_path)["clients"] == 1
-            with stdio(tmp_path) as c:
-                assert query(c)["snapshot_id"] == snapshot
-                assert status(tmp_path)["pid"] == owner["pid"]
-        finally:
-            second.__exit__(None, None, None)
+        assert query(b)["snapshot_id"] == snapshot
+        item = b.call(
+            "get_chunk", collection="demo", chunk_id=left["results"][0]["chunk_id"]
+        )
+        assert item["text"] == "shared evidence"
+        assert status(tmp_path)["clients"] == 1
+        with stdio(tmp_path) as c:
+            assert query(c)["snapshot_id"] == snapshot
+            assert status(tmp_path)["pid"] == owner["pid"]
     log = (tmp_path / "data/core.jsonl").read_text()
     events = [json.loads(line)["event"] for line in log.splitlines()]
     assert events.count("workspace_opened") == events.count("model_loaded") == 1
-    assert "shared evidence" not in log and str(tmp_path) not in log
+    assert_redacted(log, sentinels=("shared evidence", str(tmp_path)))
     assert status(tmp_path)["status"] == "stopped"
     with stdio(tmp_path) as restarted:
         assert query(restarted)["snapshot_id"] == snapshot
@@ -358,6 +363,7 @@ def test_disconnect_cancels_pending_calls_without_stopping_peer(tmp_path):
             )
             assert leaving.process.stdin
             leaving.process.stdin.write(batch)
+        assert status(tmp_path)["clients"] == 1
         result = peer.call("search_knowledge", collection="demo", query="side")
         assert result["results"][0]["text"] == "side by side"
         assert "request_cancelled" in (tmp_path / "data/core.jsonl").read_text()
@@ -375,26 +381,65 @@ def test_reconnect_after_owner_crash_keeps_snapshot_and_reports_degraded_route(
     data = yaml.safe_load(profile.read_text())
     del data["retrieval"]["routes"]
     profile.write_text(yaml.safe_dump(data))
-    with subprocess.Popen(
-        ["knowledge-hub", "mcp"],
-        cwd=tmp_path,
-        text=True,
-        stdin=subprocess.PIPE,
-        stdout=subprocess.PIPE,
-        stderr=subprocess.PIPE,
-    ) as child:
-        client = Client(child)
-        client.request(
-            "initialize",
-            protocolVersion="2025-06-18",
-            capabilities={},
-            clientInfo={"name": "trial", "version": "1"},
-        )
+    with stdio(tmp_path, expect_crash=True) as victim:
         old = status(tmp_path)["pid"]
         os.kill(old, signal.SIGKILL)
-        assert child.wait(timeout=10) != 0
+        victim.process.wait(timeout=10)
     with stdio(tmp_path) as client:
         result = client.call("search_knowledge", collection="demo", query="retained")
         assert result["status"] == "degraded" and result["degraded"]
         assert result["snapshot_id"] == snapshot and result["results"]
         assert status(tmp_path)["pid"] != old
+
+
+def test_sdk_clients_query_and_recover_local_model_evidence(tmp_path, local_model):
+    import asyncio
+    from contextlib import asynccontextmanager
+
+    from mcp import ClientSession, StdioServerParameters
+    from mcp.client.stdio import stdio_client
+
+    profile = yaml.safe_load(local_model.read_text())
+    profile.update(
+        observability={"backend": "jsonl"}, retrieval={"allowed_collections": ["demo"]}
+    )
+    (tmp_path / "config.yaml").write_text(yaml.safe_dump(profile))
+    snapshot = publish(
+        tmp_path, guide="演示服务发生超时时最多重试两次。若权限不足，直接返回错误。"
+    )
+    command = StdioServerParameters(command="knowledge-hub", args=["mcp"], cwd=tmp_path)
+
+    @asynccontextmanager
+    async def connected():
+        async with stdio_client(command) as streams, ClientSession(*streams) as client:
+            await client.initialize()
+            yield client
+
+    async def query(client: ClientSession):
+        reply = await client.call_tool(
+            "search_knowledge",
+            {"collection": "demo", "query": "演示服务发生超时时最多重试几次？"},
+        )
+        data = reply.structuredContent
+        assert not reply.isError and data and data["status"] == "success"
+        assert data["snapshot_id"] == snapshot
+        return data
+
+    async def compare():
+        async with connected() as first:
+            async with connected() as second:
+                assert len((await second.list_tools()).tools) == 7
+                left, right = await asyncio.gather(query(first), query(second))
+                assert left["trace_id"] != right["trace_id"]
+                assert left["results"] == right["results"]
+            hit = right["results"][0]
+            reply = await first.call_tool(
+                "get_chunk", {"collection": "demo", "chunk_id": hit["chunk_id"]}
+            )
+            item = reply.structuredContent
+            assert item and item["document_version_id"] == hit["document_version_id"]
+            assert "最多重试两次" in item["text"]
+
+    asyncio.run(compare())
+    log = (tmp_path / profile["workspace"] / "core.jsonl").read_text()
+    assert log.count("model_loaded") == log.count("workspace_opened") == 1

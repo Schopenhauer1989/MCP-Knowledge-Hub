@@ -8,7 +8,7 @@ from ..bootstrap import Registry
 from ..bootstrap.schema import Config
 from ..infrastructure.workspace import Workspace
 from .cli import PROFILE
-from .stdio import INTERFACE_VERSION, endpoint, identity, settings
+from .stdio import INTERFACE_VERSION, current_policy, endpoint, identity, settings
 
 
 async def serve(config: Config, registry: Registry, workspace: Workspace):
@@ -22,11 +22,16 @@ async def serve(config: Config, registry: Registry, workspace: Workspace):
     async def handle(reader: asyncio.StreamReader, writer: asyncio.StreamWriter):
         nonlocal clients
         try:
+            try:
+                current = await asyncio.to_thread(current_policy, PROFILE, config)
+            except (OSError, ValueError):
+                writer.write(b'{"error":"CONFIGURATION_MISMATCH"}\n')
+                return
             hello = {
                 "status": "ready",
                 "interface_version": INTERFACE_VERSION,
                 "workspace_id": identity(config),
-                "configuration": config.fingerprint,
+                "configuration": current.fingerprint,
                 "pid": os.getpid(),
                 "clients": clients,
             }

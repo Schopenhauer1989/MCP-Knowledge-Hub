@@ -26,6 +26,16 @@ def settings(profile: Path) -> Config:
     return config
 
 
+def current_policy(profile: Path, initial: Config) -> Config:
+    current = settings(profile)
+    live_fields = {"retrieval": {"allowed_collections"}}
+    if current.model_dump(exclude=live_fields) != initial.model_dump(
+        exclude=live_fields
+    ):
+        raise PermissionError
+    return current
+
+
 def identity(config: Config):
     return hashlib.sha256(os.fsencode(config.workspace)).hexdigest()
 
@@ -85,7 +95,7 @@ def connect(
                             )
                         )
                         return 0
-                    if child is None:
+                    if child is None or child.poll() == 75:
                         child = subprocess.Popen(
                             [
                                 sys.executable,
@@ -98,24 +108,26 @@ def connect(
                             stderr=subprocess.DEVNULL,
                             start_new_session=True,
                         )
-                    elif child.poll() not in (None, 75):
+                    elif child.returncode is not None:
                         print("CORE_START_FAILED", file=sys.stderr)
                         return 2
                     time.sleep(0.04)
                     continue
                 with channel.makefile("rb") as stream:
                     hello = json.loads(stream.readline(4096))
+                if hello.get("error") == "CONFIGURATION_MISMATCH":
+                    print("CONFIGURATION_MISMATCH", file=sys.stderr)
+                    return 2
                 if hello["workspace_id"] != identity(config) or workspace_id not in (
                     None,
                     hello["workspace_id"],
                 ):
                     print("WORKSPACE_MISMATCH", file=sys.stderr)
                     return 2
-                if hello[
-                    "interface_version"
-                ] != INTERFACE_VERSION or interface_version not in (
+                version = hello["interface_version"]
+                if version != INTERFACE_VERSION or interface_version not in (
                     None,
-                    INTERFACE_VERSION,
+                    version,
                 ):
                     print("INTERFACE_MISMATCH", file=sys.stderr)
                     return 2

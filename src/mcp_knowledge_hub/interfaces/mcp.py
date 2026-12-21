@@ -2,7 +2,7 @@ import asyncio
 import json
 import logging
 from pathlib import Path
-from threading import Event
+from threading import BoundedSemaphore, Event
 from typing import Annotated, Literal
 
 import anyio
@@ -13,14 +13,14 @@ from pydantic import BaseModel, ConfigDict, Field, PositiveInt
 
 from ..application.catalog import READ_LIMIT, Catalog, Unavailable, filename
 from ..bootstrap import Registry
-from ..bootstrap.local import local_config
 from ..bootstrap.schema import Config
 from ..contracts import ContractError
 from ..contracts.documents import TextRange
 from ..contracts.query import ContextItem, SearchFilters
 from ..contracts.storage import SnapshotMember
-from ..core.evidence import EvidenceId, clip_item
+from ..core.evidence import clip_item
 from ..infrastructure.workspace import Workspace
+from .stdio import current_policy
 
 
 class Input(BaseModel):
@@ -105,7 +105,6 @@ def execute(
     catalog: Catalog,
     registry: Registry,
     workspace: Workspace,
-    cancel: Event,
 ):
     if isinstance(request, Search):
         catalog.authorize(request.collection)
@@ -118,7 +117,7 @@ def execute(
             else None,
             top_k=request.top_k,
             max_tokens=request.max_tokens,
-            cancellation=cancel,
+            cancellation=catalog.cancellation,
         )
         if isinstance(result, ContractError):
             return {
@@ -128,9 +127,7 @@ def execute(
             }
         hits = []
         for rank, item in enumerate(result.context, 1):
-            member = catalog.manifest.published_member(
-                EvidenceId.parse(item.evidence_id).set_id
-            )
+            member = catalog.source(item.evidence_id)
             if request.mode == "compact" and len(item.text) > 160:
                 item = clip_item(item, 160)
             hits.append({"rank": rank, **evidence(member, item)})
@@ -152,8 +149,10 @@ def execute(
             return {"results": results, "truncated": any(i.truncated for i in items)}
         return results[0]
     if isinstance(request, Read):
-        member = catalog.document(request.document_id, request.document_version_id)
-        text = catalog.version(member).normalized_text
+        member, version = catalog.document(
+            request.document_id, request.document_version_id
+        )
+        text = version.normalized_text
         end = min(len(text), request.end, request.start + READ_LIMIT)
         if request.start >= end:
             return {"code": "INVALID_ARGUMENT"}
@@ -169,18 +168,17 @@ def execute(
         end = start + request.limit
         if isinstance(request, Documents):
             members = catalog.members(request.collection)
-            return {
-                "documents": [summary(m) for m in members[start:end]],
-                "cursor": str(end) if end < len(members) else None,
-            }
-        names = catalog.collections()
-        return {
-            "collections": names[start:end],
-            "cursor": str(end) if end < len(names) else None,
-        }
+            total = len(members)
+            page = {"documents": [summary(m) for m in members[start:end]]}
+        else:
+            names = catalog.collections()
+            total = len(names)
+            page = {"collections": names[start:end]}
+        return {**page, "cursor": str(end) if end < total else None}
     if isinstance(request, Metadata):
-        member = catalog.document(request.document_id, request.document_version_id)
-        version = catalog.version(member)
+        member, version = catalog.document(
+            request.document_id, request.document_version_id
+        )
         return {
             **summary(member),
             "source": {"file": filename(member)},
@@ -204,7 +202,7 @@ def create_server(
     profile: Path, config: Config, registry: Registry, workspace: Workspace
 ):
     server = Server("knowledge-hub")
-    slots = asyncio.Semaphore(4)
+    slots = BoundedSemaphore(4)
 
     @server.list_tools()
     async def list_tools():
@@ -229,11 +227,7 @@ def create_server(
         cancel = Event()
 
         def invoke():
-            current = local_config(profile)
-            if not current.features.mcp or Path(current.workspace).resolve() != Path(
-                config.workspace
-            ):
-                raise PermissionError
+            current = current_policy(profile, config)
             allowed = current.retrieval.allowed_collections
             initial = config.retrieval.allowed_collections
             if initial is not None:
@@ -242,18 +236,26 @@ def create_server(
                 ]
             return execute(
                 request,
-                Catalog(workspace.manifest, allowed),
+                Catalog(workspace.manifest, allowed, cancel),
                 registry,
                 workspace,
-                cancel,
             )
 
+        def run():
+            try:
+                return invoke()
+            finally:
+                slots.release()
+                if cancel.is_set():
+                    logging.getLogger("knowledge_hub.runtime").info("request_cancelled")
+
+        if not slots.acquire(blocking=False):
+            return response({"code": "CORE_BUSY", "retryable": True})
         try:
-            async with slots:
-                return response(await asyncio.to_thread(invoke))
+            future = asyncio.get_running_loop().run_in_executor(None, run)
+            return response(await asyncio.shield(future))
         except asyncio.CancelledError:
             cancel.set()
-            logging.getLogger("knowledge_hub.runtime").info("request_cancelled")
             raise
         except PermissionError:
             return response({"code": "ACCESS_DENIED"})
