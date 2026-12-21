@@ -2,6 +2,7 @@ import argparse
 import json
 import os
 from pathlib import Path
+from typing import Literal
 from uuid import uuid4
 
 from ..bootstrap import ConfigError, Registry
@@ -55,7 +56,7 @@ def diagnostics(config: Config, registry: Registry):
     }
 
 
-def prepare_model(root: str | None, download: bool) -> int:
+def prepare_model(root: str | None, mode: Literal["check", "download"] | None) -> int:
     cache = embedding_cache(root, "--cache-dir")
     required = bge.required(cache)
     print(
@@ -70,7 +71,9 @@ def prepare_model(root: str | None, download: bool) -> int:
         ),
         flush=True,
     )
-    if download:
+    if mode == "check":
+        return int(bool(required))
+    if mode == "download":
         for item in required:
             try:
                 bge.download(cache, item)
@@ -95,11 +98,19 @@ def main(*, subscribers: tuple[Subscriber, ...] = ()) -> int:
     commands.add_parser("run").add_argument("text")
     prepare = commands.add_parser("prepare-model", allow_abbrev=False)
     prepare.add_argument("--cache-dir")
-    prepare.add_argument("--download", action="store_true")
+    mode = prepare.add_mutually_exclusive_group()
+    mode.add_argument("--download", dest="mode", action="store_const", const="download")
+    mode.add_argument(
+        "--check",
+        dest="mode",
+        action="store_const",
+        const="check",
+        help="fail if cached files are missing or invalid",
+    )
     args = parser.parse_args()
     try:
         if args.command == "prepare-model":
-            return prepare_model(args.cache_dir, args.download)
+            return prepare_model(args.cache_dir, args.mode)
         if args.command == "init":
             with PROFILE.open("x", encoding="utf-8") as stream:
                 stream.write(DEFAULT_PROFILE)

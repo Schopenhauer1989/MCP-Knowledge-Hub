@@ -110,3 +110,35 @@ with Registry(config):
         cwd=tmp_path,
         check=True,
     )
+
+
+@pytest.mark.parametrize("profile", ["demo", "local", "cloud", "test"])
+def test_static_profile_resolution_keeps_model_plugins_and_sdks_unloaded(
+    profile: str, tmp_path: Path
+):
+    config = Path(__file__).resolve().parents[1] / "examples/config" / f"{profile}.yaml"
+    subprocess.run(
+        [
+            sys.executable,
+            "-I",
+            "-c",
+            """
+import sys
+from pathlib import Path
+from mcp_knowledge_hub.bootstrap import resolve_config
+
+profile = Path(sys.argv[1])
+env = {"HUB_CHAT_KEY": "fixture"} if profile.stem == "cloud" else {}
+resolve_config(profile, environ=env)
+unexpected = {
+    name for name in sys.modules
+    if name.startswith("mcp_knowledge_hub.plugins.")
+    or name in {"onnxruntime", "tokenizers", "numpy"}
+}
+assert not unexpected, (profile.name, sorted(unexpected))
+""",
+            str(config),
+        ],
+        cwd=tmp_path,
+        check=True,
+    )
