@@ -23,7 +23,14 @@ from .issue_tracker import (
     tracker_files,
 )
 from .prepared import PreparedCheck
-from .verification import clean_head, current_head, verified_heads, verify
+from .verification import (
+    CI_EXTRA_CHECKS,
+    OFFLINE_CHECK,
+    clean_head,
+    current_head,
+    verified_heads,
+    verify,
+)
 
 
 def update_sheet(raw: str, task: str, progress: str, evidence: str) -> str:
@@ -351,8 +358,13 @@ def main() -> None:
         "--offline",
         dest="checks",
         action="append_const",
-        const="check-embedding-offline",
-        help="also run make check-embedding-offline with verify or accept",
+        const=OFFLINE_CHECK,
+        help=f"also run make {OFFLINE_CHECK} with verify or accept",
+    )
+    parser.add_argument(
+        "--all",
+        action="store_true",
+        help="run the full CI check suite with verify or accept (requires cached models)",
     )
     parser.add_argument(
         "--manual",
@@ -386,6 +398,8 @@ def main() -> None:
     )
     modes.add_argument("--prepared-report", type=Path, help=argparse.SUPPRESS)
     args = parser.parse_args()
+    if args.all:
+        args.checks = [*CI_EXTRA_CHECKS, *args.checks]
     if args.prepared_report and (
         args.progress != "verify" or not args.manual or args.evidence
     ):
@@ -422,7 +436,9 @@ def main() -> None:
             create_evidence(output, draft)
         return
     if args.checks or args.manual is not None:
-        parser.error("--check, --offline and --manual require TASK verify or accept")
+        parser.error(
+            "--check, --offline, --all and --manual require TASK verify or accept"
+        )
     if args.progress == "list":
         if args.ticket_items or args.milestone_items or args.commits or args.evidence:
             parser.error("list does not accept updates")

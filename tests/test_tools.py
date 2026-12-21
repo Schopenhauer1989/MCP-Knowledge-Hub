@@ -4,6 +4,7 @@ import sys
 from pathlib import Path
 
 import pytest
+import yaml
 
 from tools.issue_tracker import check_tracker
 
@@ -247,7 +248,7 @@ def verification_repo(tmp_path: Path):
     )
     (tmp_path / ".gitignore").write_text("__pycache__/\n.pytest_cache/\n")
     (tmp_path / "Makefile").write_text(
-        "check check-embedding-offline:\n"
+        "check check-tokenizers check-embedding-offline:\n"
         '\t@echo "unstructured PRIVATE-CONTENT"\n'
         f'\t@"{sys.executable}" -m pytest -q --junitxml="$(JUNIT_XML)" test_example.py\n'
     )
@@ -261,6 +262,29 @@ def verification_repo(tmp_path: Path):
     git("add", ".")
     git("commit", "-qm", "implementation")
     return git
+
+
+@pytest.mark.parametrize(
+    "options", [("--all",), ("--offline", "--all", "--check", "check-tokenizers")]
+)
+def test_verify_all_matches_ci_once_even_with_explicit_checks(
+    tmp_path, verification_repo, options
+):
+    workflow = Path(__file__).resolve().parents[1] / ".github/workflows/check.yml"
+    steps = yaml.safe_load(workflow.read_text())["jobs"]["check"]["steps"]
+    targets = [
+        step["run"].split()[1]
+        for step in steps
+        if step.get("run", "").startswith("make check")
+    ]
+    result = progress(tmp_path, "verify", *options)
+    assert result.returncode == 0, result.stderr
+    assert [
+        line.split("`")[1]
+        for line in result.stdout.splitlines()
+        if line.startswith("- `make ")
+    ] == [f"make {target}" for target in targets]
+    assert progress(tmp_path, "list", "--all").returncode != 0
 
 
 def test_verify_creates_redacted_evidence_without_deciding_acceptance(
@@ -507,7 +531,7 @@ def prepared_checks(tmp_path, verification_repo, tmp_path_factory):
     args = acceptance_args(tmp_path, git)
     hooks = tmp_path_factory.mktemp("accept") / "reviewer's files"
     head = git("rev-parse", "HEAD")
-    result = progress(tmp_path, *args, "--offline", "--prepare", str(hooks))
+    result = progress(tmp_path, *args, "--all", "--prepare", str(hooks))
     assert result.returncode == 0, result.stderr
     assert git("status", "--porcelain") == "" and git("rev-parse", "HEAD") == head
 
@@ -551,6 +575,7 @@ def test_accept_prepares_reusable_worktree_checks_and_rejects_stale_results(
     assert git("status", "--porcelain") == ""
     proof = (tmp_path / "docs/verification/M0-02.md").read_text()
     assert f"Verified-HEAD: {head}" in proof and "check-embedding-offline" in proof
+    assert proof.count("`make check-tokenizers`") == 1
     check_tracker(tmp_path)
 
 

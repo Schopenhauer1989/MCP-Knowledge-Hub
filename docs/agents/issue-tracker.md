@@ -48,7 +48,7 @@ uv run --locked python -m tools.progress TASK accept \
   --ticket-items 1,2 --milestone-items 1
 ```
 
-`accept` runs `make check`, ties the evidence to the checked HEAD and commits only the tracker changes and new `docs/verification/TASK.md`. Use `--dry-run` to run the checks and preview the diff without recording it. Add `--offline` for the [offline model and AC04 checks](../14-deployment.md#本地向量模型) or repeat `--check` for additional Make targets with JUnit output, such as `--check check-tokenizers`. Suites can overlap.
+`accept` runs `make check`, ties the evidence to the checked HEAD and commits only the tracker changes and new `docs/verification/TASK.md`. Use `--dry-run` to run the checks and preview the diff without recording it. For CI coverage, use `--all` with [cached models](../14-deployment.md#本地向量模型). For individual suites, use `--offline` for local models and AC04 or repeat `--check` for Make targets with JUnit output. Each target runs once. Suites can overlap.
 
 **Under a worktree lock**, add `--prepare DIR` to the acceptance command in the task checkout. Choose a new directory outside both checkouts. This copies the observations and prepares scripts without running checks or committing. From the original checkout, use absolute paths with the worktree helper.
 

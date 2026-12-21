@@ -10,6 +10,7 @@ from tempfile import NamedTemporaryFile
 
 from .issue_tracker import check_tracker
 from .verification import (
+    OFFLINE_CHECK,
     check_targets,
     clean_head,
     git,
@@ -72,7 +73,7 @@ class PreparedCheck:
         ):
             digest.update(hashlib.sha256(path.read_bytes()).digest())
         if (
-            "check-embedding-offline" in self.targets
+            OFFLINE_CHECK in self.targets
             and (
                 self.root / "src/mcp_knowledge_hub/infrastructure/model_files.py"
             ).exists()

@@ -11,6 +11,9 @@ from xml.etree import ElementTree
 
 from .issue_tracker import tracker_text
 
+OFFLINE_CHECK = "check-embedding-offline"
+CI_EXTRA_CHECKS = ("check-tokenizers", OFFLINE_CHECK)
+
 
 def git(root: Path, *args: str) -> str:
     result = subprocess.run(
