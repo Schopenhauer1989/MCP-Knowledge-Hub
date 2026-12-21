@@ -59,12 +59,19 @@ def safe_event(event: TraceEvent) -> TraceEvent:
             safe_message=message,
             retryable=event.error.retryable if event.error else False,
         )
+    rerank = event.rerank
+    if rerank:
+        hits = tuple(
+            hit.model_copy(update={"chunk_id": identifier(hit.chunk_id)})
+            for hit in rerank.hits
+        )
+        rerank = rerank.model_copy(update={"hits": hits})
     return TraceEvent(
         filter_sources=event.filter_sources,
         dense=event.dense,
         bm25=event.bm25,
         fusion=event.fusion,
-        rerank=event.rerank,
+        rerank=rerank,
         ingest=event.ingest,
         config_fingerprint=event.config_fingerprint,
         component_version=safe_version(event.component_version)

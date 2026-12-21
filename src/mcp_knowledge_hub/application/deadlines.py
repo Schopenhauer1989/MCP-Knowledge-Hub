@@ -2,6 +2,7 @@ from collections.abc import Callable
 from concurrent.futures import ThreadPoolExecutor
 from threading import BoundedSemaphore
 from time import monotonic
+from typing import Literal
 
 _CAPACITY = 4
 _slots = {name: BoundedSemaphore(_CAPACITY) for name in ("dense", "bm25", "rerank")}
@@ -10,7 +11,9 @@ _workers = ThreadPoolExecutor(
 )
 
 
-def run_until[T](stage: str, end: float, operation: Callable[[], T]) -> T:
+def run_until[T](
+    stage: Literal["dense", "bm25", "rerank"], end: float, operation: Callable[[], T]
+) -> T:
     slot = _slots[stage]
     remaining = end - monotonic()
     if remaining <= 0 or not slot.acquire(timeout=remaining):

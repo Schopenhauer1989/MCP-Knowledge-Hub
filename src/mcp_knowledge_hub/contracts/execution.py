@@ -50,7 +50,10 @@ class RouteProgress(Contract):
     maximum: float | None = None
 
 
-class RerankHit(RouteHit):
+class RerankHit(Contract):
+    chunk_id: str
+    rank: int = Field(gt=0)
+    score: float
     original_rank: int = Field(gt=0)
     drop_reason: Literal["top_k"] | None = None
 

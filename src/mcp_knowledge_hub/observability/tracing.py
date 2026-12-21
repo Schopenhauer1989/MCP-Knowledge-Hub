@@ -125,7 +125,6 @@ class Span:
         self._id = span_id
         self._route: RouteProgress | None = None
         self._fusion: tuple[FusionHit, ...] | None = None
-
         self._rerank: RerankProgress | None = None
 
     def record_rerank(self, ranked: list[tuple[Candidate, float]], top_k: int) -> None:

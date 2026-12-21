@@ -14,7 +14,10 @@ from mcp_knowledge_hub.contracts import (
 )
 from mcp_knowledge_hub.observability import EventDispatcher, Tracer
 
-PROFILE = Path("examples/config/demo.yaml")
+from .redaction import assert_redacted
+
+EXAMPLES = Path(__file__).resolve().parents[1] / "examples"
+PROFILE = EXAMPLES / "config/local.yaml"
 CANDIDATES = tuple(
     Candidate(
         chunk_id=c * 64,
@@ -31,46 +34,21 @@ def test_disabled_passes_through_without_weights_text_or_cutoff():
     config = resolve_config(
         PROFILE, environ={}, cli={"retrieval": {"reranker": {"top_k": 1}}}
     )
-    events: list[TraceEvent] = []
-    ctx = ExecutionContext(trace_id="off")
     with Registry(config) as registry:
-        result = Tracer().trace(
-            ctx,
-            EventDispatcher(events.append),
-            lambda root: registry.reranker().rerank(
-                "question", CANDIDATES, texts={}, context=ctx, parent=root
-            ),
-        )
+        result, end = run(registry.reranker(), texts={})
     assert not isinstance(result, ContractError)
-    assert result.status == "skipped"
+    assert result.status == end.kind == "skipped"
     assert result.candidates == CANDIDATES
-    assert [e.kind for e in events if e.stage == "rerank"] == ["start", "skipped"]
 
 
 def enabled(**options):
     return resolve_config(
         PROFILE,
+        modules=[EXAMPLES / "rerank.yaml"],
         environ={},
         cli={
-            "models": {
-                "rank": {
-                    "name": "cross-encoder/ms-marco-MiniLM-L6-v2",
-                    "revision": "233902d25c440f23af6f7d6e94d2946bac0bee0a",
-                }
-            },
-            "providers": {
-                "reranker": {
-                    "cpu": {
-                        "provider": "cross_encoder",
-                        "model_ref": "rank",
-                        "path": "missing",
-                    }
-                }
-            },
-            "active": {"reranker": "cpu"},
-            "retrieval": {
-                "reranker": {"enabled": True, "batch_size": 2, "top_k": 2, **options}
-            },
+            "providers": {"reranker": {"cpu": {"path": "missing"}}},
+            "retrieval": {"reranker": {"top_k": 2, **options}},
         },
     )
 
@@ -81,9 +59,15 @@ TEXTS = {
 }
 
 
-def run(reranker, candidates=CANDIDATES, texts=TEXTS):
+def with_scorer(registry, score):
+    return replace(
+        registry.reranker(), borrow=lambda: nullcontext(score), revision="fixture-v1"
+    )
+
+
+def run(reranker, candidates=CANDIDATES, texts=TEXTS, ctx=None):
     events: list[TraceEvent] = []
-    ctx = ExecutionContext(trace_id="test")
+    ctx = ctx or ExecutionContext(trace_id="test")
     result = Tracer().trace(
         ctx,
         EventDispatcher(events.append),
@@ -105,9 +89,7 @@ def test_global_ranking_preserves_identity_and_traces_cutoff():
         return [{"low": -1.0, "medium": 0.25, "high": 2.0}[text] for text in texts]
 
     with Registry(enabled()) as registry:
-        result, end = run(
-            replace(registry.reranker(), borrow=lambda: nullcontext(score))
-        )
+        result, end = run(with_scorer(registry, score))
     assert not isinstance(result, ContractError)
     assert batches == [("question", ("low", "medium")), ("question", ("high",))]
     assert result.status == end.kind == "success"
@@ -127,10 +109,7 @@ def test_global_ranking_preserves_identity_and_traces_cutoff():
         ("b" * 64, 2, 0.25, 2, None),
         ("a" * 64, 1, -1.0, 3, "top_k"),
     ]
-    assert (
-        "question" not in end.model_dump_json()
-        and "medium" not in end.model_dump_json()
-    )
+    assert_redacted(end, sentinels=("question", "medium"))
 
 
 def test_missing_model_is_failure_while_empty_input_succeeds():
@@ -148,6 +127,7 @@ def test_missing_model_is_failure_while_empty_input_succeeds():
     )
     assert end.kind == "failed" and end.error and end.error.code == result.code
     assert end.rerank is None
+    assert end.component_version == enabled().models["rank"].revision
 
 
 @pytest.mark.parametrize("policy", ["fail", "fallback"])
@@ -162,9 +142,7 @@ def test_timeout_does_not_wait_for_or_publish_partial_scores(policy):
 
     with Registry(enabled(timeout_ms=100, on_error=policy)) as registry:
         try:
-            result, end = run(
-                replace(registry.reranker(), borrow=lambda: nullcontext(score))
-            )
+            result, end = run(with_scorer(registry, score))
             assert blocked.is_set()
             assert end.duration_ms is not None and end.duration_ms < 1500
             assert end.error and end.error.code == "TIMEOUT"
@@ -186,12 +164,7 @@ def test_timeout_does_not_wait_for_or_publish_partial_scores(policy):
 )
 def test_invalid_batch_never_attaches_untrusted_scores(scores):
     with Registry(enabled(on_error="fallback")) as registry:
-        result, end = run(
-            replace(
-                registry.reranker(),
-                borrow=lambda: nullcontext(lambda query, texts: scores),
-            )
-        )
+        result, end = run(with_scorer(registry, lambda query, texts: scores))
     assert not isinstance(result, ContractError)
     assert result.status == end.kind == "degraded"
     assert result.candidates == CANDIDATES
@@ -208,7 +181,7 @@ def test_invalid_identity_or_provider_failure_is_diagnostic(case):
     texts = {} if case == "missing" else TEXTS
     with Registry(enabled()) as registry:
         result, end = run(
-            replace(registry.reranker(), borrow=lambda: nullcontext(score)),
+            with_scorer(registry, score),
             candidates,
             texts,
         )
@@ -217,21 +190,36 @@ def test_invalid_identity_or_provider_failure_is_diagnostic(case):
         "RERANK_FAILED" if case == "inference" else "INVALID_CANDIDATES"
     )
     assert end.error == result and end.kind == "failed"
-    assert "private" not in end.model_dump_json()
+    assert_redacted(result, end, sentinels=("private",))
 
 
-def test_cancelled_request_never_falls_back_to_success():
+@pytest.mark.parametrize("when", ["before", "during_failure"])
+def test_cancelled_request_never_falls_back_to_success(when):
     ctx = ExecutionContext(trace_id="cancelled")
-    ctx.cancellation.set()
-    events: list[TraceEvent] = []
+    if when == "before":
+        ctx.cancellation.set()
+
+    def score(query, texts):
+        ctx.cancellation.set()
+        raise RuntimeError
+
     with Registry(enabled(on_error="fallback")) as registry:
-        result = Tracer().trace(
-            ctx,
-            EventDispatcher(events.append),
-            lambda root: registry.reranker().rerank(
-                "question", CANDIDATES, texts=TEXTS, context=ctx, parent=root
-            ),
-        )
+        result, end = run(with_scorer(registry, score), ctx=ctx)
     assert isinstance(result, ContractError)
-    assert result.code == "CANCELLED"
-    assert [e.kind for e in events if e.stage == "rerank"] == ["start", "cancelled"]
+    assert result.code == "CANCELLED" and end.kind == "cancelled"
+
+
+def test_tied_short_list_preserves_safe_ids_and_redacts_sensitive_ones():
+    candidates = tuple(
+        c.model_copy(update={"chunk_id": key})
+        for c, key in zip(CANDIDATES, ("c", "a", "secret-token"), strict=True)
+    )
+    texts = {c.chunk_id: "duplicate text" for c in candidates}
+    with Registry(enabled(top_k=5)) as registry:
+        reranker = with_scorer(registry, lambda query, batch: [0.5] * len(batch))
+        result, end = run(reranker, candidates, texts)
+    assert not isinstance(result, ContractError)
+    assert [c.chunk_id for c in result.candidates] == ["c", "a", "secret-token"]
+    assert not end.incomplete and end.rerank
+    assert [h.chunk_id for h in end.rerank.hits[:2]] == ["c", "a"]
+    assert_redacted(end, sentinels=("secret-token",))

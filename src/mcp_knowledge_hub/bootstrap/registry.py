@@ -197,13 +197,20 @@ class Registry(AbstractContextManager["Registry"]):
 
         config = self._config
         options = config.retrieval.reranker
-        if not options.enabled:
-            return Reranker(
-                options.top_k, options.batch_size, options.timeout_ms, options.on_error
-            )
+        borrow, revision = self._cross_encoder() if options.enabled else (None, None)
+        return Reranker(
+            top_k=options.top_k,
+            batch_size=options.batch_size,
+            timeout_ms=options.timeout_ms,
+            on_error=options.on_error,
+            borrow=borrow,
+            revision=revision,
+        )
 
+    def _cross_encoder(self):
         from ..plugins import cross_encoder
 
+        config = self._config
         component = config.components["reranker"]
         field = f"providers.reranker.{config.active.reranker}"
         if component.provider != "cross_encoder":
@@ -231,13 +238,7 @@ class Registry(AbstractContextManager["Registry"]):
                 device="cpu",
             )
 
-        return Reranker(
-            options.top_k,
-            options.batch_size,
-            options.timeout_ms,
-            options.on_error,
-            borrow,
-        )
+        return borrow, model.revision
 
     def _retrieval_routes(self):
         from ..application.routes import Route

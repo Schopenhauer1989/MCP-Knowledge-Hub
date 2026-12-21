@@ -27,6 +27,7 @@ class Reranker:
     timeout_ms: int
     on_error: Literal["fail", "fallback"]
     borrow: Callable[[], AbstractContextManager[Score]] | None = None
+    revision: str | None = None
 
     def rerank(
         self,
@@ -39,6 +40,8 @@ class Reranker:
     ) -> RerankResult | ContractError:
         def execute(span: Span):
             def failure(code: str):
+                if context.cancellation.is_set():
+                    code = "CANCELLED"
                 error = ContractError(
                     stage="rerank",
                     code=code,
@@ -117,4 +120,4 @@ class Reranker:
                 ),
             )
 
-        return parent.run("rerank", execute)
+        return parent.run("rerank", execute, component_version=self.revision)
