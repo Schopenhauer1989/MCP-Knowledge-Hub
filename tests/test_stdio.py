@@ -1,6 +1,9 @@
 import json
+import os
 import select
 import subprocess
+import sys
+import time
 from contextlib import ExitStack, contextmanager
 from pathlib import Path
 
@@ -25,14 +28,17 @@ class Client:
         self.process = process
         self.sequence = 0
 
-    def request(self, method, **params):
+    def send(self, method, **params):
         self.sequence += 1
         message = {"jsonrpc": "2.0", "method": method, "params": params}
         notification = method.startswith("notifications/")
         if not notification:
             message["id"] = self.sequence
         print(json.dumps(message), file=self.process.stdin, flush=True)
-        if notification:
+        return not notification
+
+    def request(self, method, **params):
+        if not self.send(method, **params):
             return {}
         assert select.select([self.process.stdout], [], [], 20)[0], method
         line = self.process.stdout.readline()
@@ -53,7 +59,7 @@ class Client:
 
 
 @contextmanager
-def stdio(root, *options, expect_crash=False):
+def adapter(root, *options, expect_crash=False):
     with subprocess.Popen(
         ["knowledge-hub", "mcp", *options],
         cwd=root,
@@ -63,16 +69,12 @@ def stdio(root, *options, expect_crash=False):
         stderr=subprocess.PIPE,
     ) as process:
         assert process.stdin and process.stdout and process.stderr
-        client = Client(process)
         try:
-            client.request(
-                "initialize",
-                protocolVersion="2025-06-18",
-                capabilities={},
-                clientInfo={"name": "trial", "version": "1"},
-            )
-            client.request("notifications/initialized")
-            yield client
+            yield process
+        except BaseException:
+            if process.poll() is None:
+                process.terminate()
+            raise
         finally:
             process.stdin.close()
             process.wait(timeout=10)
@@ -80,6 +82,24 @@ def stdio(root, *options, expect_crash=False):
         assert_redacted(errors)
         assert (process.returncode != 0) == expect_crash, errors
         assert process.stdout.read() == ""
+
+
+def initialize(process):
+    client = Client(process)
+    client.request(
+        "initialize",
+        protocolVersion="2025-06-18",
+        capabilities={},
+        clientInfo={"name": "trial", "version": "1"},
+    )
+    client.request("notifications/initialized")
+    return client
+
+
+@contextmanager
+def stdio(root, *options, expect_crash=False):
+    with adapter(root, *options, expect_crash=expect_crash) as process:
+        yield initialize(process)
 
 
 def test_stdio_discovers_only_read_tools_even_with_expose_ask(tmp_path):
@@ -249,8 +269,53 @@ def test_readback_is_bounded_versioned_and_rechecks_access(tmp_path):
 
 def status(root):
     return json.loads(
-        subprocess.check_output(["knowledge-hub", "core-status"], cwd=root)
+        subprocess.check_output(["knowledge-hub", "core-status"], cwd=root, timeout=10)
     )
+
+
+def test_stdio_started_during_ingest_reads_the_new_snapshot(tmp_path):
+    configure(tmp_path)
+    (tmp_path / "guide.txt").write_text("fresh evidence")
+    pause = """
+import sys
+from mcp_knowledge_hub.interfaces.cli import main
+
+def wait_for_client(event):
+    if event.stage == "batch" and event.kind == "start":
+        print("ingesting", file=sys.stderr, flush=True)
+        sys.stdin.readline()
+
+raise SystemExit(main(subscribers=(wait_for_client,)))
+"""
+    with subprocess.Popen(
+        [
+            sys.executable,
+            "-I",
+            "-c",
+            pause,
+            "ingest",
+            "guide.txt",
+            "--collection",
+            "demo",
+        ],
+        cwd=tmp_path,
+        text=True,
+        stdin=subprocess.PIPE,
+        stdout=subprocess.PIPE,
+        stderr=subprocess.PIPE,
+    ) as ingest:
+        assert ingest.stderr and select.select([ingest.stderr], [], [], 15)[0]
+        assert ingest.stderr.readline().strip() == "ingesting"
+        with adapter(tmp_path) as process:
+            assert process.stderr and select.select([process.stderr], [], [], 8)[0]
+            assert process.stderr.readline().strip() == "CORE_WAITING_FOR_WORKSPACE"
+            output, errors = ingest.communicate(input="continue\n", timeout=15)
+            assert ingest.returncode == 0, errors
+            client = initialize(process)
+            assert client.call("list_collections")["collections"] == ["demo"]
+            result = client.call("search_knowledge", collection="demo", query="fresh")
+            assert result["snapshot_id"] == json.loads(output)["generation"]
+            assert result["results"][0]["text"] == "fresh evidence"
 
 
 def test_concurrent_adapters_share_one_owner_until_last_disconnect(tmp_path):
@@ -341,38 +406,58 @@ def test_connection_pins_identity_and_version_and_diagnoses_readiness(tmp_path):
         assert status(tmp_path)["status"] == "ready"
 
 
-def test_disconnect_cancels_pending_calls_without_stopping_peer(tmp_path):
+def wait_for_active(root, expected):
+    deadline = time.monotonic() + 10
+    while True:
+        info = status(root)
+        if info["active_requests"] == expected:
+            return info
+        assert time.monotonic() < deadline, info
+
+
+@contextmanager
+def stalled_trace_output(root):
+    events = root / "data/events.jsonl"
+    events.unlink()
+    os.mkfifo(events)
+    try:
+        yield
+    finally:
+        reader = os.open(events, os.O_RDONLY | os.O_NONBLOCK)
+        events.unlink()
+        os.close(reader)
+
+
+def test_disconnect_keeps_capacity_reserved_until_cancelled_calls_finish(tmp_path):
     configure(tmp_path)
     publish(tmp_path, guide="side by side")
     with stdio(tmp_path) as peer:
-        with stdio(tmp_path) as leaving:
-            batch = "".join(
-                json.dumps(
-                    {
-                        "jsonrpc": "2.0",
-                        "method": "tools/call",
-                        "id": i,
-                        "params": {
-                            "name": "search_knowledge",
-                            "arguments": {"collection": "demo", "query": "side"},
-                        },
-                    }
-                )
-                + "\n"
-                for i in range(3, 19)
-            )
-            assert leaving.process.stdin
-            leaving.process.stdin.write(batch)
-        assert status(tmp_path)["clients"] == 1
+        info = wait_for_active(tmp_path, 0)
+        limit = info["request_limit"]
+        assert limit > 0
+        with stalled_trace_output(tmp_path):
+            with stdio(tmp_path) as leaving:
+                for _ in range(limit):
+                    leaving.send(
+                        "tools/call",
+                        name="search_knowledge",
+                        arguments={"collection": "demo", "query": "side"},
+                    )
+                wait_for_active(tmp_path, limit)
+                assert peer.call("list_collections", error="CORE_BUSY")["retryable"]
+            after = status(tmp_path)
+            assert after["clients"] == 1 and after["active_requests"] == limit
+            assert peer.call("list_collections", error="CORE_BUSY")["retryable"]
+        wait_for_active(tmp_path, 0)
         result = peer.call("search_knowledge", collection="demo", query="side")
         assert result["results"][0]["text"] == "side by side"
-        assert "request_cancelled" in (tmp_path / "data/core.jsonl").read_text()
+        log = (tmp_path / "data/core.jsonl").read_text()
+        assert log.count("request_cancelled") == limit
 
 
 def test_reconnect_after_owner_crash_keeps_snapshot_and_reports_degraded_route(
     tmp_path,
 ):
-    import os
     import signal
 
     configure(tmp_path)

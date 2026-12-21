@@ -82,6 +82,7 @@ def connect(
         address = endpoint(config)
         deadline = time.monotonic() + ready_timeout_ms / 1000
         child = None
+        reported_wait = False
         while time.monotonic() < deadline:
             with socket.socket(socket.AF_UNIX) as channel:
                 channel.settimeout(max(0.001, deadline - time.monotonic()))
@@ -96,6 +97,13 @@ def connect(
                         )
                         return 0
                     if child is None or child.poll() == 75:
+                        if child is not None and not reported_wait:
+                            print(
+                                "CORE_WAITING_FOR_WORKSPACE",
+                                file=sys.stderr,
+                                flush=True,
+                            )
+                            reported_wait = True
                         child = subprocess.Popen(
                             [
                                 sys.executable,

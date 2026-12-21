@@ -2,7 +2,7 @@ import asyncio
 import json
 import logging
 from pathlib import Path
-from threading import BoundedSemaphore, Event
+from threading import Event
 from typing import Annotated, Literal
 
 import anyio
@@ -199,10 +199,13 @@ def response(data: dict):
 
 
 def create_server(
-    profile: Path, config: Config, registry: Registry, workspace: Workspace
+    profile: Path,
+    config: Config,
+    registry: Registry,
+    workspace: Workspace,
+    slots: anyio.CapacityLimiter,
 ):
     server = Server("knowledge-hub")
-    slots = BoundedSemaphore(4)
 
     @server.list_tools()
     async def list_tools():
@@ -241,18 +244,24 @@ def create_server(
                 workspace,
             )
 
-        def run():
-            try:
-                return invoke()
-            finally:
-                slots.release()
-                if cancel.is_set():
-                    logging.getLogger("knowledge_hub.runtime").info("request_cancelled")
+        def finished(future: asyncio.Future):
+            slots.release_on_behalf_of(cancel)
+            if cancel.is_set():
+                logging.getLogger("knowledge_hub.runtime").info("request_cancelled")
+                if not future.cancelled():
+                    future.exception()
 
-        if not slots.acquire(blocking=False):
+        try:
+            slots.acquire_on_behalf_of_nowait(cancel)
+        except anyio.WouldBlock:
             return response({"code": "CORE_BUSY", "retryable": True})
         try:
-            future = asyncio.get_running_loop().run_in_executor(None, run)
+            future = asyncio.get_running_loop().run_in_executor(None, invoke)
+        except Exception:
+            slots.release_on_behalf_of(cancel)
+            return response({"code": "EXECUTION_FAILED"})
+        future.add_done_callback(finished)
+        try:
             return response(await asyncio.shield(future))
         except asyncio.CancelledError:
             cancel.set()

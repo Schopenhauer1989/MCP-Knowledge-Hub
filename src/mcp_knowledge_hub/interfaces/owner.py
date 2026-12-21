@@ -4,6 +4,8 @@ import logging
 import os
 from pathlib import Path
 
+import anyio
+
 from ..bootstrap import Registry
 from ..bootstrap.schema import Config
 from ..infrastructure.workspace import Workspace
@@ -14,7 +16,8 @@ from .stdio import INTERFACE_VERSION, current_policy, endpoint, identity, settin
 async def serve(config: Config, registry: Registry, workspace: Workspace):
     from .mcp import create_server, session
 
-    server = create_server(PROFILE, config, registry, workspace)
+    slots = anyio.CapacityLimiter(4)
+    server = create_server(PROFILE, config, registry, workspace, slots)
     stopped = asyncio.Event()
     clients = 0
     idle = asyncio.get_running_loop().call_later(20, stopped.set)
@@ -34,6 +37,8 @@ async def serve(config: Config, registry: Registry, workspace: Workspace):
                 "configuration": current.fingerprint,
                 "pid": os.getpid(),
                 "clients": clients,
+                "active_requests": slots.borrowed_tokens,
+                "request_limit": slots.total_tokens,
             }
             writer.write(json.dumps(hello).encode() + b"\n")
             action = await asyncio.wait_for(reader.readline(), timeout=5)
