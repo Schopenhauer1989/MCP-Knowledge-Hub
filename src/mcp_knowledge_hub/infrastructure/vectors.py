@@ -185,13 +185,13 @@ class VectorStore:
                     raise failure("SPACE_MISMATCH", "Incompatible embedding space")
             try:
                 yield
-            except NotImplementedError:
-                raise failure(
-                    "FILTER_UNSUPPORTED", "Cannot restrict candidate domain"
-                ) from None
             except TimeoutError:
                 raise failure("TIMEOUT", "Vector store operation timed out") from None
-            except Exception:
+            except Exception as exc:
+                if stage == "search" and isinstance(exc, NotImplementedError):
+                    raise failure(
+                        "FILTER_UNSUPPORTED", "Cannot restrict candidate domain"
+                    ) from None
                 raise failure(
                     "STORE_FAILURE", "Vector store operation failed"
                 ) from None
@@ -248,11 +248,9 @@ class VectorStore:
         if limit <= 0:
             raise ValueError("Expected a positive limit")
         with self._operation(context, "search", (query,)):
-            return (
-                self._index.search(query, limit, domain)
-                if domain is None or domain
-                else ()
-            )
+            if domain is not None and not domain:
+                return ()
+            return self._index.search(query, limit, domain)
 
     def inspect(self, context: ExecutionContext) -> tuple[str, ...]:
         with self._operation(context, "inspect"):

@@ -192,15 +192,22 @@ class Registry(AbstractContextManager["Registry"]):
             )
         return encoder
 
-    def _tokenizer(self):
+    def _retrieval_routes(self):
+        from ..application.routes import Route
         from . import build_tokenizer
 
-        routes = sorted(route.provider for route in self._config.retrieval.routes)
-        if routes == ["dense"]:
-            return None
-        if routes == ["bm25", "dense"]:
-            return build_tokenizer(self._config)
-        raise ConfigError("retrieval.routes", "expected Dense and optionally BM25")
+        routes = {}
+        for item in self._config.retrieval.routes:
+            name = item.provider
+            if name not in ("dense", "bm25") or name in routes:
+                raise ConfigError(
+                    "retrieval.routes", "expected Dense and optionally BM25"
+                )
+            routes[name] = Route(name, item.top_k, item.timeout_ms, item.required)
+        if "dense" not in routes:
+            raise ConfigError("retrieval.routes", "missing Dense route")
+        tokenizer = build_tokenizer(self._config) if "bm25" in routes else None
+        return tuple(routes.values()), tokenizer
 
     def ingest(
         self,
@@ -214,7 +221,7 @@ class Registry(AbstractContextManager["Registry"]):
         from . import build_splitter
 
         config = self._config
-        tokenizer = self._tokenizer()
+        _, tokenizer = self._retrieval_routes()
         if config.ingestion.publish != "auto_on_all_success":
             raise ConfigError(
                 "ingestion.publish", "ingest requires auto_on_all_success"
@@ -243,11 +250,12 @@ class Registry(AbstractContextManager["Registry"]):
         filters: dict[str, str] | None = None,
     ):
         from ..application.retrieval import search
-        from ..application.routes import RetrievalPolicy, Route
+        from ..application.routes import RetrievalPolicy
         from ..contracts.query import SearchFilters
         from . import build_fusion
 
         retrieval = self._config.retrieval
+        routes, tokenizer = self._retrieval_routes()
         if retrieval.reranker.enabled:
             raise ConfigError("retrieval.reranker", "reranking is not supported")
         try:
@@ -262,15 +270,12 @@ class Registry(AbstractContextManager["Registry"]):
             text,
             collection_id,
             RetrievalPolicy(
-                tuple(
-                    Route(r.provider, r.top_k, r.timeout_ms, r.required)
-                    for r in retrieval.routes
-                ),
+                routes,
                 retrieval.execution,
                 retrieval.min_successful_routes,
                 self._config.evaluation.strict_routes,
             ),
-            self._tokenizer(),
+            tokenizer,
             build_fusion(self._config),
             retrieval.context.top_k,
             retrieval.allowed_collections,

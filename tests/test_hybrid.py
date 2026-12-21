@@ -97,6 +97,14 @@ def test_invalid_update_keeps_old_snapshot_searchable(tmp_path, monkeypatch, dam
             workspace.sparse.open("default", failed.generation, build_tokenizer(config))
 
 
+def noisy_corpus(tmp_path: Path) -> Path:
+    source = tmp_path / "input"
+    source.mkdir()
+    (source / "target.txt").write_text("match with a much longer description")
+    (source / "noise.txt").write_text("match")
+    return source
+
+
 def routes(top_k=1):
     return [
         dict(provider=name, top_k=top_k, timeout_ms=2000) for name in ("dense", "bm25")
@@ -108,10 +116,7 @@ def test_filters_apply_before_either_route_takes_top_k(tmp_path, store):
     config = hybrid(
         tmp_path, store=store, routes=routes(), allowed_collections=["default"]
     )
-    source = tmp_path / "input"
-    source.mkdir()
-    (source / "target.txt").write_text("match with a much longer description")
-    (source / "noise.txt").write_text("match")
+    source = noisy_corpus(tmp_path)
     with Registry(config) as registry, registry.workspace() as workspace:
         for collection in ("default", "private"):
             assert registry.ingest(workspace, source, collection).status == "published"
@@ -188,7 +193,7 @@ def test_hybrid_schedule_and_fusion(tmp_path, monkeypatch, parallel):
         monkeypatch.setattr(Embedding, "embed_query", encode)
         monkeypatch.setattr(Collection, "query", query)
         monkeypatch.setattr(MixedTokenizer, "tokenize", terms)
-        result = registry.search(workspace, "match", "default")
+        result = registry.search(workspace, "  match ", "default")
         assert isinstance(result, QueryResult)
         if not parallel:
             assert calls == ["encode", "dense", "bm25"]
@@ -198,6 +203,7 @@ def test_hybrid_schedule_and_fusion(tmp_path, monkeypatch, parallel):
         assert {c.chunk_id for c in result.candidates} == {ids[n] for n in "ABC"}
         trace = read_trace(config.workspace, result.trace_id)
         assert trace.status == "success"
+        assert trace.events[0].query_length == len("  match ")
         ends = {e.stage: e for e in trace.events if e.kind == "success"}
         assert (
             ends["dense"].dense
@@ -216,14 +222,18 @@ def test_hybrid_schedule_and_fusion(tmp_path, monkeypatch, parallel):
             assert ends[name].snapshot_id == result.snapshot_id
 
 
-@pytest.mark.parametrize("slow", ["dense", "bm25"])
+@pytest.mark.parametrize(
+    ("slow", "operation"),
+    [("dense", "query"), ("dense", "get_collection"), ("bm25", "retrieve")],
+)
 @pytest.mark.parametrize("execution", ["parallel", "serial"])
 def test_optional_timeout_keeps_filtered_results_and_closes_trace(
-    tmp_path, monkeypatch, slow, execution
+    tmp_path, monkeypatch, slow, operation, execution
 ):
     from threading import Event
 
     from chromadb import Collection
+    from chromadb.api.client import Client
 
     from mcp_knowledge_hub.infrastructure.sparse import SparseIndex
     from mcp_knowledge_hub.observability.events import read_trace
@@ -237,10 +247,7 @@ def test_optional_timeout_keeps_filtered_results_and_closes_trace(
         execution=execution,
         allowed_collections=["default"],
     )
-    source = tmp_path / "input"
-    source.mkdir()
-    (source / "target.txt").write_text("match lower")
-    (source / "noise.txt").write_text("match")
+    source = noisy_corpus(tmp_path)
     release = Event()
     done = Event()
     with Registry(config) as registry, registry.workspace() as workspace:
@@ -251,10 +258,12 @@ def test_optional_timeout_keeps_filtered_results_and_closes_trace(
             done.set()
             raise OSError("private-sentinel")
 
-        if slow == "bm25":
-            monkeypatch.setattr(SparseIndex, "retrieve", blocked)
-        else:
-            monkeypatch.setattr(Collection, "query", blocked)
+        backends = {
+            "query": Collection,
+            "get_collection": Client,
+            "retrieve": SparseIndex,
+        }
+        monkeypatch.setattr(backends[operation], operation, blocked)
         try:
             result = registry.search(
                 workspace, "match", "default", filters={"source_key": "target.txt"}
@@ -302,10 +311,7 @@ def test_route_failures_cannot_relax_domain_or_success_policy(
         min_successful_routes=2 if mode == "minimum" else 1,
         strict=False,
     )
-    source = tmp_path / "input"
-    source.mkdir()
-    (source / "target.txt").write_text("match lower")
-    (source / "noise.txt").write_text("match")
+    source = noisy_corpus(tmp_path)
     with Registry(config) as registry, registry.workspace() as workspace:
         registry.ingest(workspace, source)
 

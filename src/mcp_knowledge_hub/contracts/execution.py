@@ -50,11 +50,8 @@ class RouteProgress(Contract):
     maximum: float | None = None
 
 
-class FusionHit(Contract):
-    chunk_id: str = Field(pattern=r"^[a-f0-9]{64}$")
-    rank: int = Field(gt=0)
+class FusionHit(RouteHit):
     contributions: FrozenMap[float]
-    score: float
 
     @model_validator(mode="after")
     def check_routes(self) -> Self:

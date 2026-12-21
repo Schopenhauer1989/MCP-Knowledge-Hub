@@ -169,7 +169,7 @@ def main(*, subscribers: tuple[Subscriber, ...] = ()) -> int:
                         subscribers,
                         filters=filters,
                     )
-                print(result.model_dump_json())
+                    print(result.model_dump_json(), flush=True)
                 return int(isinstance(result, ContractError))
             runner = registry.runner(input_fields={"text"})
             if args.command == "doctor":

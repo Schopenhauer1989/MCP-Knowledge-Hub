@@ -84,7 +84,7 @@ class Workspace:
                 return self._bind(build, create=True)
 
     def open_index(self, collection_id: str, generation: str) -> VectorStore:
-        with self._writer.access():
+        with self._writer.read():
             build, published = self.manifest.build(collection_id, generation)
             index = self._bind(build, create=False)
             if published:

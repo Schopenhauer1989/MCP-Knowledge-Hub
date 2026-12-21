@@ -147,9 +147,10 @@ def search(
         )
     build = snapshot.build
     context = ExecutionContext(trace_id=trace_id, snapshot_id=build.generation)
-    query = Query(
-        text=text.strip(), collection_id=collection_id, snapshot_id=build.generation
+    original = Query(
+        text=text, collection_id=collection_id, snapshot_id=build.generation
     )
+    normalized = text.strip()
 
     chunks = {
         chunk.id: (member, chunk)
@@ -174,7 +175,7 @@ def search(
 
     def encode(deadline: Deadline):
         return encoder.embed_query(
-            query.text, deadline.context, expected_space=build.space
+            normalized, deadline.context, expected_space=build.space
         )
 
     def dense(deadline: Deadline, vector: EmbeddingVector):
@@ -201,13 +202,15 @@ def search(
         if tokenizer is None or snapshot.sparse_fingerprint != tokenizer.fingerprint:
             return store_error(trace_id, "bm25", "Incompatible sparse index")
         index = workspace.sparse.open(collection_id, build.generation, tokenizer)
-        return index.retrieve(query.text, limit=deadline.route.top_k, domain=domain)
+        return index.retrieve(normalized, limit=deadline.route.top_k, domain=domain)
 
     def execute(root: Span):
+        hybrid = len(policy.routes) > 1
+
         def run_route(route: Route):
             deadline = Deadline(route, context)
             vector = None
-            if tokenizer is None:
+            if not hybrid:
                 vector = root.run(
                     "embed_query",
                     lambda _: deadline.run(lambda: encode(deadline)),
@@ -236,7 +239,7 @@ def search(
                 else snapshot.sparse_fingerprint,
             )
 
-        if policy.execution == "parallel" and len(policy.routes) > 1:
+        if policy.execution == "parallel" and hybrid:
             with ThreadPoolExecutor(max_workers=len(policy.routes)) as executor:
                 results = tuple(executor.map(run_route, policy.routes))
         else:
@@ -255,7 +258,7 @@ def search(
                 return failures[route.provider]
         if not successful:
             return next(iter(failures.values()))
-        if len(successful) < policy.minimum:
+        if len(successful) < policy.min_successful_routes:
             return ContractError(
                 code="INSUFFICIENT_ROUTES",
                 stage="retrieval",
@@ -269,9 +272,7 @@ def search(
             span.record_fusion(merged)
             return merged
 
-        candidates = (
-            root.run("fusion", fuse) if tokenizer is not None else successful["dense"]
-        )
+        candidates = root.run("fusion", fuse) if hybrid else successful["dense"]
         return root.run(
             "context",
             lambda _: QueryResult(
@@ -279,7 +280,7 @@ def search(
                 snapshot_id=build.generation,
                 status="degraded" if failures else "success",
                 failed_routes={name: error.code for name, error in failures.items()},
-                evaluation_eligible=not (failures and policy.strict),
+                evaluation_eligible=not (failures and policy.strict_routes),
                 candidates=candidates,
                 context=tuple(
                     excerpt(*chunks[c.chunk_id]) for c in candidates[:context_limit]
@@ -287,4 +288,4 @@ def search(
             ),
         )
 
-    return tracer.trace(context, dispatcher, execute, query=query)
+    return tracer.trace(context, dispatcher, execute, query=original)
