@@ -4,15 +4,7 @@
 
 ## 里程碑
 
-| 阶段 | 可演示结果 |
-| --- | --- |
-| [M0 · 工程骨架](../planning/tasks/M0-foundation.md) | 不加载任何模型即可启动 CLI，运行一个外部测试插件，看到成功和失败记录。 |
-| [M1 · 单文档检索](../planning/tasks/M1-first-rag.md) | 用本地模型导入 guide.md，搜索超时重试次数，凭引用回读原文，重启后可复查。 |
-| [M2 · Stdio 首次试用](../planning/tasks/M2-hybrid-mcp.md) | 用 Codex 经 Stdio 核对两份原文，项目端不使用生成模型。 |
-| [M3 · 可替换与可恢复](../planning/tasks/M3-reliability.md) | 替换实际组件并核验返回契约。中断导入不影响线上代次，修复后从检查点继续。 |
-| [M4 · 评估与排障](../planning/tasks/M4-evaluation.md) | 用固定数据集完成一次比较，解释某条正确证据首次在哪个阶段消失。 |
-| [M5 · 有界问答](../planning/tasks/M5-agent.md) | 同一请求验证纯检索、单次生成和有限补查。卸载 Agent 后前两项保留。 |
-| [M6 · 分发与发布验收](../planning/tasks/M6-release.md) | 干净安装后，通过七个页面和两种 MCP 传输完成试用，再由维护者审核发布。 |
+[里程碑与演示出口](../planning/milestones.md) 列出各阶段的任务、目标和终点。[验收矩阵](../planning/acceptance-criteria.md) 记录通过条件和实测结果。
 
 ## 第一次提交建议
 
@@ -23,7 +15,7 @@
 ## M2 试用脚本
 
 1. 由维护者在独立工作区导入 [两份样例](../examples/README.md) 的 corpus 目录，关闭生成、重排与 Agent，记录工作区和快照 ID。保持客户端正常可用。
-2. 将 Stdio 接入 Codex。首次测试暂不添加配套指南。请用户自行查明超时重试次数及告警条件，各自指出原文，再问值班电话。
+2. 按[客户端验收记录](../planning/acceptance-criteria.md#客户端验收记录)中 M2 的范围接入。请用户自行查明超时重试次数及告警条件，各自指出原文，再问值班电话。
 3. 核对两个答案分别指向 guide.md 和 ops.md。第三问即使召回邻近文本，也不能声称其中包含电话。分别记录检索是否命中与客户端是否正确利用证据。
 4. 请用户选择一份可分享的材料或在自己电脑上测试一份熟悉的材料。让用户先写下预期段落，再查询一个真实问题。用户可以只反馈失败类别，无需交出文档或完整问题。
 5. 使用 CLI 按 trace_id 查看候选。记录从开始接入到首次可核实答案的时间，以及卡在安装、工具发现、召回、排序、截断、引用或回答中的哪一步。
@@ -42,8 +34,6 @@
 
 记录尝试人数、接通人数、成功核实出处的人数、无法回答时是否误报和失败原因。分母使用实际尝试者。接入失败优先修安装，未召回优先看解析、过滤和分词，正确片段已召回但未露出时再看重排或预算。获准复用的失败样例由人工标注后进入回归集。首次试用期间不自动采集任何用户信息。
 
-[详细任务与顺序](../planning/dependency-map.md) · [验收矩阵](../planning/acceptance-criteria.md)
-
 ---
 
-[返回总览](../README.md) · [决策记录](../planning/decision-record.md) · [验收矩阵](../planning/acceptance-criteria.md)
+[详细任务与顺序](../planning/dependency-map.md) · [返回总览](../README.md) · [决策记录](../planning/decision-record.md) · [验收矩阵](../planning/acceptance-criteria.md)

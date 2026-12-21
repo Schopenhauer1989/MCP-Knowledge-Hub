@@ -1,8 +1,6 @@
 # M4 · 评估与排障
 
-用固定数据集完成一次比较，解释某条正确证据首次在哪个阶段消失。
-
-**5 项任务**　[开发首页](../../README.md) · [并行依赖](../dependency-map.md) · [验收矩阵](../acceptance-criteria.md)
+[里程碑目标](../milestones.md) · [开发首页](../../README.md) · [并行依赖](../dependency-map.md) · [验收矩阵](../acceptance-criteria.md)
 
 ## M4-01
 

@@ -1,8 +1,6 @@
 # M1 · 单文档检索
 
-用本地模型导入 guide.md，搜索超时重试次数，凭引用回读原文，重启后可复查。
-
-**6 项任务**　[开发首页](../../README.md) · [并行依赖](../dependency-map.md) · [验收矩阵](../acceptance-criteria.md)
+[里程碑目标](../milestones.md) · [开发首页](../../README.md) · [并行依赖](../dependency-map.md) · [验收矩阵](../acceptance-criteria.md)
 
 ## M1-01
 

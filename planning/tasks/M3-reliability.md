@@ -1,8 +1,6 @@
 # M3 · 可替换与可恢复
 
-替换实际组件并核验返回契约。中断导入不影响线上代次，修复后从检查点继续。
-
-**9 项任务**　[开发首页](../../README.md) · [并行依赖](../dependency-map.md) · [验收矩阵](../acceptance-criteria.md)
+[里程碑目标](../milestones.md) · [开发首页](../../README.md) · [并行依赖](../dependency-map.md) · [验收矩阵](../acceptance-criteria.md)
 
 ## M3-01
 

@@ -1,8 +1,6 @@
 # M6 · 分发与发布验收
 
-干净安装后，通过七个页面和两种 MCP 传输完成试用，再由维护者审核发布。
-
-**9 项任务**　[开发首页](../../README.md) · [并行依赖](../dependency-map.md) · [验收矩阵](../acceptance-criteria.md)
+[里程碑目标](../milestones.md) · [开发首页](../../README.md) · [并行依赖](../dependency-map.md) · [验收矩阵](../acceptance-criteria.md)
 
 ## M6-01
 

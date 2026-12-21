@@ -8,6 +8,7 @@ from io import StringIO
 from pathlib import Path
 from tempfile import NamedTemporaryFile
 
+from . import handbook
 from .acceptance import commit_acceptance, prepare_hooks, reviewed_head
 from .issue_tracker import (
     PROGRESS,
@@ -199,6 +200,12 @@ def propose(
     changes = {path: text for path, text in changes.items() if files[path] != text}
     if changes and progress == "completed" and proof is None:
         check_verified_head(root, evidence)
+    if changes and (root / handbook.TEMPLATE).is_file():
+        output = root / handbook.OUTPUT
+        files[output] = handbook.checked_content(root, files)
+        updated = handbook.build(root, files | changes)
+        if updated != files[output]:
+            changes[output] = updated
     return changes
 
 
@@ -332,12 +339,31 @@ def accept(root: Path, files: dict[Path, str], args: argparse.Namespace) -> None
     print(f"{args.task} completed in {current_head(root)}")
 
 
+def summary(root: Path, files: dict[Path, str], milestone: str) -> None:
+    rows = [
+        row
+        for row in check_tracker(root, files)
+        if row["id"].partition("-")[0] == milestone
+    ]
+    if not rows:
+        raise ValueError(f"unknown milestone {milestone!r}, expected e.g. M2")
+    done = sum(row["status"] == PROGRESS["completed"] for row in rows)
+    print(f"{milestone}  已完成 {done}/{len(rows)}  未完成 {len(rows) - done}")
+    for row in rows:
+        title = " ".join(row.get("title", "").split())
+        print(
+            "  ".join(filter(None, (row["id"], row["status"], title, row["evidence"])))
+        )
+
+
 def main() -> None:
     parser = argparse.ArgumentParser(
-        description="Use TASK list to inspect checklists, verify for evidence or accept to verify and commit completion"
+        description="Use M2 summary for milestone progress, TASK list for checklists, verify for evidence or accept to verify and commit completion"
     )
-    parser.add_argument("task", help="milestone task ID, e.g. M0-05")
-    parser.add_argument("progress", choices=[*PROGRESS, "list", "verify", "accept"])
+    parser.add_argument("task", help="task ID (M0-05) or milestone ID for summary (M2)")
+    parser.add_argument(
+        "progress", choices=[*PROGRESS, "list", "summary", "verify", "accept"]
+    )
     for name in ("ticket", "milestone"):
         parser.add_argument(
             f"--{name}-items",
@@ -439,9 +465,19 @@ def main() -> None:
         parser.error(
             "--check, --offline, --all and --manual require TASK verify or accept"
         )
-    if args.progress == "list":
-        if args.ticket_items or args.milestone_items or args.commits or args.evidence:
-            parser.error("list does not accept updates")
+    if args.progress in {"summary", "list"}:
+        if (
+            args.ticket_items
+            or args.milestone_items
+            or args.commits is not None
+            or args.evidence is not None
+        ):
+            parser.error(f"{args.progress} does not accept updates")
+        if args.progress == "summary":
+            if args.dry_run:
+                parser.error("summary is read-only")
+            summary(root, files, args.task)
+            return
         ticket, milestone = task_sections(files, args.task)
         for name, section in (("ticket", ticket), ("milestone", milestone)):
             for number, item in enumerate(

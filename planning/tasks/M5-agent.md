@@ -1,8 +1,6 @@
 # M5 · 有界问答
 
-同一请求验证纯检索、单次生成和有限补查。卸载 Agent 后前两项保留。
-
-**4 项任务**　[开发首页](../../README.md) · [并行依赖](../dependency-map.md) · [验收矩阵](../acceptance-criteria.md)
+[里程碑目标](../milestones.md) · [开发首页](../../README.md) · [并行依赖](../dependency-map.md) · [验收矩阵](../acceptance-criteria.md)
 
 ## M5-01
 

@@ -205,7 +205,7 @@ def check_tracker(
     files: dict[Path, str] | None = None,
     *,
     proposed_evidence: Path | None = None,
-) -> None:
+) -> list[dict[str, str]]:
     if files is None:
         files = tracker_files(root)
     sections = milestone_sections(files)
@@ -223,6 +223,10 @@ def check_tracker(
     )
     for row in rows:
         task = row["id"]
+        if "milestone" in row:
+            assert row["milestone"] == task.partition("-")[0], (
+                f"{task}: wrong milestone in {SHEET}"
+            )
         section = sections[task]
         check_milestone(root, section.path, section.text, row, proposed_evidence)
         if task in tickets:
@@ -231,3 +235,4 @@ def check_tracker(
             assert row["status"] == PROGRESS["pending"], (
                 f"{task}: missing implementation ticket"
             )
+    return rows

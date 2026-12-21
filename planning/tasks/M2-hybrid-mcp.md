@@ -1,8 +1,6 @@
 # M2 · Stdio 首次试用
 
-用 Codex 经 Stdio 核对两份原文，项目端不使用生成模型。
-
-**7 项任务**　[开发首页](../../README.md) · [并行依赖](../dependency-map.md) · [验收矩阵](../acceptance-criteria.md)
+[里程碑目标](../milestones.md) · [开发首页](../../README.md) · [并行依赖](../dependency-map.md) · [验收矩阵](../acceptance-criteria.md)
 
 ## M2-01
 

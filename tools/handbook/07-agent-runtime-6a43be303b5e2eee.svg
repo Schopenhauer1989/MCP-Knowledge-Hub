@@ -1,0 +1,93 @@
+<svg style="width:683px" role="img" aria-label="流程示意图"
+ viewBox="0.00 0.00 487.66 307.28" xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink">
+<g id="dgpage21-graph0" class="graph" transform="scale(1 1) rotate(0) translate(8.64 298.64)">
+<title>G</title>
+
+<g id="dgpage21-node1" class="node">
+<title>Q</title>
+<path fill="#125754" stroke="#125754" d="M317,-290C317,-290 256,-290 256,-290 250,-290 244,-284 244,-278 244,-278 244,-266 244,-266 244,-260 250,-254 256,-254 256,-254 317,-254 317,-254 323,-254 329,-260 329,-266 329,-266 329,-278 329,-278 329,-284 323,-290 317,-290"/>
+<text text-anchor="middle" x="286.5" y="-268.9" font-family="Noto Sans CJK SC, Microsoft YaHei, sans-serif" font-size="12.00" fill="white">问题与权限</text>
+</g>
+
+<g id="dgpage21-node2" class="node">
+<title>R</title>
+<path fill="#edf7f6" stroke="#99c5c2" d="M311,-229C311,-229 262,-229 262,-229 256,-229 250,-223 250,-217 250,-217 250,-205 250,-205 250,-199 256,-193 262,-193 262,-193 311,-193 311,-193 317,-193 323,-199 323,-205 323,-205 323,-217 323,-217 323,-223 317,-229 311,-229"/>
+<text text-anchor="middle" x="286.5" y="-207.9" font-family="Noto Sans CJK SC, Microsoft YaHei, sans-serif" font-size="12.00" fill="#114d4b">首次检索</text>
+</g>
+
+<g id="dgpage21-edge1" class="edge">
+<title>Q&#45;&gt;R</title>
+<path fill="none" stroke="#628e8c" d="M286.5,-253.93C286.5,-248.36 286.5,-242.05 286.5,-236.06"/>
+<polygon fill="#628e8c" stroke="#628e8c" points="288.78,-235.73 286.5,-229.23 284.23,-235.73 288.78,-235.73"/>
+</g>
+
+<g id="dgpage21-node3" class="node">
+<title>A</title>
+<path fill="#edf7f6" stroke="#99c5c2" d="M329,-168C329,-168 244,-168 244,-168 238,-168 232,-162 232,-156 232,-156 232,-144 232,-144 232,-138 238,-132 244,-132 244,-132 329,-132 329,-132 335,-132 341,-138 341,-144 341,-144 341,-156 341,-156 341,-162 335,-168 329,-168"/>
+<text text-anchor="middle" x="286.5" y="-146.9" font-family="Noto Sans CJK SC, Microsoft YaHei, sans-serif" font-size="12.00" fill="#114d4b">判断证据充分性</text>
+</g>
+
+<g id="dgpage21-edge2" class="edge">
+<title>R&#45;&gt;A</title>
+<path fill="none" stroke="#628e8c" d="M286.5,-192.93C286.5,-187.36 286.5,-181.05 286.5,-175.06"/>
+<polygon fill="#628e8c" stroke="#628e8c" points="288.78,-174.73 286.5,-168.23 284.23,-174.73 288.78,-174.73"/>
+</g>
+
+<g id="dgpage21-node4" class="node">
+<title>B</title>
+<path fill="#edf7f6" stroke="#99c5c2" d="M121,-97C121,-97 12,-97 12,-97 6,-97 0,-91 0,-85 0,-85 0,-73 0,-73 0,-67 6,-61 12,-61 12,-61 121,-61 121,-61 127,-61 133,-67 133,-73 133,-73 133,-85 133,-85 133,-91 127,-97 121,-97"/>
+<text text-anchor="middle" x="66.5" y="-75.9" font-family="Noto Sans CJK SC, Microsoft YaHei, sans-serif" font-size="12.00" fill="#114d4b">改写缺口并补检一次</text>
+</g>
+
+<g id="dgpage21-edge3" class="edge">
+<title>A&#45;&gt;B</title>
+<path fill="none" stroke="#628e8c" d="M231.89,-139.16C208.68,-134.35 181.49,-127.89 157.5,-120 140.71,-114.48 122.79,-106.98 107.33,-99.96"/>
+<polygon fill="#628e8c" stroke="#628e8c" points="108.17,-97.84 101.32,-97.19 106.27,-101.97 108.17,-97.84"/>
+<text text-anchor="middle" x="197" y="-112" font-family="Noto Sans CJK SC, Microsoft YaHei, sans-serif" font-size="10.00" fill="#516078">缺少证据且有预算</text>
+</g>
+
+<g id="dgpage21-node6" class="node">
+<title>G</title>
+<path fill="#edf7f6" stroke="#99c5c2" d="M250,-97C250,-97 165,-97 165,-97 159,-97 153,-91 153,-85 153,-85 153,-73 153,-73 153,-67 159,-61 165,-61 165,-61 250,-61 250,-61 256,-61 262,-67 262,-73 262,-73 262,-85 262,-85 262,-91 256,-97 250,-97"/>
+<text text-anchor="middle" x="207.5" y="-75.9" font-family="Noto Sans CJK SC, Microsoft YaHei, sans-serif" font-size="12.00" fill="#114d4b">生成带引用回答</text>
+</g>
+
+<g id="dgpage21-edge6" class="edge">
+<title>A&#45;&gt;G</title>
+<path fill="none" stroke="#628e8c" d="M266.97,-131.94C256.43,-122.74 243.32,-111.28 232.09,-101.48"/>
+<polygon fill="#628e8c" stroke="#628e8c" points="233.47,-99.66 227.08,-97.1 230.48,-103.09 233.47,-99.66"/>
+<text text-anchor="middle" x="261.5" y="-112" font-family="Noto Sans CJK SC, Microsoft YaHei, sans-serif" font-size="10.00" fill="#516078">充分</text>
+</g>
+
+<g id="dgpage21-node7" class="node">
+<title>F</title>
+<path fill="#fbf2e5" stroke="#e1c092" d="M439,-97C439,-97 294,-97 294,-97 288,-97 282,-91 282,-85 282,-85 282,-73 282,-73 282,-67 288,-61 294,-61 294,-61 439,-61 439,-61 445,-61 451,-67 451,-73 451,-73 451,-85 451,-85 451,-91 445,-97 439,-97"/>
+<text text-anchor="middle" x="366.5" y="-75.9" font-family="Noto Sans CJK SC, Microsoft YaHei, sans-serif" font-size="12.00" fill="#7b531c">部分回答、拒答或标识冲突</text>
+</g>
+
+<g id="dgpage21-edge7" class="edge">
+<title>A&#45;&gt;F</title>
+<path fill="none" stroke="#628e8c" d="M306.28,-131.94C316.95,-122.74 330.23,-111.28 341.6,-101.48"/>
+<polygon fill="#628e8c" stroke="#628e8c" points="343.24,-103.07 346.67,-97.1 340.27,-99.62 343.24,-103.07"/>
+<text text-anchor="middle" x="374.5" y="-112" font-family="Noto Sans CJK SC, Microsoft YaHei, sans-serif" font-size="10.00" fill="#516078">用尽预算或证据冲突</text>
+</g>
+
+<g id="dgpage21-node5" class="node">
+<title>M</title>
+<path fill="#edf7f6" stroke="#99c5c2" d="M310,-36C310,-36 237,-36 237,-36 231,-36 225,-30 225,-24 225,-24 225,-12 225,-12 225,-6 231,0 237,0 237,0 310,0 310,0 316,0 322,-6 322,-12 322,-12 322,-24 322,-24 322,-30 316,-36 310,-36"/>
+<text text-anchor="middle" x="273.5" y="-14.9" font-family="Noto Sans CJK SC, Microsoft YaHei, sans-serif" font-size="12.00" fill="#114d4b">合并原始证据</text>
+</g>
+
+<g id="dgpage21-edge4" class="edge">
+<title>B&#45;&gt;M</title>
+<path fill="none" stroke="#628e8c" d="M126.37,-60.93C155.46,-52.65 190.17,-42.75 218.57,-34.66"/>
+<polygon fill="#628e8c" stroke="#628e8c" points="219.27,-36.82 224.9,-32.85 218.02,-32.45 219.27,-36.82"/>
+</g>
+
+<g id="dgpage21-edge5" class="edge">
+<title>M&#45;&gt;A</title>
+<path fill="none" stroke="#628e8c" d="M322.25,-23.08C372.02,-28.38 444.35,-39.6 461.5,-61 497.12,-105.45 411.21,-129.41 347.56,-140.66"/>
+<polygon fill="#628e8c" stroke="#628e8c" points="347.1,-138.43 341.08,-141.77 347.87,-142.91 347.1,-138.43"/>
+</g>
+</g>
+</svg>

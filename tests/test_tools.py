@@ -1,4 +1,5 @@
 import os
+import shutil
 import subprocess
 import sys
 from pathlib import Path
@@ -6,6 +7,7 @@ from pathlib import Path
 import pytest
 import yaml
 
+from tools import handbook
 from tools.issue_tracker import check_tracker
 
 
@@ -55,6 +57,31 @@ def records(root: Path) -> list[bytes]:
 
 def progress(root: Path, *args: str) -> subprocess.CompletedProcess[str]:
     return run_tool(root, "progress", "M0-02", *args)
+
+
+def test_milestone_summary_uses_checked_rows_and_is_read_only(tmp_path):
+    sample_tracker(tmp_path)
+    (tmp_path / "planning/tasks/M01.md").write_text("## M01-01\n任务 · 待开发\n")
+    with (tmp_path / SHEET).open("a") as stream:
+        stream.write("M01-01,other,,待开发,\n")
+    result = progress(
+        tmp_path, "completed", "--commits", "abcdef0", "--evidence", "proof.md"
+    )
+    assert result.returncode == 0, result.stderr
+    original = records(tmp_path)
+    report = run_tool(tmp_path, "progress", "M0", "summary")
+    assert report.returncode == 0, report.stderr
+    assert report.stdout.splitlines() == [
+        "M0  已完成 1/2  未完成 1",
+        "M0-01  待开发  unchanged",
+        "M0-02  通过  a,b c  proof.md",
+    ]
+    for args in [("M9", "summary"), ("M0", "summary", "--ticket-items", "1")]:
+        assert run_tool(tmp_path, "progress", *args).returncode != 0
+    assert records(tmp_path) == original
+    (tmp_path / "proof.md").unlink()
+    invalid = run_tool(tmp_path, "progress", "M0", "summary")
+    assert invalid.returncode != 0 and "missing evidence" in invalid.stderr
 
 
 def test_progress_previews_and_updates_only_the_requested_task(tmp_path: Path):
@@ -434,6 +461,62 @@ def acceptance_args(root: Path, git) -> tuple[str, ...]:
         "--ticket-items",
         "1",
     )
+
+
+@pytest.fixture
+def handbook_repo(tmp_path, verification_repo):
+    root = Path(__file__).resolve().parents[1]
+    template = tmp_path / handbook.TEMPLATE
+    template.parent.mkdir(parents=True)
+    shutil.copyfile(root / handbook.TEMPLATE, template)
+    (tmp_path / "docs").mkdir()
+    (tmp_path / "docs/00-example.md").write_text(
+        "# 说明\n\n[任务](../planning/tasks/M0.md#m0-02)\n"
+    )
+    for source in handbook.contents(tmp_path):
+        target = tmp_path / source
+        if not target.exists():
+            target.parent.mkdir(parents=True, exist_ok=True)
+            target.write_text(
+                "# Example\n\nSample\n" if source.suffix == ".md" else "name\nvalue\n"
+            )
+    result = run_tool(tmp_path, "handbook")
+    assert result.returncode == 0, result.stderr
+    verification_repo("add", ".")
+    verification_repo("commit", "-qm", "add handbook")
+    return verification_repo
+
+
+def test_handbook_detects_drift_and_refreshes_on_progress(tmp_path, handbook_repo):
+    output = tmp_path / handbook.OUTPUT
+    original = output.read_bytes()
+    assert b'href="#page7-m0-02"' in original
+    source = tmp_path / "README.md"
+    source.write_text("# Updated\n\n<script>alert(1)</script>\n")
+    stale = run_tool(tmp_path, "handbook", "--check")
+    assert stale.returncode != 0 and "make docs" in stale.stderr
+    assert output.read_bytes() == original
+    assert run_tool(tmp_path, "handbook").returncode == 0
+    updated = output.read_text()
+    assert "Updated" in updated and "&lt;script&gt;alert(1)" in updated
+    assert run_tool(tmp_path, "handbook").returncode == 0
+    assert output.read_text() == updated
+    preview = progress(tmp_path, "in-progress", "--dry-run")
+    assert str(handbook.OUTPUT) in preview.stdout and output.read_text() == updated
+    assert progress(tmp_path, "in-progress").returncode == 0
+    assert "<td>进行中</td>" in output.read_text()
+    assert run_tool(tmp_path, "handbook", "--check").returncode == 0
+
+
+def test_accept_commits_handbook_with_new_evidence(tmp_path, handbook_repo):
+    git = handbook_repo
+    result = progress(tmp_path, *acceptance_args(tmp_path, git))
+    assert result.returncode == 0, result.stderr
+    assert git("status", "--porcelain") == ""
+    html = (tmp_path / handbook.OUTPUT).read_text()
+    assert "1/2</b>任务通过" in html
+    assert 'href="docs/verification/M0-02.md">通过</a>' in html
+    assert run_tool(tmp_path, "handbook", "--check").returncode == 0
 
 
 def test_accept_previews_then_commits_only_the_verified_task(

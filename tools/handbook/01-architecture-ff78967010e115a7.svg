@@ -1,0 +1,132 @@
+<svg style="width:665px" role="img" aria-label="流程示意图"
+ viewBox="0.00 0.00 474.78 348.28" xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink">
+<g id="dgpage15-graph0" class="graph" transform="scale(1 1) rotate(0) translate(8.64 339.64)">
+<title>G</title>
+
+<g id="dgpage15-node1" class="node">
+<title>A</title>
+<path fill="#125754" stroke="#125754" d="M209,-331C209,-331 112,-331 112,-331 106,-331 100,-325 100,-319 100,-319 100,-307 100,-307 100,-301 106,-295 112,-295 112,-295 209,-295 209,-295 215,-295 221,-301 221,-307 221,-307 221,-319 221,-319 221,-325 215,-331 209,-331"/>
+<text text-anchor="middle" x="160.5" y="-309.9" font-family="Noto Sans CJK SC, Microsoft YaHei, sans-serif" font-size="12.00" fill="white">CLI / Stdio 适配器</text>
+</g>
+
+<g id="dgpage15-node2" class="node">
+<title>S</title>
+<path fill="#edf7f6" stroke="#99c5c2" d="M340,-272C340,-272 255,-272 255,-272 249,-272 243,-266 243,-260 243,-260 243,-248 243,-248 243,-242 249,-236 255,-236 255,-236 340,-236 340,-236 346,-236 352,-242 352,-248 352,-248 352,-260 352,-260 352,-266 346,-272 340,-272"/>
+<text text-anchor="middle" x="297.5" y="-250.9" font-family="Noto Sans CJK SC, Microsoft YaHei, sans-serif" font-size="12.00" fill="#114d4b">工作区核心服务</text>
+</g>
+
+<g id="dgpage15-edge1" class="edge">
+<title>A&#45;&gt;S</title>
+<path fill="none" stroke="#628e8c" d="M201.6,-294.9C216.91,-288.53 234.41,-281.25 250.22,-274.67"/>
+<polygon fill="#628e8c" stroke="#628e8c" points="251.3,-276.69 256.42,-272.09 249.55,-272.49 251.3,-276.69"/>
+</g>
+
+<g id="dgpage15-node5" class="node">
+<title>D</title>
+<path fill="#edf7f6" stroke="#99c5c2" d="M285,-154C285,-154 236,-154 236,-154 230,-154 224,-148 224,-142 224,-142 224,-130 224,-130 224,-124 230,-118 236,-118 236,-118 285,-118 285,-118 291,-118 297,-124 297,-130 297,-130 297,-142 297,-142 297,-148 291,-154 285,-154"/>
+<text text-anchor="middle" x="260.5" y="-132.9" font-family="Noto Sans CJK SC, Microsoft YaHei, sans-serif" font-size="12.00" fill="#114d4b">应用服务</text>
+</g>
+
+<g id="dgpage15-edge4" class="edge">
+<title>S&#45;&gt;D</title>
+<path fill="none" stroke="#628e8c" d="M290.07,-235.63C287.21,-228.66 284.03,-220.51 281.5,-213 275.66,-195.68 270.2,-175.74 266.31,-160.64"/>
+<polygon fill="#628e8c" stroke="#628e8c" points="268.45,-159.81 264.64,-154.07 264.04,-160.93 268.45,-159.81"/>
+</g>
+
+<g id="dgpage15-node6" class="node">
+<title>E</title>
+<path fill="#edf7f6" stroke="#99c5c2" d="M365,-213C365,-213 304,-213 304,-213 298,-213 292,-207 292,-201 292,-201 292,-189 292,-189 292,-183 298,-177 304,-177 304,-177 365,-177 365,-177 371,-177 377,-183 377,-189 377,-189 377,-201 377,-201 377,-207 371,-213 365,-213"/>
+<text text-anchor="middle" x="334.5" y="-191.9" font-family="Noto Sans CJK SC, Microsoft YaHei, sans-serif" font-size="12.00" fill="#114d4b">可选 Agent</text>
+</g>
+
+<g id="dgpage15-edge5" class="edge">
+<title>S&#45;&gt;E</title>
+<path fill="none" stroke="#628e8c" d="M308.6,-235.9C312.11,-230.49 316.05,-224.42 319.78,-218.68"/>
+<polygon fill="#628e8c" stroke="#628e8c" points="321.78,-219.78 323.41,-213.09 317.96,-217.3 321.78,-219.78"/>
+</g>
+
+<g id="dgpage15-node3" class="node">
+<title>B</title>
+<path fill="#edf7f6" stroke="#99c5c2" d="M341.5,-331C341.5,-331 253.5,-331 253.5,-331 247.5,-331 241.5,-325 241.5,-319 241.5,-319 241.5,-307 241.5,-307 241.5,-301 247.5,-295 253.5,-295 253.5,-295 341.5,-295 341.5,-295 347.5,-295 353.5,-301 353.5,-307 353.5,-307 353.5,-319 353.5,-319 353.5,-325 347.5,-331 341.5,-331"/>
+<text text-anchor="middle" x="297.5" y="-309.9" font-family="Noto Sans CJK SC, Microsoft YaHei, sans-serif" font-size="12.00" fill="#114d4b">本地 Dashboard</text>
+</g>
+
+<g id="dgpage15-edge2" class="edge">
+<title>B&#45;&gt;S</title>
+<path fill="none" stroke="#628e8c" d="M297.5,-294.9C297.5,-289.83 297.5,-284.18 297.5,-278.76"/>
+<polygon fill="#628e8c" stroke="#628e8c" points="299.78,-278.59 297.5,-272.09 295.23,-278.59 299.78,-278.59"/>
+</g>
+
+<g id="dgpage15-node4" class="node">
+<title>C</title>
+<path fill="#edf7f6" stroke="#99c5c2" d="M445.5,-331C445.5,-331 385.5,-331 385.5,-331 379.5,-331 373.5,-325 373.5,-319 373.5,-319 373.5,-307 373.5,-307 373.5,-301 379.5,-295 385.5,-295 385.5,-295 445.5,-295 445.5,-295 451.5,-295 457.5,-301 457.5,-307 457.5,-307 457.5,-319 457.5,-319 457.5,-325 451.5,-331 445.5,-331"/>
+<text text-anchor="middle" x="415.5" y="-309.9" font-family="Noto Sans CJK SC, Microsoft YaHei, sans-serif" font-size="12.00" fill="#114d4b">HTTP MCP</text>
+</g>
+
+<g id="dgpage15-edge3" class="edge">
+<title>C&#45;&gt;S</title>
+<path fill="none" stroke="#628e8c" d="M380.1,-294.9C367.14,-288.64 352.38,-281.51 338.95,-275.02"/>
+<polygon fill="#628e8c" stroke="#628e8c" points="339.72,-272.87 332.88,-272.09 337.74,-276.97 339.72,-272.87"/>
+</g>
+
+<g id="dgpage15-node7" class="node">
+<title>F</title>
+<path fill="#edf7f6" stroke="#99c5c2" d="M307.5,-95C307.5,-95 179.5,-95 179.5,-95 173.5,-95 167.5,-89 167.5,-83 167.5,-83 167.5,-71 167.5,-71 167.5,-65 173.5,-59 179.5,-59 179.5,-59 307.5,-59 307.5,-59 313.5,-59 319.5,-65 319.5,-71 319.5,-71 319.5,-83 319.5,-83 319.5,-89 313.5,-95 307.5,-95"/>
+<text text-anchor="middle" x="243.5" y="-73.9" font-family="Noto Sans CJK SC, Microsoft YaHei, sans-serif" font-size="12.00" fill="#114d4b">摄取 / 检索 / 生成 / 评估</text>
+</g>
+
+<g id="dgpage15-edge7" class="edge">
+<title>D&#45;&gt;F</title>
+<path fill="none" stroke="#628e8c" d="M255.4,-117.9C253.85,-112.71 252.13,-106.92 250.48,-101.4"/>
+<polygon fill="#628e8c" stroke="#628e8c" points="252.63,-100.67 248.6,-95.09 248.27,-101.97 252.63,-100.67"/>
+</g>
+
+<g id="dgpage15-edge6" class="edge">
+<title>E&#45;&gt;D</title>
+<path fill="none" stroke="#628e8c" d="M312.3,-176.9C304.69,-171.04 296.08,-164.4 288.09,-158.25"/>
+<polygon fill="#628e8c" stroke="#628e8c" points="289.22,-156.25 282.69,-154.09 286.45,-159.86 289.22,-156.25"/>
+</g>
+
+<g id="dgpage15-node10" class="node">
+<title>I</title>
+<path fill="#fbf2e5" stroke="#e1c092" d="M343.5,-36C343.5,-36 249.5,-36 249.5,-36 243.5,-36 237.5,-30 237.5,-24 237.5,-24 237.5,-12 237.5,-12 237.5,-6 243.5,0 249.5,0 249.5,0 343.5,0 343.5,0 349.5,0 355.5,-6 355.5,-12 355.5,-12 355.5,-24 355.5,-24 355.5,-30 349.5,-36 343.5,-36"/>
+<text text-anchor="middle" x="296.5" y="-14.9" font-family="Noto Sans CJK SC, Microsoft YaHei, sans-serif" font-size="12.00" fill="#7b531c">事件分发与 Trace</text>
+</g>
+
+<g id="dgpage15-edge11" class="edge">
+<title>E&#45;&gt;I</title>
+<path fill="none" stroke="#628e8c" stroke-dasharray="5,2" d="M337.29,-176.68C340.8,-150.3 344.67,-98.9 329.5,-59 327.1,-52.69 323.27,-46.64 319.06,-41.25"/>
+<polygon fill="#628e8c" stroke="#628e8c" points="320.67,-39.62 314.76,-36.08 317.17,-42.53 320.67,-39.62"/>
+</g>
+
+<g id="dgpage15-node8" class="node">
+<title>G</title>
+<path fill="#edf7f6" stroke="#99c5c2" d="M178,-36C178,-36 129,-36 129,-36 123,-36 117,-30 117,-24 117,-24 117,-12 117,-12 117,-6 123,0 129,0 129,0 178,0 178,0 184,0 190,-6 190,-12 190,-12 190,-24 190,-24 190,-30 184,-36 178,-36"/>
+<text text-anchor="middle" x="153.5" y="-14.9" font-family="Noto Sans CJK SC, Microsoft YaHei, sans-serif" font-size="12.00" fill="#114d4b">组件接口</text>
+</g>
+
+<g id="dgpage15-edge8" class="edge">
+<title>F&#45;&gt;G</title>
+<path fill="none" stroke="#628e8c" d="M216.5,-58.9C206.97,-52.87 196.17,-46.02 186.22,-39.72"/>
+<polygon fill="#628e8c" stroke="#628e8c" points="187.19,-37.65 180.48,-36.09 184.76,-41.49 187.19,-37.65"/>
+</g>
+
+<g id="dgpage15-edge10" class="edge">
+<title>F&#45;&gt;I</title>
+<path fill="none" stroke="#628e8c" stroke-dasharray="5,2" d="M259.4,-58.9C264.64,-53.26 270.55,-46.91 276.07,-40.97"/>
+<polygon fill="#628e8c" stroke="#628e8c" points="277.85,-42.4 280.61,-36.09 274.52,-39.3 277.85,-42.4"/>
+</g>
+
+<g id="dgpage15-node9" class="node">
+<title>H</title>
+<path fill="#edf7f6" stroke="#99c5c2" d="M135,-95C135,-95 12,-95 12,-95 6,-95 0,-89 0,-83 0,-83 0,-71 0,-71 0,-65 6,-59 12,-59 12,-59 135,-59 135,-59 141,-59 147,-65 147,-71 147,-71 147,-83 147,-83 147,-89 141,-95 135,-95"/>
+<text text-anchor="middle" x="73.5" y="-73.9" font-family="Noto Sans CJK SC, Microsoft YaHei, sans-serif" font-size="12.00" fill="#114d4b">Provider 与存储适配器</text>
+</g>
+
+<g id="dgpage15-edge9" class="edge">
+<title>H&#45;&gt;G</title>
+<path fill="none" stroke="#628e8c" stroke-dasharray="5,2" d="M97.5,-58.9C105.89,-52.92 115.4,-46.15 124.17,-39.9"/>
+<polygon fill="#628e8c" stroke="#628e8c" points="125.54,-41.71 129.51,-36.09 122.9,-38.01 125.54,-41.71"/>
+</g>
+</g>
+</svg>
