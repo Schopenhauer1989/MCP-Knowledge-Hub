@@ -6,7 +6,7 @@
 
 Status: ready-for-agent
 
-Progress: in-progress
+Progress: verifying
 
 **原任务**　M1-06 · 交付单路检索与引用回查　｜　**模块规格**　06、10
 
