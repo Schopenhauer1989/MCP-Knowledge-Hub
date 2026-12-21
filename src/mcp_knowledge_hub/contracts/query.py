@@ -2,6 +2,7 @@ from typing import Self
 
 from pydantic import (
     Field,
+    NonNegativeInt,
     PositiveInt,
     field_validator,
     model_validator,
@@ -68,15 +69,41 @@ class ContextItem(Excerpt):
         return self._verify(version, self.text)
 
 
-class QueryResult(Contract):
+class ContextResult(Contract):
+    trace_id: str
+    snapshot_id: str
+    items: tuple[ContextItem, ...]
+    tokens_used: NonNegativeInt
+
+
+class RetrievalResult(Contract):
     trace_id: str
     snapshot_id: str
     status: str = Field(pattern=r"\S")
     candidates: tuple[Candidate, ...]
-    context: tuple[ContextItem, ...]
     warnings: tuple[str, ...] = ()
     failed_routes: FrozenMap[str] = Field(default_factory=dict, validate_default=True)
     evaluation_eligible: bool = True
+
+
+class QueryResult(RetrievalResult):
+    context: tuple[ContextItem, ...]
+    tokens_used: NonNegativeInt = 0
+
+    @property
+    def retrieval(self) -> RetrievalResult:
+        return RetrievalResult(
+            **{key: getattr(self, key) for key in RetrievalResult.model_fields}
+        )
+
+    @property
+    def context_result(self) -> ContextResult:
+        return ContextResult(
+            trace_id=self.trace_id,
+            snapshot_id=self.snapshot_id,
+            items=self.context,
+            tokens_used=self.tokens_used,
+        )
 
     @model_validator(mode="after")
     def check_evidence_versions(self) -> Self:

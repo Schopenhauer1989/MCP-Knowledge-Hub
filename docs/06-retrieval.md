@@ -32,7 +32,7 @@ flowchart TD
 
 ## 本地重排
 
-[独立示例](../examples/check_rerank.py) 将[重排模块](../examples/rerank.yaml)与 local Profile 合并。使用 `registry.reranker().rerank(query, candidates, texts=..., context=..., parent=...)`，传入已排序的候选、同一快照内按 Chunk ID 索引的正文、执行上下文与父 Span。当前只支持独立调用，`search` 尚未接入。
+[独立示例](../examples/check_rerank.py) 将[重排模块](../examples/rerank.yaml)与 local Profile 合并。使用 `registry.reranker().rerank(query, candidates, texts=..., context=..., parent=...)`，传入已排序的候选、同一快照内按 Chunk ID 索引的正文、执行上下文与父 Span。启用重排后，`search` 自动将同一快照的候选原文送入重排器。回退时查询状态为 `degraded`，`warnings` 包含重排错误码。
 
 - 关闭时返回 `skipped`，直接透传全部候选。启用时空输入成功，无需加载模型。
 - Cross-Encoder 在 CPU 上按 `batch_size` 对问题与正文配对，合计超过 512 tokens 时优先截短较长的一侧。按原始 logit 降序全局排序，同分沿用输入顺序，最后应用 `top_k`。返回的 `stage_rank` 是新名次，`extensions.rerank` 保存 `original_rank` 和 `score`。阶段结束事件的 `rerank.hits` 包含全部名次，被剔除项标记 `drop_reason=top_k`。
@@ -62,6 +62,16 @@ hub="$root/.venv/bin/knowledge-hub"
 `--filter` 支持 `source_key`、`source_id`、`document_id`、`document_version_id` 和 `chunk_id` 精确匹配。不同字段可重复使用该选项，条件取交集。Python 调用通过 `Registry.search(..., filters={"source_key": "guide.md"})` 传入。路线开始事件的 `filter_sources` 只记录字段与来源，省略值。
 
 `retrieval.execution` 可设为 `serial`。各路的 `timeout_ms` 从各自启动时算起，Dense 包含问题编码。超时后丢弃迟到结果，无法中断的本地调用可能延迟资源关闭。用路线的 `required` 和 `retrieval.min_successful_routes` 指定成功要求。降级响应的 `failed_routes` 映射路线名到错误码。默认 `evaluation.strict_routes` 使这类结果的 `evaluation_eligible` 为假，评估时单列。
+
+## 可见证据与回读
+
+`Registry.search` 成功或降级时返回 `QueryResult`。用 `result.retrieval` 取得排序后的 `RetrievalResult`，用 `result.context_result` 取得含 `items` 和 `tokens_used` 的 `ContextResult`。两者共享 `snapshot_id` 和根 `trace_id`。CLI 分别输出 `candidates`、`context` 和 `tokens_used`。
+
+同版区间通过重叠相连时合为一条证据，取最高排名决定装入顺序，内部按原文顺序展示。`chunk_ids` 记录合并前的所有贡献者。计算覆盖范围只使用最终的 `source_ranges`。将 `evidence_id` 原样传给 `read`，可复读同一版的可见前缀。
+
+按 `retrieval.context.top_k` 和 `max_tokens` 限制输出。Token 消耗为各条可见原文单独编码后的总和，使用当前 Embedding 分词器，排除模型特殊 Token、增强标题和引用元数据。测试用 fixed-vector 每码点计一个 Token。截断时以可容纳的 Token 结束位置裁剪原文，再对前缀重新计数。
+
+在 `trace show` 中按 Chunk ID 对照融合与重排的 `drop_reason`。`context.hits` 每组列出合并的 Chunk ID 和实际消耗。无 `rank` 表示未装入，`truncated` 表示只装入前缀，`reason` 区分条数上限和 Token 不足。
 
 ## 可解释性验收
 

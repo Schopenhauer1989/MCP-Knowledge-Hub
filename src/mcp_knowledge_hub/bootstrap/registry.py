@@ -307,8 +307,6 @@ class Registry(AbstractContextManager["Registry"]):
 
         retrieval = self._config.retrieval
         routes, tokenizer = self._retrieval_routes()
-        if retrieval.reranker.enabled:
-            raise ConfigError("retrieval.reranker", "reranking is not supported")
         try:
             conditions = SearchFilters.model_validate(
                 {} if filters is None else filters
@@ -328,7 +326,9 @@ class Registry(AbstractContextManager["Registry"]):
             ),
             tokenizer,
             build_fusion(self._config),
+            self.reranker() if retrieval.reranker.enabled else None,
             retrieval.context.top_k,
+            retrieval.context.max_tokens,
             retrieval.allowed_collections,
             conditions,
             Tracer(config_fingerprint=self._config.fingerprint)

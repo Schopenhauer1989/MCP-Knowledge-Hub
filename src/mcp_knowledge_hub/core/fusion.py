@@ -2,7 +2,6 @@ from collections import defaultdict
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 from fractions import Fraction
-from heapq import nsmallest
 
 from ..contracts import Candidate
 
@@ -22,6 +21,12 @@ class ReciprocalRankFusion:
     def fuse(
         self, routes: Mapping[str, Sequence[Candidate]], limit: int | None = None
     ) -> tuple[Candidate, ...]:
+        count = self.top_k if limit is None else min(limit, self.top_k)
+        return self.rank_all(routes)[: max(0, count)]
+
+    def rank_all(
+        self, routes: Mapping[str, Sequence[Candidate]]
+    ) -> tuple[Candidate, ...]:
         matches: dict[str, dict[str, _RouteHit]] = defaultdict(dict)
         for route, hits in routes.items():
             for hit in hits:
@@ -39,11 +44,8 @@ class ReciprocalRankFusion:
             best_rank = min(hit.rank for hit in hits.values())
             ordered.append((-total, best_rank, chunk_id))
 
-        count = self.top_k if limit is None else min(limit, self.top_k)
         result = []
-        for rank, (negative_total, _, chunk_id) in enumerate(
-            nsmallest(count, ordered), 1
-        ):
+        for rank, (negative_total, _, chunk_id) in enumerate(sorted(ordered), 1):
             hits = matches[chunk_id]
             contributions = {
                 route: float(hit.contribution) for route, hit in hits.items()

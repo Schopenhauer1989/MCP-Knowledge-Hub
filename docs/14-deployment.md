@@ -84,7 +84,7 @@ trace=$(python3 -c 'import json; print(json.load(open("result.json"))["trace_id"
 "$hub" trace show "$trace"
 ```
 
-`candidates` 按单路名次或融合名次列出分数，`context` 按 `retrieval.context.top_k` 返回完整片段。用 `chunk_ids` 对照候选。回读遵循[原文区间约定](04-data-models.md#文本与引用)。引用绑定已发布的切分产物，源版本不可用时返回 `EVIDENCE_UNAVAILABLE`。
+用 `chunk_ids` 将 `context` 中的[可见证据](06-retrieval.md#可见证据与回读)与 `candidates` 中的排序候选对照。回读遵循[原文区间约定](04-data-models.md#文本与引用)。引用绑定已发布的切分产物，源版本不可用时返回 `EVIDENCE_UNAVAILABLE`。
 
 本地配置的 `retrieval.allowed_collections` 可限制搜索和回读范围。省略时允许工作区内所有集合，空列表拒绝全部访问。每次调用按当前配置检查，超出范围返回 `ACCESS_DENIED`。这项限制依赖本机配置和文件系统访问权。
 

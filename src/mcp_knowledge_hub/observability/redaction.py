@@ -71,6 +71,7 @@ def safe_event(event: TraceEvent) -> TraceEvent:
         dense=event.dense,
         bm25=event.bm25,
         fusion=event.fusion,
+        context=event.context,
         rerank=rerank,
         ingest=event.ingest,
         config_fingerprint=event.config_fingerprint,

@@ -22,6 +22,7 @@ from ..contracts import (
     TraceEvent,
 )
 from ..contracts.execution import (
+    ContextProgress,
     FilterSources,
     FusionHit,
     IngestProgress,
@@ -85,6 +86,7 @@ class _Execution:
         bm25: RouteProgress | None = None,
         fusion: tuple[FusionHit, ...] | None = None,
         rerank: RerankProgress | None = None,
+        context: ContextProgress | None = None,
         ingest: IngestProgress | None = None,
     ) -> None:
         self.seq += 1
@@ -95,6 +97,7 @@ class _Execution:
                 bm25=bm25,
                 fusion=fusion,
                 rerank=rerank,
+                context=context,
                 ingest=ingest,
                 incomplete=self.incomplete,
                 config_fingerprint=self.config_fingerprint,
@@ -127,6 +130,11 @@ class Span:
         self._fusion: tuple[FusionHit, ...] | None = None
         self._rerank: RerankProgress | None = None
 
+        self._context: ContextProgress | None = None
+
+    def record_context(self, progress: ContextProgress) -> None:
+        self._context = progress
+
     def record_rerank(self, ranked: list[tuple[Candidate, float]], top_k: int) -> None:
         if self._execution is not None:
             with self._execution.observe():
@@ -144,7 +152,7 @@ class Span:
                     ),
                 )
 
-    def record_fusion(self, candidates: tuple[Candidate, ...]) -> None:
+    def record_fusion(self, candidates: tuple[Candidate, ...], top_k: int) -> None:
         if self._execution is not None:
             with self._execution.observe():
                 self._fusion = tuple(
@@ -152,6 +160,7 @@ class Span:
                         {
                             "chunk_id": c.chunk_id,
                             "rank": c.stage_rank,
+                            "drop_reason": "top_k" if c.stage_rank > top_k else None,
                             **c.extensions["rrf"],
                         }
                     )
@@ -245,6 +254,7 @@ class Span:
                     bm25=child._route if stage == "bm25" else None,
                     fusion=child._fusion,
                     rerank=child._rerank,
+                    context=child._context,
                     component_version=component_version,
                 )
 

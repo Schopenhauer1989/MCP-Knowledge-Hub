@@ -1,5 +1,5 @@
 from threading import Event
-from typing import Literal, Self
+from typing import Annotated, Literal, Self
 
 from pydantic import (
     AwareDatetime,
@@ -36,8 +36,25 @@ class IngestProgress(Contract):
     reason: SkipReason | None = None
 
 
+type ChunkId = Annotated[str, Field(pattern=r"^[a-f0-9]{64}$")]
+
+
+class ContextHit(Contract):
+    chunk_ids: tuple[ChunkId, ...] = Field(min_length=1)
+    rank: int | None = Field(default=None, gt=0)
+    tokens_used: NonNegativeInt = 0
+    truncated: bool = False
+    reason: Literal["top_k", "max_tokens"] | None = None
+
+
+class ContextProgress(Contract):
+    top_k: int = Field(gt=0)
+    max_tokens: int = Field(gt=0)
+    hits: tuple[ContextHit, ...]
+
+
 class RouteHit(Contract):
-    chunk_id: str = Field(pattern=r"^[a-f0-9]{64}$")
+    chunk_id: ChunkId
     rank: int = Field(gt=0)
     score: float
 
@@ -64,6 +81,7 @@ class RerankProgress(Contract):
 
 
 class FusionHit(RouteHit):
+    drop_reason: Literal["top_k"] | None = None
     contributions: FrozenMap[float]
 
     @model_validator(mode="after")
@@ -89,6 +107,7 @@ class TraceEvent(Contract):
             raise ValueError("Unknown filter")
         return sources
 
+    context: ContextProgress | None = None
     bm25: RouteProgress | None = None
     fusion: tuple[FusionHit, ...] | None = None
     rerank: RerankProgress | None = None

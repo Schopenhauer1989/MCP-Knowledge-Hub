@@ -386,3 +386,95 @@ def test_snapshot_read_failure_has_safe_root_terminal_event(cli, monkeypatch):
     assert result["code"] == "STORE_FAILURE"
     assert result["stage"] == "snapshot"
     assert cli("trace", "show", result["trace_id"])["status"] == "failed"
+
+
+@pytest.mark.parametrize(
+    "top_k,budget,visible,cost,reason",
+    [
+        (1, 20, 1, 10, "top_k"),
+        (2, 10, 1, 10, "max_tokens"),
+        (2, 13, 2, 13, "max_tokens"),
+        (5, 20, 2, 20, None),
+    ],
+)
+def test_trace_show_accounts_for_merged_and_clipped_evidence(
+    cli, monkeypatch, top_k, budget, visible, cost, reason
+):
+    monkeypatch.setenv("MKH__INGESTION__SPLITTER__CHUNK_SIZE", "5")
+    monkeypatch.setenv("MKH__INGESTION__SPLITTER__OVERLAP", "2")
+    monkeypatch.setenv("MKH__RETRIEVAL__CONTEXT__TOP_K", str(top_k))
+    monkeypatch.setenv("MKH__RETRIEVAL__CONTEXT__MAX_TOKENS", str(budget))
+    Path("input").mkdir()
+    text = "甲乙🙂丁戊己庚辛壬癸"
+    for name in ("guide.txt", "copy.txt"):
+        Path("input", name).write_text(text)
+    cli("ingest", "input")
+    result = cli("search", "庚辛")
+    assert len(result["context"]) == visible
+    assert result["tokens_used"] == cost
+    assert result["context"][0]["text"] == text
+    assert not result["context"][0]["truncated"]
+    if budget == 13:
+        clipped = result["context"][1]
+        assert clipped["text"] == "甲乙🙂"
+        assert clipped["truncated"]
+        assert clipped["source_ranges"][0]["end"] == 3
+        assert cli("read", clipped["evidence_id"]) == clipped
+    trace = cli("trace", "show", result["trace_id"])
+    assert text not in json.dumps(trace, ensure_ascii=False)
+    event = next(
+        e for e in trace["events"] if e["stage"] == "context" and e["kind"] == "success"
+    )
+    progress = event["context"]
+    assert progress["top_k"] == top_k and progress["max_tokens"] == budget
+    first, second = progress["hits"]
+    assert first["chunk_ids"] == result["context"][0]["chunk_ids"]
+    assert len(first["chunk_ids"]) == len(second["chunk_ids"]) == 3
+    assert first["tokens_used"] == 10
+    assert second["tokens_used"] == cost - 10
+    assert second.get("reason") == reason
+    assert second["truncated"] == (budget == 13)
+    assert second.get("rank") == (2 if visible == 2 else None)
+
+
+def test_trace_show_follows_each_candidate_to_its_first_cutoff(cli, monkeypatch):
+    from contextlib import nullcontext
+
+    from mcp_knowledge_hub.plugins import cross_encoder
+
+    path = Path("config.yaml")
+    data = yaml.safe_load(path.read_text())
+    module = yaml.safe_load((EXAMPLES / "rerank.yaml").read_text())
+    for key in ("active", "providers", "models"):
+        data[key].update(module[key])
+    data["retrieval"] = {
+        "fusion": {"top_k": 3},
+        "reranker": {"enabled": True, "top_k": 2},
+        "context": {"top_k": 1},
+    }
+    path.write_text(yaml.safe_dump(data))
+    monkeypatch.setattr(
+        cross_encoder,
+        "load",
+        lambda cache: nullcontext(lambda query, batch: [1.0, 2.0, 3.0]),
+    )
+    Path("input").mkdir()
+    for i in range(4):
+        Path(f"input/{i}.txt").write_text(f"match {i}")
+    cli("ingest", "input")
+    result = cli("search", "match")
+    trace = cli("trace", "show", result["trace_id"])
+    ends = {e["stage"]: e for e in trace["events"] if e["kind"] == "success"}
+    a, b, c, d = ends["fusion"]["fusion"]
+    assert d["drop_reason"] == "top_k" and d["rank"] == 4
+    ranked = ends["rerank"]["rerank"]["hits"]
+    assert [(h["chunk_id"], h["original_rank"], h["rank"]) for h in ranked] == [
+        (c["chunk_id"], 3, 1),
+        (b["chunk_id"], 2, 2),
+        (a["chunk_id"], 1, 3),
+    ]
+    assert ranked[-1]["drop_reason"] == "top_k"
+    kept, dropped = ends["context"]["context"]["hits"]
+    assert kept["chunk_ids"] == [c["chunk_id"]] == result["context"][0]["chunk_ids"]
+    assert dropped["chunk_ids"] == [b["chunk_id"]]
+    assert dropped["reason"] == "top_k"

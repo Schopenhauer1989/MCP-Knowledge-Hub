@@ -1,11 +1,9 @@
 from concurrent.futures import ThreadPoolExecutor
-from dataclasses import dataclass
 from typing import Literal, Protocol
 from uuid import uuid4
 
 from ..contracts import (
     Candidate,
-    Chunk,
     ContextItem,
     ContractError,
     EmbeddingSpace,
@@ -14,48 +12,25 @@ from ..contracts import (
     Query,
     QueryResult,
 )
+from ..contracts.embedding import ModelUnavailable
+from ..contracts.execution import ContextHit, ContextProgress
 from ..contracts.query import SearchFilters
-from ..contracts.storage import Snapshot, SnapshotMember
+from ..contracts.storage import Snapshot
 from ..core.bm25 import Tokenizer
+from ..core.evidence import EvidenceId, clip_item, excerpt, groups
 from ..core.fusion import ReciprocalRankFusion
 from ..infrastructure.workspace import Workspace
 from ..observability import EventDispatcher, NoOpTracer, Span, Tracer
+from .reranking import Reranker
 from .routes import Deadline, RetrievalPolicy, Route
 
 
 class QueryEncoder(Protocol):
+    def fit_prefix(self, text: str, max_tokens: int) -> tuple[int, int]: ...
+
     def embed_query(
         self, text: str, context: ExecutionContext, *, expected_space: EmbeddingSpace
     ) -> EmbeddingVector | ContractError: ...
-
-
-@dataclass(frozen=True)
-class EvidenceId:
-    set_id: str
-    chunk_id: str
-
-    def __str__(self) -> str:
-        return f"{self.set_id}:{self.chunk_id}"
-
-    @classmethod
-    def parse(cls, value: str) -> "EvidenceId":
-        set_id, chunk_id = value.split(":")
-        return cls(set_id, chunk_id)
-
-
-def excerpt(member: SnapshotMember, chunk: Chunk) -> ContextItem:
-    path = chunk.metadata.get("heading_path")
-    title = " / ".join(str(part) for part in path) if isinstance(path, tuple) else ""
-    return ContextItem(
-        evidence_id=str(EvidenceId(chunk.chunk_set_id, chunk.id)),
-        collection_id=member.document.collection_id,
-        title=title or member.document.source_key,
-        document_version_id=chunk.document_version_id,
-        source_ranges=chunk.source_ranges,
-        chunk_ids=(chunk.id,),
-        text=chunk.original_text,
-        truncated=False,
-    )
 
 
 def check_access(
@@ -81,11 +56,16 @@ def read_evidence(
         member = workspace.manifest.published_member(ref.set_id)
         if denied := check_access(member.document.collection_id, allowed, trace_id):
             return denied
-        chunk = next(c for c in member.chunk_set.chunks if c.id == ref.chunk_id)
-        item = excerpt(member, chunk)
+        chunks = {c.id: c for c in member.chunk_set.chunks}
+        if len(set(ref.chunk_ids)) != len(ref.chunk_ids):
+            raise ValueError("Repeated chunk")
+        group = tuple(chunks[key] for key in ref.chunk_ids)
+        if len(groups(group)) != 1:
+            raise ValueError("Disconnected evidence")
+        item = excerpt(member, group, ref.length)
         item.verify_source(workspace.manifest.read_version(item.document_version_id))
         return item
-    except (KeyError, ValueError, OSError, StopIteration):
+    except (KeyError, ValueError, OSError):
         return ContractError(
             code="EVIDENCE_UNAVAILABLE",
             stage="read",
@@ -133,7 +113,9 @@ def search(
     policy: RetrievalPolicy,
     tokenizer: Tokenizer | None,
     fusion: ReciprocalRankFusion,
+    reranker: Reranker | None,
     context_limit: int,
+    max_tokens: int,
     allowed: list[str] | None,
     filters: SearchFilters,
     tracer: Tracer | NoOpTracer,
@@ -268,24 +250,90 @@ def search(
             )
 
         def fuse(span: Span):
-            merged = fusion.fuse(successful)
-            span.record_fusion(merged)
-            return merged
+            merged = fusion.rank_all(successful)
+            span.record_fusion(merged, fusion.top_k)
+            return merged[: fusion.top_k]
 
         candidates = root.run("fusion", fuse) if hybrid else successful["dense"]
-        return root.run(
-            "context",
-            lambda _: QueryResult(
+        warnings = ()
+        if reranker is not None:
+            ranked = reranker.rerank(
+                normalized,
+                candidates,
+                texts={
+                    c.chunk_id: chunks[c.chunk_id][1].original_text for c in candidates
+                },
+                context=context,
+                parent=root,
+            )
+            if isinstance(ranked, ContractError):
+                return ranked
+            candidates = ranked.candidates
+            if ranked.error:
+                warnings = (f"rerank: {ranked.error.code}",)
+        degraded = bool(failures or warnings)
+
+        def assemble(span: Span):
+            hits = []
+            items = []
+            remaining = max_tokens
+            for group in groups(chunks[c.chunk_id][1] for c in candidates):
+                if len(items) >= context_limit or not remaining:
+                    hits.append(
+                        ContextHit(
+                            chunk_ids=tuple(c.id for c in group),
+                            reason="top_k"
+                            if len(items) >= context_limit
+                            else "max_tokens",
+                        )
+                    )
+                    continue
+                item = excerpt(chunks[group[0].id][0], group)
+                try:
+                    length, cost = encoder.fit_prefix(item.text, remaining)
+                except ModelUnavailable:
+                    return ContractError(
+                        code="MODEL_UNAVAILABLE",
+                        stage="context",
+                        retryable=False,
+                        trace_id=trace_id,
+                        safe_message="Context tokenizer unavailable",
+                    )
+                if length == 0:
+                    hits.append(
+                        ContextHit(chunk_ids=item.chunk_ids, reason="max_tokens")
+                    )
+                    continue
+                if length < len(item.text):
+                    item = clip_item(item, length)
+                remaining -= cost
+                items.append(item)
+                hits.append(
+                    ContextHit(
+                        chunk_ids=item.chunk_ids,
+                        rank=len(items),
+                        tokens_used=cost,
+                        truncated=item.truncated,
+                        reason="max_tokens" if item.truncated else None,
+                    )
+                )
+            span.record_context(
+                ContextProgress(
+                    top_k=context_limit, max_tokens=max_tokens, hits=tuple(hits)
+                )
+            )
+            return QueryResult(
                 trace_id=trace_id,
                 snapshot_id=build.generation,
-                status="degraded" if failures else "success",
+                status="degraded" if degraded else "success",
+                warnings=warnings,
                 failed_routes={name: error.code for name, error in failures.items()},
-                evaluation_eligible=not (failures and policy.strict_routes),
+                evaluation_eligible=not (degraded and policy.strict_routes),
                 candidates=candidates,
-                context=tuple(
-                    excerpt(*chunks[c.chunk_id]) for c in candidates[:context_limit]
-                ),
-            ),
-        )
+                context=tuple(items),
+                tokens_used=max_tokens - remaining,
+            )
+
+        return root.run("context", assemble)
 
     return tracer.trace(context, dispatcher, execute, query=original)

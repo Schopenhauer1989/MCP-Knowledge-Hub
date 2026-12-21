@@ -101,6 +101,18 @@ SAMPLES: dict[type[BaseModel], dict[str, Any]] = {
     c.Candidate: CANDIDATE,
     c.ContextItem: ITEM,
     c.Query: {"text": "查找", "collection_id": "demo", "snapshot_id": "s1"},
+    c.ContextResult: {
+        "trace_id": "t",
+        "snapshot_id": "s1",
+        "items": [ITEM],
+        "tokens_used": 1,
+    },
+    c.RetrievalResult: {
+        "trace_id": "t",
+        "snapshot_id": "s1",
+        "status": "success",
+        "candidates": [CANDIDATE],
+    },
     c.QueryResult: {
         "trace_id": "t",
         "snapshot_id": "s1",

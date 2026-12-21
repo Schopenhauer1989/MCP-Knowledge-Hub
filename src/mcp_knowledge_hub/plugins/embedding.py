@@ -225,3 +225,16 @@ class Embedding:
         if self.tokenizer is None:
             return len(text)
         return len(self.tokenizer.encode(text, add_special_tokens=add_special_tokens))
+
+    def fit_prefix(self, text: str, max_tokens: int) -> tuple[int, int]:
+        if self.tokenizer is None:
+            length = min(max_tokens, len(text))
+            return length, length
+        encoded = self.tokenizer.encode(text, add_special_tokens=False)
+        if len(encoded) <= max_tokens:
+            return len(text), len(encoded)
+        for _, end in reversed(encoded.offsets[:max_tokens]):
+            cost = self.count(text[:end], add_special_tokens=False)
+            if cost <= max_tokens:
+                return end, cost
+        return 0, 0
