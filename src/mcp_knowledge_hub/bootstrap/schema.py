@@ -103,7 +103,7 @@ class Route(Settings):
 
 
 class Fusion(Settings):
-    provider: str = "rrf"
+    provider: Literal["rrf"] = "rrf"
     rank_constant: PositiveInt = 60
     top_k: PositiveInt = 20
 

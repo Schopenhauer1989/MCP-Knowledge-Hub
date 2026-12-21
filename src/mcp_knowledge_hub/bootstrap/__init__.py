@@ -5,6 +5,7 @@ from typing import TYPE_CHECKING, Any
 
 from pydantic import ValidationError
 
+from ..core.fusion import ReciprocalRankFusion
 from ..core.splitting import Splitter, TokenCounter
 from .registry import Registry as Registry
 from .schema import Config
@@ -146,3 +147,8 @@ def build_tokenizer(config: Config) -> "MixedTokenizer":
         )
     except TokenizerUnavailable as exc:
         raise ConfigError(f"retrieval.routes.{index}.tokenizer", str(exc)) from None
+
+
+def build_fusion(config: Config) -> ReciprocalRankFusion:
+    settings = config.retrieval.fusion
+    return ReciprocalRankFusion(settings.rank_constant, settings.top_k)

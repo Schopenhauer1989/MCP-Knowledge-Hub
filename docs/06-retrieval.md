@@ -24,6 +24,12 @@ flowchart TD
 5. 重排器只重排已输入的候选。LLM 返回未知 ID、重复 ID 或丢项时校验失败，按配置明确报错或退回融合排序并标记降级，保留原始排名。
 6. 对同一文档版本的重叠范围求并集，保留全部来源 ID。按最高优先候选排序，在上下文条数及 Token 双预算内装入。相同文本来自不同来源时保留来源清单。截断内容必须同步裁剪引用区间。预算用尽时标注删减原因。
 
+## RRF 融合
+
+调用 `build_fusion(config).fuse(routes, limit)` 时，调用方负责固定快照。`routes` 将路线名映射到该路的候选序列，名称与候选的 `route_ranks` 和 `scores` 中的键一致。省略 `limit` 时使用 `retrieval.fusion.top_k`，显式传入只能缩小上限。
+
+融合后的 `stage_rank` 是新名次，`route_ranks` 和 `scores` 保留各路最佳位置及其原始分数。读取 `extensions["rrf"]` 中的 `contributions` 和 `score` 可复核各路贡献与总分。排序用精确分数判定并列，输出浮点数，避免舍入误差改变并列顺序。
+
 ## 单路 BM25
 
 在 BM25 路线的 `tokenizer` 选择 `cjk_mixed`（默认）、`jieba`（安装 `zh` 扩展）或 `sudachipy`（安装 `ja` 扩展，含核心词典）。缺少所选插件依赖时组装失败。显式配置 `tokenizer_fallback: cjk_mixed` 可允许回退并记录警告。通过 `build_tokenizer(config)` 返回的 `requested` 与 `effective` 核对实际选择。专用分词只处理连续的中日文，英文与标识符统一忽略大小写。
