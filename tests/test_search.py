@@ -13,12 +13,14 @@ EXAMPLES = Path(__file__).resolve().parents[1] / "examples"
 QUESTION = "演示服务发生超时时最多重试几次？"
 
 
-def configure(root: Path, *, model: Path | None = None):
+def configure(root: Path, *, model: Path | None = None, hybrid: bool = False):
     config = yaml.safe_load(DEFAULT_PROFILE)
     if model is not None:
         config.update(yaml.safe_load(model.read_text()))
     else:
         config["providers"]["vector_store"]["isolated"]["provider"] = "chroma"
+    if hybrid:
+        config.pop("retrieval", None)
     config["workspace"] = "data"
     (root / "config.yaml").write_text(yaml.safe_dump(config))
 
@@ -75,6 +77,44 @@ def test_offline_search_pins_published_snapshot_and_ranks_guide(
     assert dense["hits"][0]["chunk_id"] == first["chunk_id"]
 
 
+def test_offline_hybrid_search_filters_both_routes_across_restarts(
+    tmp_path: Path, local_model: Path
+):
+    configure(tmp_path, model=local_model, hybrid=True)
+    report = invoke(tmp_path, "ingest", str(EXAMPLES / "corpus"))
+    assert report["status"] == "published" and report["loaded"] == 2
+
+    result = invoke(tmp_path, "search", QUESTION, "--filter", "source_key=guide.md")
+    assert result["status"] == "success"
+    assert result["snapshot_id"] == report["generation"]
+    first = result["candidates"][0]
+    assert first["route_ranks"] == {"dense": 1, "bm25": 1}
+    assert first["extensions"]["rrf"]["contributions"] == {
+        "dense": 1 / 61,
+        "bm25": 1 / 61,
+    }
+    assert all(
+        item["title"].startswith("演示服务使用手册") for item in result["context"]
+    )
+    item = result["context"][0]
+    assert item["chunk_ids"] == [first["chunk_id"]]
+    assert "最多重试两次" in item["text"]
+    assert invoke(tmp_path, "read", item["evidence_id"]) == item
+
+    trace = invoke(tmp_path, "trace", "show", result["trace_id"])
+    assert trace["status"] == "success"
+    assert_redacted(trace, sentinels=(QUESTION, "guide.md"))
+    assert all(e["snapshot_id"] == report["generation"] for e in trace["events"])
+    for route in ("dense", "bm25"):
+        start, end = [e for e in trace["events"] if e["stage"] == route]
+        assert start["filter_sources"]["source_key"] == "explicit"
+        assert end[route]["hits"][0]["chunk_id"] == first["chunk_id"]
+
+    empty = invoke(tmp_path, "search", QUESTION, "--filter", "source_key=absent")
+    assert empty["status"] == "success"
+    assert empty["candidates"] == empty["context"] == []
+
+
 @pytest.fixture
 def cli(tmp_path, monkeypatch, capsys):
     monkeypatch.chdir(tmp_path)
@@ -94,6 +134,48 @@ def cli(tmp_path, monkeypatch, capsys):
         return json.loads(output.out)
 
     return run
+
+
+def test_cli_delivers_degraded_json_before_dense_query_returns(cli, monkeypatch):
+    from contextlib import redirect_stdout
+    from socket import socketpair
+
+    from chromadb import Collection
+
+    monkeypatch.setenv(
+        "MKH__RETRIEVAL__ROUTES",
+        "[{provider: dense, top_k: 3, timeout_ms: 200}, "
+        "{provider: bm25, top_k: 3, timeout_ms: 3000}]",
+    )
+    cli("ingest", str(EXAMPLES / "corpus"))
+    received = []
+    reader, writer = socketpair()
+    with (
+        reader,
+        writer,
+        reader.makefile("r", encoding="utf-8") as lines,
+        writer.makefile("w", encoding="utf-8") as stdout,
+        redirect_stdout(stdout),
+    ):
+        reader.settimeout(5)
+
+        def blocked(*args, **kwargs):
+            received.append(json.loads(lines.readline()))
+            raise TimeoutError
+
+        monkeypatch.setattr(Collection, "query", blocked)
+        monkeypatch.setattr(
+            sys,
+            "argv",
+            ["knowledge-hub", "search", QUESTION, "--filter", "source_key=guide.md"],
+        )
+        assert main() == 0
+
+    (result,) = received
+    assert result["status"] == "degraded"
+    assert result["failed_routes"] == {"dense": "TIMEOUT"}
+    assert result["candidates"][0]["route_ranks"] == {"bm25": 1}
+    assert "最多重试两次" in result["context"][0]["text"]
 
 
 def test_ac03_read_keeps_exact_ranges_after_republish_and_checks_access(
