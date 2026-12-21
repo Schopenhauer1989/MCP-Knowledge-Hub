@@ -23,6 +23,7 @@ from ..contracts.storage import (
     SnapshotMember,
     VectorStoreError,
 )
+from ..core.bm25 import Tokenizer
 from ..core.splitting import Splitter
 from ..infrastructure.vectors import VectorStore
 from ..infrastructure.workspace import Workspace
@@ -102,6 +103,7 @@ class Ingestion:
     splitter: Splitter
     dispatcher: EventDispatcher | None
     fingerprint: str
+    tokenizer: Tokenizer | None
 
     def _stage(
         self,
@@ -270,7 +272,10 @@ class Ingestion:
                         lambda _: self._copy(current, index, batch.context, report),
                     )
                 stage = "publish"
-                batch.run(stage, lambda _: manifest.publish(index, batch.context))
+                batch.run(
+                    stage,
+                    lambda _: manifest.publish(index, batch.context, self.tokenizer),
+                )
         except Exception as exc:
             report.error = _failure(exc, stage, batch.context)
         report.status = "failed" if report.error else "published"

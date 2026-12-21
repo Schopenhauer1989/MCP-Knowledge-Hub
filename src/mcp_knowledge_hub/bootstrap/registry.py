@@ -192,6 +192,16 @@ class Registry(AbstractContextManager["Registry"]):
             )
         return encoder
 
+    def _tokenizer(self):
+        from . import build_tokenizer
+
+        routes = sorted(route.provider for route in self._config.retrieval.routes)
+        if routes == ["dense"]:
+            return None
+        if routes == ["bm25", "dense"]:
+            return build_tokenizer(self._config)
+        raise ConfigError("retrieval.routes", "expected Dense and optionally BM25")
+
     def ingest(
         self,
         workspace: Workspace,
@@ -204,10 +214,7 @@ class Registry(AbstractContextManager["Registry"]):
         from . import build_splitter
 
         config = self._config
-        if [route.provider for route in config.retrieval.routes] != ["dense"]:
-            raise ConfigError(
-                "retrieval.routes", "ingest requires exactly one dense route"
-            )
+        tokenizer = self._tokenizer()
         if config.ingestion.publish != "auto_on_all_success":
             raise ConfigError(
                 "ingestion.publish", "ingest requires auto_on_all_success"
@@ -223,6 +230,7 @@ class Registry(AbstractContextManager["Registry"]):
             build_splitter(config, encoder),
             dispatcher,
             config.fingerprint,
+            tokenizer,
         ).run(source, collection_id)
 
     def search(
@@ -230,25 +238,43 @@ class Registry(AbstractContextManager["Registry"]):
         workspace: Workspace,
         text: str,
         collection_id: str,
-        subscribers: tuple[Subscriber, ...],
+        subscribers: tuple[Subscriber, ...] = (),
+        *,
+        filters: dict[str, str] | None = None,
     ):
         from ..application.retrieval import search
+        from ..application.routes import RetrievalPolicy, Route
+        from ..contracts.query import SearchFilters
+        from . import build_fusion
 
         retrieval = self._config.retrieval
-        if [route.provider for route in retrieval.routes] != [
-            "dense"
-        ] or retrieval.reranker.enabled:
-            raise ConfigError(
-                "retrieval", "search requires a single dense route without reranking"
+        if retrieval.reranker.enabled:
+            raise ConfigError("retrieval.reranker", "reranking is not supported")
+        try:
+            conditions = SearchFilters.model_validate(
+                {} if filters is None else filters
             )
+        except ValueError:
+            raise ConfigError("filters", "invalid search filters") from None
         return search(
             workspace,
             self.embedding(),
             text,
             collection_id,
-            retrieval.routes[0].top_k,
+            RetrievalPolicy(
+                tuple(
+                    Route(r.provider, r.top_k, r.timeout_ms, r.required)
+                    for r in retrieval.routes
+                ),
+                retrieval.execution,
+                retrieval.min_successful_routes,
+                self._config.evaluation.strict_routes,
+            ),
+            self._tokenizer(),
+            build_fusion(self._config),
             retrieval.context.top_k,
             retrieval.allowed_collections,
+            conditions,
             Tracer(config_fingerprint=self._config.fingerprint)
             if self._config.features.observability
             else NoOpTracer(),

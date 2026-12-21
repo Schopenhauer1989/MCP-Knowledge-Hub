@@ -17,10 +17,17 @@ from ..contracts import (
     ContractError,
     ExecutionContext,
     Query,
+    QueryResult,
     SourceRange,
     TraceEvent,
 )
-from ..contracts.execution import DenseHit, DenseProgress, IngestProgress
+from ..contracts.execution import (
+    FilterSources,
+    FusionHit,
+    IngestProgress,
+    RouteHit,
+    RouteProgress,
+)
 from .debug import LocalDebug
 from .events import EventDispatcher
 from .redaction import ERROR_KINDS
@@ -70,13 +77,19 @@ class _Execution:
         error: ContractError | None = None,
         source_ranges: tuple[SourceRange, ...] = (),
         component_version: str | None = None,
-        dense: DenseProgress | None = None,
+        filter_sources: FilterSources | None = None,
+        dense: RouteProgress | None = None,
+        bm25: RouteProgress | None = None,
+        fusion: tuple[FusionHit, ...] | None = None,
         ingest: IngestProgress | None = None,
     ) -> None:
         self.seq += 1
         self.incomplete = not self.dispatcher.publish(
             TraceEvent(
+                filter_sources=filter_sources,
                 dense=dense,
+                bm25=bm25,
+                fusion=fusion,
                 ingest=ingest,
                 incomplete=self.incomplete,
                 config_fingerprint=self.config_fingerprint,
@@ -105,22 +118,37 @@ class Span:
     def __init__(self, execution: _Execution | None, span_id: str | None = None):
         self._execution = execution
         self._id = span_id
-        self._dense: DenseProgress | None = None
+        self._route: RouteProgress | None = None
+        self._fusion: tuple[FusionHit, ...] | None = None
 
-    def record_dense(self, candidates: tuple[Candidate, ...]) -> None:
+    def record_fusion(self, candidates: tuple[Candidate, ...]) -> None:
+        if self._execution is not None:
+            with self._execution.observe():
+                self._fusion = tuple(
+                    FusionHit.model_validate(
+                        {
+                            "chunk_id": c.chunk_id,
+                            "rank": c.stage_rank,
+                            **c.extensions["rrf"],
+                        }
+                    )
+                    for c in candidates
+                )
+
+    def record_route(self, route: str, candidates: tuple[Candidate, ...]) -> None:
         if self._execution is None:
             return
         with self._execution.observe():
             hits = tuple(
-                DenseHit(
+                RouteHit(
                     chunk_id=c.chunk_id,
-                    rank=c.route_ranks["dense"],
-                    score=c.scores["dense"],
+                    rank=c.route_ranks[route],
+                    score=c.scores[route],
                 )
                 for c in candidates
             )
             scores = [hit.score for hit in hits]
-            self._dense = DenseProgress(
+            self._route = RouteProgress(
                 candidate_count=len(hits),
                 hits=hits,
                 minimum=min(scores, default=None),
@@ -135,6 +163,7 @@ class Span:
         *,
         source_ranges: tuple[SourceRange, ...] = (),
         component_version: str | None = None,
+        filter_sources: FilterSources | None = None,
     ) -> T:
         if self._execution is None:
             return operation(self)
@@ -149,6 +178,7 @@ class Span:
                 "start",
                 source_ranges=source_ranges,
                 component_version=component_version,
+                filter_sources=filter_sources,
             )
         if child_id is None:
             return operation(Span(None))
@@ -160,6 +190,12 @@ class Span:
             if isinstance(result, ContractError):
                 error = result
                 kind = ERROR_KINDS.get(result.code, "failed")
+            elif (
+                stage == "root"
+                and isinstance(result, QueryResult)
+                and result.status == "degraded"
+            ):
+                kind = "degraded"
             else:
                 kind = "success"
             return result
@@ -179,7 +215,9 @@ class Span:
                     kind,
                     duration,
                     error,
-                    dense=child._dense,
+                    dense=child._route if stage == "dense" else None,
+                    bm25=child._route if stage == "bm25" else None,
+                    fusion=child._fusion,
                     component_version=component_version,
                 )
 

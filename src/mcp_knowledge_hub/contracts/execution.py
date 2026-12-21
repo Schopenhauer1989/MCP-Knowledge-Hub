@@ -1,10 +1,19 @@
 from threading import Event
-from typing import Literal
+from typing import Literal, Self
 
-from pydantic import AwareDatetime, Field, NonNegativeFloat, NonNegativeInt, PrivateAttr
+from pydantic import (
+    AwareDatetime,
+    Field,
+    NonNegativeFloat,
+    NonNegativeInt,
+    PrivateAttr,
+    field_validator,
+    model_validator,
+)
 
-from .base import Contract
+from .base import Contract, FrozenMap
 from .documents import SourceRange
+from .query import SearchFilters
 
 
 class ContractError(Contract):
@@ -27,22 +36,52 @@ class IngestProgress(Contract):
     reason: SkipReason | None = None
 
 
-class DenseHit(Contract):
+class RouteHit(Contract):
     chunk_id: str = Field(pattern=r"^[a-f0-9]{64}$")
     rank: int = Field(gt=0)
     score: float
 
 
-class DenseProgress(Contract):
+class RouteProgress(Contract):
     candidate_count: NonNegativeInt
-    hits: tuple[DenseHit, ...]
+    hits: tuple[RouteHit, ...]
     minimum: float | None = None
     median: float | None = None
     maximum: float | None = None
 
 
+class FusionHit(Contract):
+    chunk_id: str = Field(pattern=r"^[a-f0-9]{64}$")
+    rank: int = Field(gt=0)
+    contributions: FrozenMap[float]
+    score: float
+
+    @model_validator(mode="after")
+    def check_routes(self) -> Self:
+        if not self.contributions.keys() <= {"dense", "bm25"}:
+            raise ValueError("Unknown route")
+        return self
+
+
+type FilterSources = FrozenMap[Literal["request", "configuration", "explicit"]]
+
+
 class TraceEvent(Contract):
-    dense: DenseProgress | None = None
+    filter_sources: FilterSources | None = None
+
+    @field_validator("filter_sources")
+    @classmethod
+    def safe_fields(cls, sources: FilterSources | None) -> FilterSources | None:
+        if sources and sources.keys() - SearchFilters.model_fields.keys() - {
+            "collection_id",
+            "allowed_collections",
+        }:
+            raise ValueError("Unknown filter")
+        return sources
+
+    bm25: RouteProgress | None = None
+    fusion: tuple[FusionHit, ...] | None = None
+    dense: RouteProgress | None = None
     ingest: IngestProgress | None = None
     trace_id: str
     event_id: str

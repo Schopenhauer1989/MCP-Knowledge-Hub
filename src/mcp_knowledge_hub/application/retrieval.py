@@ -1,5 +1,6 @@
+from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass
-from typing import Protocol
+from typing import Literal, Protocol
 from uuid import uuid4
 
 from ..contracts import (
@@ -13,9 +14,13 @@ from ..contracts import (
     Query,
     QueryResult,
 )
-from ..contracts.storage import Snapshot, SnapshotMember, VectorStoreError
+from ..contracts.query import SearchFilters
+from ..contracts.storage import Snapshot, SnapshotMember
+from ..core.bm25 import Tokenizer
+from ..core.fusion import ReciprocalRankFusion
 from ..infrastructure.workspace import Workspace
 from ..observability import EventDispatcher, NoOpTracer, Span, Tracer
+from .routes import Deadline, RetrievalPolicy, Route
 
 
 class QueryEncoder(Protocol):
@@ -125,9 +130,12 @@ def search(
     encoder: QueryEncoder,
     text: str,
     collection_id: str,
-    limit: int,
+    policy: RetrievalPolicy,
+    tokenizer: Tokenizer | None,
+    fusion: ReciprocalRankFusion,
     context_limit: int,
     allowed: list[str] | None,
+    filters: SearchFilters,
     tracer: Tracer | NoOpTracer,
     dispatcher: EventDispatcher,
 ) -> QueryResult | ContractError:
@@ -139,27 +147,42 @@ def search(
         )
     build = snapshot.build
     context = ExecutionContext(trace_id=trace_id, snapshot_id=build.generation)
-    query = Query(text=text, collection_id=collection_id, snapshot_id=build.generation)
+    query = Query(
+        text=text.strip(), collection_id=collection_id, snapshot_id=build.generation
+    )
 
     chunks = {
         chunk.id: (member, chunk)
         for member in snapshot.members
+        if member.document.collection_id == collection_id
+        and filters.source_key in (None, member.document.source_key)
+        and filters.source_id in (None, member.document.source_id)
+        and filters.document_id in (None, member.document.id)
         for chunk in member.chunk_set.chunks
+        if filters.document_version_id in (None, chunk.document_version_id)
+        and filters.chunk_id in (None, chunk.id)
     }
+    domain = frozenset(chunks)
 
-    def dense(span: Span, vector: EmbeddingVector):
-        try:
-            index = workspace.open_index(collection_id, build.generation)
-            hits = index.search(vector, context, limit=limit)
-        except VectorStoreError as exc:
-            return exc.error
-        except Exception:
-            return store_error(trace_id, "dense", "Cannot open published index")
-        if any(hit.chunk_id not in chunks for hit in hits):
-            return store_error(
-                trace_id, "dense", "Index does not match published snapshot"
-            )
-        candidates = tuple(
+    sources: dict[str, Literal["request", "configuration", "explicit"]] = {
+        "collection_id": "request"
+    }
+    if allowed is not None:
+        sources["allowed_collections"] = "configuration"
+    for field in filters.model_fields_set:
+        sources[field] = "explicit"
+
+    def encode(deadline: Deadline):
+        return encoder.embed_query(
+            query.text, deadline.context, expected_space=build.space
+        )
+
+    def dense(deadline: Deadline, vector: EmbeddingVector):
+        index = workspace.open_index(collection_id, build.generation)
+        hits = index.search(
+            vector, deadline.context, limit=deadline.route.top_k, domain=domain
+        )
+        return tuple(
             Candidate(
                 chunk_id=hit.chunk_id,
                 route_ranks={"dense": rank},
@@ -168,33 +191,100 @@ def search(
             )
             for rank, hit in enumerate(hits, 1)
         )
-        span.record_dense(candidates)
-        return candidates
 
-    def assemble(candidates: tuple[Candidate, ...]):
-        return QueryResult(
-            trace_id=trace_id,
-            snapshot_id=build.generation,
-            status="success",
-            candidates=candidates,
-            context=tuple(
-                excerpt(*chunks[c.chunk_id]) for c in candidates[:context_limit]
-            ),
-        )
+    def retrieve(deadline: Deadline, vector: EmbeddingVector | None):
+        if deadline.route.provider == "dense":
+            encoded = vector if vector is not None else encode(deadline)
+            if isinstance(encoded, ContractError):
+                return encoded
+            return dense(deadline, encoded)
+        if tokenizer is None or snapshot.sparse_fingerprint != tokenizer.fingerprint:
+            return store_error(trace_id, "bm25", "Incompatible sparse index")
+        index = workspace.sparse.open(collection_id, build.generation, tokenizer)
+        return index.retrieve(query.text, limit=deadline.route.top_k, domain=domain)
 
     def execute(root: Span):
-        vector = root.run(
-            "embed_query",
-            lambda _: encoder.embed_query(
-                query.text, context, expected_space=build.space
-            ),
-            component_version=build.space.revision,
+        def run_route(route: Route):
+            deadline = Deadline(route, context)
+            vector = None
+            if tokenizer is None:
+                vector = root.run(
+                    "embed_query",
+                    lambda _: deadline.run(lambda: encode(deadline)),
+                    component_version=build.space.revision,
+                )
+                if isinstance(vector, ContractError):
+                    return vector
+
+            def observe(span: Span):
+                hits = deadline.run(lambda: retrieve(deadline, vector))
+                if isinstance(hits, ContractError):
+                    return hits
+                if any(hit.chunk_id not in domain for hit in hits):
+                    return store_error(
+                        trace_id, route.provider, "Hit outside candidate domain"
+                    )
+                span.record_route(route.provider, hits)
+                return hits
+
+            return root.run(
+                route.provider,
+                observe,
+                filter_sources=sources,
+                component_version=build.space.revision
+                if route.provider == "dense"
+                else snapshot.sparse_fingerprint,
+            )
+
+        if policy.execution == "parallel" and len(policy.routes) > 1:
+            with ThreadPoolExecutor(max_workers=len(policy.routes)) as executor:
+                results = tuple(executor.map(run_route, policy.routes))
+        else:
+            results = tuple(map(run_route, policy.routes))
+
+        successful = {}
+        failures = {}
+        for route, outcome in zip(policy.routes, results, strict=True):
+            if isinstance(outcome, ContractError):
+                failures[route.provider] = outcome
+            else:
+                successful[route.provider] = outcome
+
+        for route in policy.routes:
+            if route.required and route.provider in failures:
+                return failures[route.provider]
+        if not successful:
+            return next(iter(failures.values()))
+        if len(successful) < policy.minimum:
+            return ContractError(
+                code="INSUFFICIENT_ROUTES",
+                stage="retrieval",
+                trace_id=trace_id,
+                retryable=False,
+                safe_message="Too few successful retrieval routes",
+            )
+
+        def fuse(span: Span):
+            merged = fusion.fuse(successful)
+            span.record_fusion(merged)
+            return merged
+
+        candidates = (
+            root.run("fusion", fuse) if tokenizer is not None else successful["dense"]
         )
-        if isinstance(vector, ContractError):
-            return vector
-        candidates = root.run("dense", lambda span: dense(span, vector))
-        if isinstance(candidates, ContractError):
-            return candidates
-        return root.run("context", lambda _: assemble(candidates))
+        return root.run(
+            "context",
+            lambda _: QueryResult(
+                trace_id=trace_id,
+                snapshot_id=build.generation,
+                status="degraded" if failures else "success",
+                failed_routes={name: error.code for name, error in failures.items()},
+                evaluation_eligible=not (failures and policy.strict),
+                candidates=candidates,
+                context=tuple(
+                    excerpt(*chunks[c.chunk_id]) for c in candidates[:context_limit]
+                ),
+            ),
+        )
 
     return tracer.trace(context, dispatcher, execute, query=query)

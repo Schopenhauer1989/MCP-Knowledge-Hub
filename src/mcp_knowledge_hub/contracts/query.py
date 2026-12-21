@@ -11,6 +11,21 @@ from .base import Contract, FrozenJson, FrozenMap
 from .documents import DocumentVersion, Excerpt
 
 
+class SearchFilters(Contract):
+    source_key: str | None = None
+    source_id: str | None = None
+    document_id: str | None = None
+    document_version_id: str | None = None
+    chunk_id: str | None = None
+
+    @field_validator("*", mode="before")
+    @classmethod
+    def require_value(cls, value: object) -> str:
+        if not isinstance(value, str) or not value.strip():
+            raise ValueError("Expected a non-empty filter value")
+        return value
+
+
 class Query(Contract):
     text: str
     collection_id: str
@@ -60,6 +75,8 @@ class QueryResult(Contract):
     candidates: tuple[Candidate, ...]
     context: tuple[ContextItem, ...]
     warnings: tuple[str, ...] = ()
+    failed_routes: FrozenMap[str] = Field(default_factory=dict, validate_default=True)
+    evaluation_eligible: bool = True
 
     @model_validator(mode="after")
     def check_evidence_versions(self) -> Self:

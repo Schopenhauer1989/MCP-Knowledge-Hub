@@ -36,7 +36,18 @@ flowchart TD
 
 在持久工作区用 `workspace.sparse.build(collection_id, generation, chunks, tokenizer)` 对检索文本建库。重开时用 `workspace.sparse.open(collection_id, generation, tokenizer)`，再调用 `index.retrieve(text, limit=route.top_k)`。分词配置、实际插件或词典内容变化时，需另建代次。安装原先缺失的插件也会触发这项检查。
 
-此接口供单路检索使用。[M2-03](../planning/tasks/M2-hybrid-mcp.md#m2-03) 负责与 Dense 同代发布及过滤调度。当前 CLI 仍只接受单路 Dense 配置。
+## 本地混合检索
+
+按[单路 Dense 导入](14-deployment.md#单路-dense-导入)准备持久工作区，省略示例的整个 `retrieval` 段即可使用默认双路。切换到双路后重新导入，旧快照没有 BM25 构建。部分更新会从新快照的全部检索文本重建 BM25，包括未改动的文档。任一路写入或回读校验失败，原活动快照保持不变。
+
+```bash
+hub="$root/.venv/bin/knowledge-hub"
+"$hub" search "演示服务发生超时时最多重试几次？" --filter source_key=guide.md
+```
+
+`--filter` 支持 `source_key`、`source_id`、`document_id`、`document_version_id` 和 `chunk_id` 精确匹配。不同字段可重复使用该选项，条件取交集。Python 调用通过 `Registry.search(..., filters={"source_key": "guide.md"})` 传入。路线开始事件的 `filter_sources` 只记录字段与来源，省略值。
+
+`retrieval.execution` 可设为 `serial`。各路的 `timeout_ms` 从各自启动时算起，Dense 包含问题编码。超时后丢弃迟到结果，无法中断的本地调用可能延迟资源关闭。用路线的 `required` 和 `retrieval.min_successful_routes` 指定成功要求。降级响应的 `failed_routes` 映射路线名到错误码。默认 `evaluation.strict_routes` 使这类结果的 `evaluation_eligible` 为假，评估时单列。
 
 ## 可解释性验收
 

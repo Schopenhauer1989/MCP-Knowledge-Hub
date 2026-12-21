@@ -107,6 +107,7 @@ def main(*, subscribers: tuple[Subscriber, ...] = ()) -> int:
     search = commands.add_parser("search")
     search.add_argument("query")
     search.add_argument("--collection", default="default")
+    search.add_argument("--filter", action="append", default=[], metavar="FIELD=VALUE")
     prepare = commands.add_parser("prepare-model", allow_abbrev=False)
     prepare.add_argument("--cache-dir")
     mode = prepare.add_mutually_exclusive_group()
@@ -152,9 +153,21 @@ def main(*, subscribers: tuple[Subscriber, ...] = ()) -> int:
                 print(item.model_dump_json())
                 return int(isinstance(item, ContractError))
             if args.command == "search":
+                filters = {}
+                for condition in args.filter:
+                    field, separator, value = condition.partition("=")
+                    if not separator or field in filters:
+                        raise ConfigError(
+                            "filters", "expected unique FIELD=VALUE conditions"
+                        )
+                    filters[field] = value
                 with registry.workspace() as workspace:
                     result = registry.search(
-                        workspace, args.query, args.collection, subscribers
+                        workspace,
+                        args.query,
+                        args.collection,
+                        subscribers,
+                        filters=filters,
                     )
                 print(result.model_dump_json())
                 return int(isinstance(result, ContractError))

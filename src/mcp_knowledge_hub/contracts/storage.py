@@ -37,6 +37,7 @@ class Snapshot(Contract):
     run_id: str
     published_at: str
     build: DenseIndexRef
+    sparse_fingerprint: str | None = None
     members: tuple[SnapshotMember, ...]
 
 

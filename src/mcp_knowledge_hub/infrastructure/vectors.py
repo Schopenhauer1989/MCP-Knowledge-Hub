@@ -5,7 +5,7 @@ import os
 from collections.abc import Iterable, Iterator, Mapping, Sequence
 from contextlib import contextmanager
 from itertools import batched
-from threading import RLock
+from threading import Condition, RLock
 from typing import TYPE_CHECKING
 
 from ..contracts import ContractError, EmbeddingVector, ExecutionContext
@@ -29,10 +29,13 @@ class MemoryIndex:
     def upsert(self, entries: Mapping[str, EmbeddingVector]) -> None:
         self._vectors.update((key, vector.values) for key, vector in entries.items())
 
-    def search(self, query: EmbeddingVector, limit: int) -> tuple[VectorHit, ...]:
+    def search(
+        self, query: EmbeddingVector, limit: int, domain: frozenset[str] | None
+    ) -> tuple[VectorHit, ...]:
         hits = [
             VectorHit(chunk_id=key, score=math.sumprod(query.values, values))
             for key, values in self._vectors.items()
+            if domain is None or key in domain
         ]
         return tuple(sorted(hits, key=lambda hit: -hit.score)[:limit])
 
@@ -68,10 +71,13 @@ class ChromaIndex:
                 ids=list(batch), embeddings=[list(entries[key].values) for key in batch]
             )
 
-    def search(self, query: EmbeddingVector, limit: int) -> tuple[VectorHit, ...]:
+    def search(
+        self, query: EmbeddingVector, limit: int, domain: frozenset[str] | None
+    ) -> tuple[VectorHit, ...]:
         result = self._collection.query(
             query_embeddings=[list(query.values)],
             n_results=limit,
+            ids=sorted(domain) if domain is not None else None,
             include=["distances"],
         )
         distances = result["distances"]
@@ -94,6 +100,8 @@ class Writer:
         self._pid = os.getpid()
         self._lock = RLock()
         self._closed = False
+        self._idle = Condition(self._lock)
+        self._readers = 0
 
     @contextmanager
     def access(self) -> Iterator[None]:
@@ -104,9 +112,21 @@ class Writer:
                 raise RuntimeError("workspace is closed")
             yield
 
+    @contextmanager
+    def read(self) -> Iterator[None]:
+        with self.access():
+            self._readers += 1
+        try:
+            yield
+        finally:
+            with self._idle:
+                self._readers -= 1
+                self._idle.notify_all()
+
     def close(self) -> None:
-        with self._lock:
+        with self._idle:
             self._closed = True
+            self._idle.wait_for(lambda: self._readers == 0)
 
 
 class VectorStore:
@@ -145,7 +165,10 @@ class VectorStore:
                 )
             )
 
-        with self._writer.access():
+        access = (
+            self._writer.read if self._sealed and not write else self._writer.access
+        )
+        with access():
             if self._sealed and write:
                 raise failure("READ_ONLY", "Published index is immutable")
             if context.cancellation.is_set():
@@ -162,6 +185,12 @@ class VectorStore:
                     raise failure("SPACE_MISMATCH", "Incompatible embedding space")
             try:
                 yield
+            except NotImplementedError:
+                raise failure(
+                    "FILTER_UNSUPPORTED", "Cannot restrict candidate domain"
+                ) from None
+            except TimeoutError:
+                raise failure("TIMEOUT", "Vector store operation timed out") from None
             except Exception:
                 raise failure(
                     "STORE_FAILURE", "Vector store operation failed"
@@ -209,12 +238,21 @@ class VectorStore:
                 self._index.upsert(entries)
 
     def search(
-        self, query: EmbeddingVector, context: ExecutionContext, *, limit: int
+        self,
+        query: EmbeddingVector,
+        context: ExecutionContext,
+        *,
+        limit: int,
+        domain: frozenset[str] | None = None,
     ) -> tuple[VectorHit, ...]:
         if limit <= 0:
             raise ValueError("Expected a positive limit")
         with self._operation(context, "search", (query,)):
-            return self._index.search(query, limit)
+            return (
+                self._index.search(query, limit, domain)
+                if domain is None or domain
+                else ()
+            )
 
     def inspect(self, context: ExecutionContext) -> tuple[str, ...]:
         with self._operation(context, "inspect"):

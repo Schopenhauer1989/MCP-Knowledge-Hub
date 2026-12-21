@@ -11,11 +11,14 @@ from ..contracts.storage import (
     Snapshot,
     SnapshotMember,
 )
+from ..core.bm25 import Tokenizer
+from .sparse import SparseIndexes
 from .vectors import VectorStore, Writer
 
 
 class Manifest:
     def __init__(self, db: sqlite3.Connection, writer: Writer, root: Path | None):
+        self.sparse = SparseIndexes(root, writer, self._is_draft)
         self._db = db
         self._writer = writer
         self._versions: dict[str, DocumentVersion] = {}
@@ -33,6 +36,9 @@ class Manifest:
                 generation TEXT PRIMARY KEY, run_id TEXT UNIQUE NOT NULL,
                 collection_id TEXT NOT NULL, parent TEXT, published_at TEXT
             );
+            CREATE TABLE IF NOT EXISTS sparse_builds (
+                generation TEXT PRIMARY KEY, fingerprint TEXT NOT NULL
+            );
             CREATE TABLE IF NOT EXISTS checkpoints (
                 run_id TEXT NOT NULL, document_id TEXT NOT NULL, data TEXT NOT NULL,
                 PRIMARY KEY (run_id, document_id)
@@ -45,6 +51,15 @@ class Manifest:
                 PRIMARY KEY (generation, document_id)
             );
         """)
+
+    def _is_draft(self, collection_id: str, generation: str) -> bool:
+        return (
+            self._db.execute(
+                "SELECT 1 FROM snapshots WHERE collection_id = ? AND generation = ? AND published_at IS NULL",
+                (collection_id, generation),
+            ).fetchone()
+            is not None
+        )
 
     def build(self, collection_id: str, generation: str) -> tuple[DenseIndexRef, bool]:
         with self._writer.access():
@@ -72,18 +87,20 @@ class Manifest:
         with self._writer.access():
             row = self._db.execute(
                 """
-                SELECT active, parent, run_id, published_at FROM collections
-                JOIN snapshots ON active = generation
+                SELECT active, parent, run_id, published_at, fingerprint FROM collections
+                JOIN snapshots ON active = snapshots.generation
+                LEFT JOIN sparse_builds USING(generation)
                 WHERE collections.collection_id = ?
             """,
                 (collection_id,),
             ).fetchone()
             if row is None:
                 return None
-            generation, parent, run_id, published_at = row
+            generation, parent, run_id, published_at, fingerprint = row
             build, _ = self.build(collection_id, generation)
             return Snapshot(
                 build=build,
+                sparse_fingerprint=fingerprint,
                 parent=parent,
                 run_id=run_id,
                 published_at=published_at,
@@ -196,7 +213,12 @@ class Manifest:
             )
             self._checkpoint(run_id, checkpoint.model_copy(update={"status": "staged"}))
 
-    def publish(self, index: VectorStore, context: ExecutionContext) -> None:
+    def publish(
+        self,
+        index: VectorStore,
+        context: ExecutionContext,
+        tokenizer: Tokenizer | None = None,
+    ) -> None:
         build = index.build
         with self._writer.access(), self._db:
             if context.run_id is None:
@@ -227,6 +249,15 @@ class Manifest:
                     chunk.verify_source(version)
                     ids.append(chunk.id)
             index.validate(ids, context)
+            if tokenizer is not None:
+                chunks = (c for m in members for c in m.chunk_set.chunks)
+                sparse = self.sparse.stage(
+                    build.collection_id, generation, chunks, tokenizer, ids
+                )
+                self._db.execute(
+                    "INSERT INTO sparse_builds VALUES (?, ?)",
+                    (generation, sparse.fingerprint),
+                )
             self._db.execute(
                 "INSERT OR IGNORE INTO collections(collection_id) VALUES (?)",
                 (build.collection_id,),

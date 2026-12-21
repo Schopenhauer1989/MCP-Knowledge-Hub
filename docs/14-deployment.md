@@ -65,7 +65,7 @@ YAML
 "$root/.venv/bin/knowledge-hub" ingest "$root/examples/corpus/guide.md"
 ```
 
-`ingest PATH [--collection default]` 可选单个文件或递归目录。目录扫描跳过符号链接和不支持的格式。文件以所在目录为来源根，目录以自身为根，来源根和相对路径共同确定文档身份。导入时请保持来源根一致。未选中的文档保留在新代次中。当前仅支持单路 Dense 与全部成功自动发布。
+`ingest PATH [--collection default]` 可选单个文件或递归目录。目录扫描跳过符号链接和不支持的格式。文件以所在目录为来源根，目录以自身为根，来源根和相对路径共同确定文档身份。导入时请保持来源根一致。未选中的文档保留在新代次中。可选单路 Dense 或[本地混合检索](06-retrieval.md#本地混合检索)，仅在全部成功时自动发布。
 
 返回的 `loaded` 按文档计，`split`、`encoded` 和 `written` 分别按本次切分、编码和写入的 Chunk 计，`copied` 单列从父代次复制的向量。用 `run_id` 在工作区 `events.jsonl` 中查找每份文档的 `trace_id`。仅 `published` 表示新代次上线，失败保留草稿和检查点，之前的发布继续可读。
 
@@ -82,7 +82,7 @@ trace=$(python3 -c 'import json; print(json.load(open("result.json"))["trace_id"
 "$hub" trace show "$trace"
 ```
 
-`candidates` 按 Dense 名次列出分数，`context` 按 `retrieval.context.top_k` 返回完整片段。用 `chunk_ids` 对照候选。回读遵循[原文区间约定](04-data-models.md#文本与引用)。引用绑定已发布的切分产物，源版本不可用时返回 `EVIDENCE_UNAVAILABLE`。
+`candidates` 按单路名次或融合名次列出分数，`context` 按 `retrieval.context.top_k` 返回完整片段。用 `chunk_ids` 对照候选。回读遵循[原文区间约定](04-data-models.md#文本与引用)。引用绑定已发布的切分产物，源版本不可用时返回 `EVIDENCE_UNAVAILABLE`。
 
 本地配置的 `retrieval.allowed_collections` 可限制搜索和回读范围。省略时允许工作区内所有集合，空列表拒绝全部访问。每次调用按当前配置检查，超出范围返回 `ACCESS_DENIED`。这项限制依赖本机配置和文件系统访问权。
 

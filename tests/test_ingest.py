@@ -7,7 +7,7 @@ from pathlib import Path
 import pytest
 import yaml
 
-from mcp_knowledge_hub.bootstrap import Registry, resolve_config
+from mcp_knowledge_hub.bootstrap import Registry, build_tokenizer, resolve_config
 from mcp_knowledge_hub.contracts import ContractError, ExecutionContext, TraceEvent
 from mcp_knowledge_hub.infrastructure.workspace import Workspace
 from mcp_knowledge_hub.interfaces.cli import DEFAULT_PROFILE
@@ -335,19 +335,29 @@ def test_ingest_replaces_only_selected_document_and_preserves_old_version(
             }
 
 
-def test_ingest_refuses_to_publish_only_one_of_two_configured_routes(
-    source: Path, tmp_path: Path
-):
-    config = local_profile(tmp_path)
+def test_ingest_publishes_both_configured_routes_together(source: Path, tmp_path: Path):
+    local_profile(tmp_path)
     profile = tmp_path / "config.yaml"
     data = yaml.safe_load(profile.read_text())
     data["retrieval"]["routes"].append(
         {"provider": "bm25", "top_k": 20, "timeout_ms": 2000}
     )
     profile.write_text(yaml.safe_dump(data))
-    assert cli(source, tmp_path, 2)["path"] == "retrieval.routes"
+    report = cli(source, tmp_path)
+    config = resolve_config(profile, environ={})
     with Registry(config) as registry, registry.workspace() as workspace:
-        assert workspace.manifest.active_snapshot("default") is None
+        snapshot = workspace.manifest.active_snapshot("default")
+        assert snapshot and snapshot.build.generation == report["generation"]
+        assert snapshot.build.build_fingerprint == registry.embedding().space.id
+        assert snapshot.sparse_fingerprint == build_tokenizer(config).fingerprint
+        ids = {c.id for m in snapshot.members for c in m.chunk_set.chunks}
+        assert len(ids) == 4
+        dense = workspace.open_index("default", report["generation"])
+        assert set(dense.inspect(ExecutionContext(trace_id="check"))) == ids
+        sparse = workspace.sparse.open(
+            "default", report["generation"], build_tokenizer(config)
+        )
+        assert sparse.chunk_ids == ids
 
 
 def test_failed_input_is_diagnosed_and_batch_trace_has_terminal_state(

@@ -86,7 +86,15 @@ def read_trace(workspace: str, trace_id: str) -> Trace:
         and end.span_id == start.span_id
         and end.stage == start.stage
         and end.kind
-        in {"success", "failed", "timeout", "cancelled", "published", "skipped"}
+        in {
+            "success",
+            "degraded",
+            "failed",
+            "timeout",
+            "cancelled",
+            "published",
+            "skipped",
+        }
         and all(e.seq == i and not e.incomplete for i, e in enumerate(events, 1))
     )
     return Trace(
