@@ -55,6 +55,7 @@ class SparseIndexes:
             ):
                 raise ValueError("Sparse index generation already exists")
             index = InvertedIndex.build(chunks, tokenizer)
+            bound = SparseIndex(index, tokenizer)
             if self._directory is None:
                 self._memory[key] = index
             else:
@@ -65,7 +66,7 @@ class SparseIndexes:
                     temp.write(index.model_dump_json().encode())
                     temp.close()
                     Path(temp.name).replace(self._directory / key)
-            return SparseIndex(index, tokenizer)
+            return bound
 
     def open(
         self, collection_id: str, generation: str, tokenizer: Tokenizer

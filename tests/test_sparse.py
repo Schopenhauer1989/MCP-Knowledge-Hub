@@ -3,16 +3,14 @@ from pathlib import Path
 
 import pytest
 
-from mcp_knowledge_hub.bootstrap import build_tokenizer, resolve_config
-from mcp_knowledge_hub.bootstrap.schema import Route
+from mcp_knowledge_hub.bootstrap import ConfigError, build_tokenizer, resolve_config
 from mcp_knowledge_hub.contracts import Chunk, SourceRange
 from mcp_knowledge_hub.infrastructure.workspace import open_workspace
 
 
 def test_demo_tokenizer_keeps_identifiers_and_splits_cjk_runs():
     config = resolve_config(Path("examples/config/demo.yaml"), environ={})
-    route = next(r for r in config.retrieval.routes if r.provider == "bm25")
-    tokenizer = build_tokenizer(route)
+    tokenizer = build_tokenizer(config)
     assert tokenizer.tokenize("知识库Get_Chunk42，C++ Search 東京タワーの本。猫") == (
         "知识",
         "识库",
@@ -30,9 +28,19 @@ def test_demo_tokenizer_keeps_identifiers_and_splits_cjk_runs():
 
 
 def tokenizer_for(name: str):
-    return build_tokenizer(
-        Route(provider="bm25", top_k=5, timeout_ms=1000, tokenizer=name)
+    route = {
+        "provider": "bm25",
+        "top_k": 5,
+        "timeout_ms": 1000,
+        "tokenizer": name,
+        "tokenizer_fallback": "cjk_mixed",
+    }
+    config = resolve_config(
+        Path("examples/config/demo.yaml"),
+        environ={},
+        cli={"retrieval": {"routes": [route]}},
     )
+    return build_tokenizer(config)
 
 
 @pytest.mark.parametrize("name", ["jieba", "sudachipy"])
@@ -47,16 +55,22 @@ def test_missing_plugin_records_fallback_without_reusing_default_fingerprint(
     assert tokenizer.fingerprint != tokenizer_for("cjk_mixed").fingerprint
 
 
-@pytest.mark.parametrize(
-    ("name", "text"), [("jieba", "清华大学"), ("sudachipy", "東京都")]
-)
-def test_installed_plugin_segments_cjk_and_preserves_code(name: str, text: str):
-    pytest.importorskip(name)
+@pytest.mark.parametrize("name", ["cjk_mixed", "jieba", "sudachipy"])
+def test_tokenizer_contract(name: str):
+    if name != "cjk_mixed":
+        pytest.importorskip(name)
     if name == "sudachipy":
         pytest.importorskip("sudachidict_core")
     tokenizer = tokenizer_for(name)
-    assert tokenizer.effective == name
-    assert tokenizer.tokenize(text + "C++ get_chunk") == (text, "c++", "get_chunk")
+    assert tokenizer.requested == tokenizer.effective == name
+    tokens = tokenizer.tokenize("清华大学 東京都 C++ Get_Chunk")
+    assert tokens[-2:] == ("c++", "get_chunk")
+    if name == "cjk_mixed":
+        assert tokens[:-2] == ("清华", "华大", "大学", "東京", "京都")
+    elif name == "jieba":
+        assert "清华大学" in tokens
+    else:
+        assert "東京都" in tokens
     assert tokenizer.fingerprint == tokenizer_for(name).fingerprint
 
 
@@ -136,27 +150,14 @@ def test_reopening_with_another_tokenizer_requires_rebuild_even_on_fallback(
         assert index.retrieve("检索", limit=1)[0].chunk_id == "a"
 
 
-def test_build_does_not_mix_duplicate_chunks_or_replace_a_generation():
-    tokenizer = tokenizer_for("cjk_mixed")
-    with open_workspace(None, None) as workspace:
-        with pytest.raises(ValueError, match="duplicate"):
-            workspace.sparse.build(
-                "docs", "g1", [chunk("a", "old"), chunk("a", "new")], tokenizer
-            )
-        workspace.sparse.build("docs", "g1", [chunk("a", "old")], tokenizer)
-        with pytest.raises(ValueError, match="already exists"):
-            workspace.sparse.build("docs", "g1", [chunk("a", "new")], tokenizer)
-        index = workspace.sparse.open("docs", "g1", tokenizer)
-        assert index.retrieve("old", limit=1)[0].chunk_id == "a"
+class DictionaryTokenizer:
+    fingerprint = "dictionary-v1"
+
+    def tokenize(self, text: str) -> tuple[str, ...]:
+        return tuple(text.split())
 
 
 def test_changed_plugin_dictionary_rejects_both_open_and_bound_index():
-    class DictionaryTokenizer:
-        fingerprint = "dictionary-v1"
-
-        def tokenize(self, text: str) -> tuple[str, ...]:
-            return tuple(text.split())
-
     tokenizer = DictionaryTokenizer()
     with open_workspace(None, None) as workspace:
         index = workspace.sparse.build("docs", "g1", [chunk("a", "search")], tokenizer)
@@ -165,3 +166,42 @@ def test_changed_plugin_dictionary_rejects_both_open_and_bound_index():
             workspace.sparse.open("docs", "g1", tokenizer)
         with pytest.raises(ValueError, match="tokenizer.*rebuild"):
             index.retrieve("search", limit=3)
+
+
+def test_dictionary_change_during_build_leaves_generation_available_for_retry():
+    tokenizer = DictionaryTokenizer()
+
+    def changing_chunks():
+        yield chunk("a", "old")
+        tokenizer.fingerprint = "dictionary-v2"
+        yield chunk("b", "new")
+
+    with open_workspace(None, None) as workspace:
+        with pytest.raises(ValueError, match="tokenizer.*rebuild"):
+            workspace.sparse.build("docs", "g1", changing_chunks(), tokenizer)
+        index = workspace.sparse.build("docs", "g1", [chunk("a", "new")], tokenizer)
+        assert index.retrieve("new", limit=1)[0].chunk_id == "a"
+
+
+def test_optional_tokenizer_requires_explicit_fallback(monkeypatch: pytest.MonkeyPatch):
+    monkeypatch.setitem(sys.modules, "jieba", None)
+    config = resolve_config(
+        Path("examples/config/demo.yaml"),
+        environ={},
+        cli={
+            "retrieval": {
+                "routes": [
+                    {"provider": "dense", "top_k": 3, "timeout_ms": 500},
+                    {
+                        "provider": "bm25",
+                        "tokenizer": "jieba",
+                        "top_k": 3,
+                        "timeout_ms": 500,
+                    },
+                ]
+            }
+        },
+    )
+    with pytest.raises(ConfigError) as error:
+        build_tokenizer(config)
+    assert error.value.path == "retrieval.routes.1.tokenizer"

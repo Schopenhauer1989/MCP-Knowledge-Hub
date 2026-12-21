@@ -1,16 +1,18 @@
 import os
 from collections.abc import Mapping, Sequence
 from pathlib import Path
-from typing import Any
+from typing import TYPE_CHECKING, Any
 
 from pydantic import ValidationError
 
 from ..core.splitting import Splitter, TokenCounter
-from ..plugins.tokenization import MixedTokenizer, load_tokenizer
 from .registry import Registry as Registry
-from .schema import Config, Route
+from .schema import Config
 from .sources import ENV_PREFIX, load_layers
 from .sources import ConfigError as ConfigError
+
+if TYPE_CHECKING:
+    from ..plugins.tokenization import MixedTokenizer
 
 
 def resolve_config(
@@ -129,12 +131,18 @@ def build_splitter(config: Config, counter: TokenCounter) -> Splitter:
     )
 
 
-def build_tokenizer(route: Route) -> MixedTokenizer:
-    if route.provider != "bm25" or route.tokenizer not in (
-        None,
-        "cjk_mixed",
-        "jieba",
-        "sudachipy",
-    ):
-        raise ConfigError("retrieval.routes.tokenizer", "unsupported BM25 tokenizer")
-    return load_tokenizer(route.tokenizer or "cjk_mixed")
+def build_tokenizer(config: Config) -> "MixedTokenizer":
+    from ..plugins.tokenization import TokenizerUnavailable, load_tokenizer
+
+    routes = [
+        (i, r) for i, r in enumerate(config.retrieval.routes) if r.provider == "bm25"
+    ]
+    if len(routes) != 1:
+        raise ConfigError("retrieval.routes", "expected one BM25 route")
+    index, route = routes[0]
+    try:
+        return load_tokenizer(
+            route.tokenizer or "cjk_mixed", fallback=route.tokenizer_fallback
+        )
+    except TokenizerUnavailable as exc:
+        raise ConfigError(f"retrieval.routes.{index}.tokenizer", str(exc)) from None

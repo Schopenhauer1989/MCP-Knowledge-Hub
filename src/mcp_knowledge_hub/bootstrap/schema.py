@@ -97,6 +97,9 @@ class Route(Settings):
     timeout_ms: PositiveInt
     required: bool = False
     tokenizer: str | None = None
+    tokenizer_fallback: Literal["cjk_mixed"] | None = Field(
+        default=None, exclude_if=lambda value: value is None
+    )
 
 
 class Fusion(Settings):

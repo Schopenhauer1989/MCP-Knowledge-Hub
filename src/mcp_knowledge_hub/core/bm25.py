@@ -23,6 +23,7 @@ class InvertedIndex(Contract):
 
     @classmethod
     def build(cls, chunks: Iterable[Chunk], tokenizer: Tokenizer) -> Self:
+        fingerprint = tokenizer.fingerprint
         lengths: dict[str, int] = {}
         postings: dict[str, dict[str, int]] = defaultdict(dict)
         for chunk in chunks:
@@ -32,9 +33,7 @@ class InvertedIndex(Contract):
             lengths[chunk.id] = frequencies.total()
             for term, frequency in frequencies.items():
                 postings[term][chunk.id] = frequency
-        return cls(
-            fingerprint=tokenizer.fingerprint, lengths=lengths, postings=postings
-        )
+        return cls(fingerprint=fingerprint, lengths=lengths, postings=postings)
 
     @cached_property
     def average_length(self) -> float:

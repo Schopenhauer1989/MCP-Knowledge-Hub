@@ -42,37 +42,45 @@ class MixedTokenizer:
         return tuple(terms)
 
 
-def _revision(name: str, dictionary: Path) -> str:
-    with dictionary.open("rb") as source:
-        return f"{version(name)}:{file_digest(source, 'sha256').hexdigest()}"
+class TokenizerUnavailable(ValueError):
+    pass
 
 
-def load_tokenizer(name: str) -> MixedTokenizer:
+def _jieba() -> tuple[Path, Callable[[str], Iterable[str]]]:
+    jieba = import_module("jieba")
+    path = Path(str(files(jieba) / "dict.txt"))
+    engine = jieba.Tokenizer(str(path))
+    with TemporaryDirectory() as cache:
+        engine.tmp_dir = cache
+        engine.initialize()
+    return path, lambda run: engine.cut(run, HMM=False)
+
+
+def _sudachipy() -> tuple[Path, Callable[[str], Iterable[str]]]:
+    sudachi = import_module("sudachipy")
+    core = import_module("sudachidict_core")
+    path = Path(str(files(core) / "resources" / "system.dic"))
+    tokenizer = sudachi.Dictionary(dict=str(path)).tokenizer()
+    return path, lambda run: (item.surface() for item in tokenizer.tokenize(run))
+
+
+def load_tokenizer(name: str, *, fallback: str | None) -> MixedTokenizer:
+    if name == "cjk_mixed":
+        return MixedTokenizer(name)
+    loader = {"jieba": _jieba, "sudachipy": _sudachipy}.get(name)
+    if loader is None:
+        raise TokenizerUnavailable("unsupported BM25 tokenizer")
     try:
-        if name == "jieba":
-            jieba = import_module("jieba")
-            path = Path(str(files(jieba) / "dict.txt"))
-            engine = jieba.Tokenizer(str(path))
-            with TemporaryDirectory() as cache:
-                engine.tmp_dir = cache
-                engine.initialize()
-            return MixedTokenizer(
-                name,
-                name,
-                _revision(name, path),
-                lambda run: engine.cut(run, HMM=False),
-            )
-        if name == "sudachipy":
-            sudachi = import_module("sudachipy")
-            core = import_module("sudachidict_core")
-            path = Path(str(files(core) / "resources" / "system.dic"))
-            tokenizer = sudachi.Dictionary(dict=str(path)).tokenizer()
-            return MixedTokenizer(
-                name,
-                name,
-                _revision(name, path),
-                lambda run: (item.surface() for item in tokenizer.tokenize(run)),
-            )
-    except (ModuleNotFoundError, FileNotFoundError):
-        logging.getLogger(__name__).warning("%s unavailable, using cjk_mixed", name)
-    return MixedTokenizer(name)
+        dictionary, segment = loader()
+    except ModuleNotFoundError as exc:
+        if exc.name not in (name, "sudachidict_core"):
+            raise
+        if fallback != "cjk_mixed":
+            raise TokenizerUnavailable(
+                f"missing optional dependency {exc.name}"
+            ) from None
+        logging.getLogger(__name__).warning("%s unavailable, using cjk_mixed", exc.name)
+        return MixedTokenizer(name)
+    with dictionary.open("rb") as source:
+        revision = f"{version(name)}:{file_digest(source, 'sha256').hexdigest()}"
+    return MixedTokenizer(name, name, revision, segment)
