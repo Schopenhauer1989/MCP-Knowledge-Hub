@@ -4,13 +4,11 @@ from pathlib import Path
 
 from .issue_tracker import COMMIT_LIST
 from .verification import (
-    check_label,
     check_targets,
     clean_head,
     current_head,
     git,
     manual_section,
-    report_title,
     verified_heads,
 )
 
@@ -70,7 +68,7 @@ def prepare_hooks(root: Path, args: argparse.Namespace, evidence: str) -> None:
     options = ["--manual", str(manual)]
     for target in targets[1:]:
         options.extend(["--check", target])
-    check = shlex.join([*command, "verify", *options])
+    check = shlex.join([*command, "verify", *options, "--prepared-report", str(report)])
     record = [
         *command,
         "accept",
@@ -88,24 +86,8 @@ def prepare_hooks(root: Path, args: argparse.Namespace, evidence: str) -> None:
     ):
         if numbers:
             record.extend([f"--{name}-items", ",".join(map(str, numbers))])
-    (directory / "check.sh").write_text(
-        f"set -eu\n{check} > {shlex.quote(str(report))}\n", encoding="utf-8"
-    )
+    (directory / "check.sh").write_text(f"set -eu\n{check}\n", encoding="utf-8")
     (directory / "record.sh").write_text(
         f"set -eu\n{shlex.join(record)}\n", encoding="utf-8"
     )
     print(f"Prepared {directory / 'check.sh'} and {directory / 'record.sh'}")
-
-
-def read_report(path: Path, task: str, manual: Path, checks: list[str]) -> str:
-    report = path.read_text(encoding="utf-8")
-    observations = manual_section(task, manual)
-    if not report.startswith(report_title(task) + "\n") or not report.endswith(
-        "\n\n" + observations + "\n"
-    ):
-        raise ValueError("report does not match the task and reviewed observations")
-    summary = report.removesuffix(observations + "\n")
-    for target in check_targets(checks):
-        if f"\n{check_label(target)}" not in summary:
-            raise ValueError(f"report missing make {target}")
-    return report

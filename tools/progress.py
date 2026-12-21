@@ -8,7 +8,7 @@ from io import StringIO
 from pathlib import Path
 from tempfile import NamedTemporaryFile
 
-from .acceptance import commit_acceptance, prepare_hooks, read_report, reviewed_head
+from .acceptance import commit_acceptance, prepare_hooks, reviewed_head
 from .issue_tracker import (
     PROGRESS,
     SHEET,
@@ -22,6 +22,7 @@ from .issue_tracker import (
     ticket_parts,
     tracker_files,
 )
+from .prepared import PreparedCheck
 from .verification import clean_head, current_head, verified_heads, verify
 
 
@@ -304,8 +305,12 @@ def accept(root: Path, files: dict[Path, str], args: argparse.Namespace) -> None
     if args.prepare:
         prepare_hooks(root, args, evidence)
         return
+    prepared = None
     if args.from_report:
-        draft = read_report(args.from_report, args.task, args.manual, args.checks)
+        prepared = PreparedCheck(
+            root, args.task, args.manual, args.checks, args.from_report
+        )
+        draft = prepared.read(head)
     else:
         draft = verify(root, args.task, checks=args.checks, manual=args.manual)
     if clean_head(root) != head or verified_heads(draft) != [head]:
@@ -315,6 +320,8 @@ def accept(root: Path, files: dict[Path, str], args: argparse.Namespace) -> None
         preview(root, files, changes)
         return
     apply(root, files, changes, acceptance=(args.task, head, proof))
+    if prepared:
+        prepared.recorded(head, changes, proof)
     print(f"{args.task} completed in {current_head(root)}")
 
 
@@ -377,7 +384,14 @@ def main() -> None:
         metavar="PATH",
         help="accept: record a trusted report from the locked check step instead of running checks",
     )
+    modes.add_argument("--prepared-report", type=Path, help=argparse.SUPPRESS)
     args = parser.parse_args()
+    if args.prepared_report and (
+        args.progress != "verify" or not args.manual or args.evidence
+    ):
+        parser.error(
+            "--prepared-report requires verify with --manual and no --evidence"
+        )
     if (args.prepare or args.from_report) and args.progress != "accept":
         parser.error("--prepare and --from-report require TASK accept")
     if args.prepare and args.dry_run:
@@ -393,6 +407,11 @@ def main() -> None:
         if args.ticket_items or args.milestone_items or args.commits or args.dry_run:
             parser.error("verify does not accept tracker updates or --dry-run")
         task_sections(files, args.task)
+        if args.prepared_report:
+            PreparedCheck(
+                root, args.task, args.manual, args.checks, args.prepared_report
+            ).run()
+            return
         output = None
         if args.evidence is not None:
             output = new_evidence(root, args.evidence)

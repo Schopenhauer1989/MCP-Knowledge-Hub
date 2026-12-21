@@ -56,7 +56,9 @@ uv run --locked python -m tools.progress TASK accept \
 python3 /path/to/worktree.py finish --record DIR/record.sh TASK_PATH -- bash DIR/check.sh
 ```
 
-Keep that directory available for retries. The record step uses the trusted local report produced by the check step for the integrated HEAD. The helper checks the acceptance commit again before merging.
+Keep the directory for retries. If integration is blocked, run `bash DIR/check.sh` in the clean task checkout. A later `finish` can reuse a successful check in that same checkout. The generated scripts bind the report to HEAD, check targets, scripts, observations and environment. Changing any of these requires fresh checks. Use a new preparation directory to force a full run.
+
+After recording, the helper calls the check script again. It validates the tracker alone when the commit contains exactly the generated tracker edits and default evidence. Other changes require the full suite. The evidence keeps the implementation's verified HEAD.
 
 **For separate verification**, `TASK verify` accepts the same checks and optional `--manual`. It prints a report or creates a new file with `--evidence PATH`. To record previously reviewed evidence, use `TASK completed --commits HASH[,HASH...] --evidence PATH` with any remaining verified items and commit the tracker update separately. In a Git checkout completion requires the evidence to match HEAD. Source archives only validate historical commit formats.
 

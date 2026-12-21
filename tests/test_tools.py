@@ -494,9 +494,8 @@ def test_failed_acceptance_leaves_no_partial_records(
     assert not (tmp_path / "docs/verification/M0-02.md").exists()
 
 
-def test_accept_prepares_reusable_worktree_checks_and_rejects_stale_results(
-    tmp_path, verification_repo, tmp_path_factory
-):
+@pytest.fixture
+def prepared_checks(tmp_path, verification_repo, tmp_path_factory):
     git = verification_repo
     (tmp_path / "pyproject.toml").write_text(
         '[project]\nname="example"\nversion="1"\nrequires-python=">=3.13"\ndependencies=[]\n'
@@ -512,7 +511,7 @@ def test_accept_prepares_reusable_worktree_checks_and_rejects_stale_results(
     assert result.returncode == 0, result.stderr
     assert git("status", "--porcelain") == "" and git("rev-parse", "HEAD") == head
 
-    def run(script):
+    def run(script, **env):
         return subprocess.run(
             ["bash", str(hooks / script)],
             cwd=tmp_path,
@@ -520,14 +519,25 @@ def test_accept_prepares_reusable_worktree_checks_and_rejects_stale_results(
                 os.environ,
                 PYTHONPATH=str(Path(__file__).resolve().parents[1]),
                 UV_OFFLINE="1",
+                **env,
             ),
             capture_output=True,
             text=True,
         )
 
+    return git, hooks, run
+
+
+def test_accept_prepares_reusable_worktree_checks_and_rejects_stale_results(
+    tmp_path, prepared_checks
+):
+    git, hooks, run = prepared_checks
     checked = run("check.sh")
     assert checked.returncode == 0, checked.stderr
     assert git("status", "--porcelain") == ""
+    retry = run("check.sh")
+    assert retry.returncode == 0 and "Reused checks" in retry.stderr
+    assert "unstructured" not in retry.stderr
     git("commit", "--allow-empty", "-m", "new target")
     head = git("rev-parse", "HEAD")
     stale = run("record.sh")
@@ -536,8 +546,51 @@ def test_accept_prepares_reusable_worktree_checks_and_rejects_stale_results(
     for script in ("check.sh", "record.sh", "check.sh"):
         result = run(script)
         assert result.returncode == 0, result.stderr
+    assert "tracker validated" in result.stderr and "unstructured" not in result.stderr
     assert git("rev-parse", "HEAD^") == head
     assert git("status", "--porcelain") == ""
     proof = (tmp_path / "docs/verification/M0-02.md").read_text()
     assert f"Verified-HEAD: {head}" in proof and "check-embedding-offline" in proof
     check_tracker(tmp_path)
+
+
+@pytest.mark.parametrize(
+    "change", ["report.md", "observations.md", "check.sh", "env", "checks"]
+)
+def test_changed_verification_inputs_cannot_reuse_or_publish(prepared_checks, change):
+    git, hooks, run = prepared_checks
+    head = git("rev-parse", "HEAD")
+    assert run("check.sh").returncode == 0
+    env = {}
+    if change == "env":
+        env["MKH_TEST_ENV"] = "different"
+    elif change == "checks":
+        script = hooks / "check.sh"
+        script.write_text(
+            script.read_text().replace("--check check-embedding-offline", "")
+        )
+    else:
+        with (hooks / change).open("a") as stream:
+            stream.write("\n")
+    assert run("record.sh", **env).returncode != 0
+    assert git("rev-parse", "HEAD") == head
+    result = run("check.sh", **env)
+    assert result.returncode == 0 and "unstructured" in result.stderr
+    if change == "checks":
+        assert run("record.sh").returncode != 0
+
+
+def test_extra_commit_content_requires_full_reverification(tmp_path, prepared_checks):
+    git, hooks, run = prepared_checks
+    assert run("check.sh").returncode == 0
+    hook = tmp_path / ".git/hooks/post-commit"
+    hook.write_text(
+        '#!/bin/sh\nrm "$0"\necho extra > extra\ngit add extra\ngit commit --amend --no-edit -q\n'
+    )
+    hook.chmod(0o755)
+    git("config", "core.hooksPath", str(hook.parent))
+    result = run("record.sh")
+    assert result.returncode == 0, result.stderr
+    assert "extra" in git("diff", "--name-only", "HEAD^", "HEAD")
+    checked = run("check.sh")
+    assert checked.returncode == 0 and "unstructured" in checked.stderr
