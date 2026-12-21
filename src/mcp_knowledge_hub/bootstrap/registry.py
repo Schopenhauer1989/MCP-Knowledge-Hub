@@ -4,6 +4,7 @@ from functools import partial
 from importlib import import_module
 from inspect import isabstract, iscoroutinefunction, signature
 from pathlib import Path
+from threading import Event
 from typing import TYPE_CHECKING
 
 from pydantic import ValidationError
@@ -299,6 +300,9 @@ class Registry(AbstractContextManager["Registry"]):
         subscribers: tuple[Subscriber, ...] = (),
         *,
         filters: dict[str, str] | None = None,
+        top_k: int | None = None,
+        max_tokens: int | None = None,
+        cancellation: Event | None = None,
     ):
         from ..application.retrieval import search
         from ..application.routes import RetrievalPolicy
@@ -329,7 +333,11 @@ class Registry(AbstractContextManager["Registry"]):
             build_fusion(self._config),
             self.reranker() if retrieval.reranker.enabled else None,
             ContextBudget(
-                top_k=retrieval.context.top_k, max_tokens=retrieval.context.max_tokens
+                top_k=min(top_k or retrieval.context.top_k, retrieval.context.top_k),
+                max_tokens=min(
+                    max_tokens or retrieval.context.max_tokens,
+                    retrieval.context.max_tokens,
+                ),
             ),
             retrieval.allowed_collections,
             conditions,
@@ -337,6 +345,7 @@ class Registry(AbstractContextManager["Registry"]):
             if self._config.features.observability
             else NoOpTracer(),
             local_dispatcher(self._config.workspace, subscribers),
+            cancellation,
         )
 
     def runner(self, *, input_fields: set[str]) -> StageRunner:

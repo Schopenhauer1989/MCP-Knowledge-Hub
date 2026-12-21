@@ -13,7 +13,15 @@
 | read_document | 授权文档版本与页码或字符范围 | 有界原文，超限标 truncated |
 | ask_knowledge | 显式开放时接收问题与范围 | 回答、证据状态、缺口、引用、trace_id |
 
-前七个为默认只读工具，最后一个按开关注册。调用者不能传入路径、Provider 凭据、插件实现或任意本地命令。查询必须以配置允许的集合、预算和策略为上限。禁止通过只读工具触发导入、删除、重建和配置写入。
+M2 仅提供前七个只读工具。问答工具留给 M5，届时还须同时开启 Agent 和工具开关。调用者不能传入路径、Provider 凭据、插件实现或任意本地命令。查询必须以配置允许的集合、预算和策略为上限。禁止通过只读工具触发导入、删除、重建和配置写入。
+
+## 本地 Stdio
+
+按[单路 Dense 导入](14-deployment.md#单路-dense-导入)准备持久工作区。让每个客户端在同一份 `config.yaml` 所在目录启动 `knowledge-hub mcp`，可显式加 `--transport stdio`。本地配置需要开启 `features.mcp`。当前使用 Unix 域套接字，适配器退出时取消本连接的请求，最后一端断开后核心释放工作区。再次导入前先关闭所有适配器。查询期间可另开终端运行 `knowledge-hub trace show TRACE_ID`。
+
+`knowledge-hub core-status` 查询现有核心，不启动新实例。需要固定连接目标时，将诊断中的 `workspace_id` 和 `interface_version` 分别传给 `mcp --workspace-id` 和 `--interface-version`。就绪超时可用 `--ready-timeout-ms` 调整。工作区的 `core.jsonl` 记录初始化和取消事件。连接拒绝时检查配置指纹是否一致，切换配置需重启。每次调用都会重新检查集合权限，撤权无需重启。
+
+用 `list_documents` 的 `document_id` 和 `document_version_id` 调用 `read_document`，传入规范化正文的零基字符区间 `[start, end)`。每次最多读取 4096 个字符，按返回的 `source_ranges` 末端继续。用命中的 `collection` 和 `chunk_id` 回读原块或同版窗口。仅开放活动快照中的版本，失效引用返回 `EVIDENCE_UNAVAILABLE`。compact 节选最多 160 个字符，`evidence_id` 与引用区间都对应所示文本。
 
 ## 请求与响应示意
 

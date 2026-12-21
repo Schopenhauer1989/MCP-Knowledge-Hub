@@ -98,6 +98,14 @@ def main(*, subscribers: tuple[Subscriber, ...] = ()) -> int:
     parser = argparse.ArgumentParser(prog="knowledge-hub")
     commands = parser.add_subparsers(dest="command", required=True)
     commands.add_parser("init")
+    commands.add_parser("core-status").set_defaults(
+        workspace_id=None, interface_version=None, ready_timeout_ms=20000
+    )
+    mcp = commands.add_parser("mcp")
+    mcp.add_argument("--transport", choices=["stdio"])
+    mcp.add_argument("--workspace-id")
+    mcp.add_argument("--interface-version")
+    mcp.add_argument("--ready-timeout-ms", type=int, default=20000)
     commands.add_parser("doctor")
     commands.add_parser("run").add_argument("text")
     ingest = commands.add_parser("ingest")
@@ -123,6 +131,16 @@ def main(*, subscribers: tuple[Subscriber, ...] = ()) -> int:
         help="fail if cached files are missing or invalid",
     )
     args = parser.parse_args()
+    if args.command in ("mcp", "core-status"):
+        from .stdio import connect
+
+        return connect(
+            PROFILE,
+            status=args.command == "core-status",
+            workspace_id=args.workspace_id,
+            interface_version=args.interface_version,
+            ready_timeout_ms=args.ready_timeout_ms,
+        )
     try:
         if args.command == "prepare-model":
             return prepare_model(MODELS[args.model], args.cache_dir, args.mode)

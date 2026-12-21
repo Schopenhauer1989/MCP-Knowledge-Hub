@@ -83,6 +83,13 @@ class Manifest:
                 index_ref=ref,
             ), published is not None
 
+    def published_collections(self) -> tuple[str, ...]:
+        with self._writer.access():
+            rows = self._db.execute(
+                "SELECT collection_id FROM collections WHERE active IS NOT NULL ORDER BY collection_id"
+            )
+            return tuple(row[0] for row in rows)
+
     def active_snapshot(self, collection_id: str) -> Snapshot | None:
         with self._writer.access():
             row = self._db.execute(

@@ -90,6 +90,8 @@ trace=$(python3 -c 'import json; print(json.load(open("result.json"))["trace_id"
 
 `trace show` 读取[本地事件](10-observability.md#m0-本地记录)。`incomplete` 表示有记录缺失或观测故障，业务结果以搜索响应为准。没有匹配事件时返回 `not_found`。如需关闭采集，设置 `features.observability: false`。
 
+在同一配置目录运行 `knowledge-hub mcp` 即可使用 [Stdio 与工作区诊断](08-mcp-server.md#本地-stdio)。
+
 ## 拟定命令
 
 ```bash
@@ -97,7 +99,6 @@ knowledge-hub demo
 knowledge-hub sync ./documents --dry-run
 knowledge-hub evaluate --dataset ./datasets/test.jsonl
 knowledge-hub start
-knowledge-hub mcp --transport stdio
 knowledge-hub mcp --transport http
 knowledge-hub diagnostics export
 ```

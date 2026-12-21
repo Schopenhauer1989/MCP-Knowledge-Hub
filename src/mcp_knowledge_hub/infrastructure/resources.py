@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import logging
 from collections.abc import Callable, Iterator
 from contextlib import AbstractContextManager, ExitStack, contextmanager
 from dataclasses import dataclass
@@ -82,6 +83,7 @@ class ResourcePool(AbstractContextManager["ResourcePool"]):
             if not slot.loaded:
                 slot.value = slot.stack.enter_context(load())
                 slot.loaded = True
+                logging.getLogger("knowledge_hub.runtime").info("model_loaded")
             yield slot.value
 
     def close(self) -> None:

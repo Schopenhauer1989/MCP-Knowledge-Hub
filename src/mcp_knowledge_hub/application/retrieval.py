@@ -1,4 +1,5 @@
 from concurrent.futures import ThreadPoolExecutor
+from threading import Event
 from typing import Literal, Protocol
 from uuid import uuid4
 
@@ -118,6 +119,7 @@ def search(
     filters: SearchFilters,
     tracer: Tracer | NoOpTracer,
     dispatcher: EventDispatcher,
+    cancellation: Event | None = None,
 ) -> QueryResult | ContractError:
     trace_id = uuid4().hex
     snapshot = pin_snapshot(workspace, collection_id, allowed, trace_id)
@@ -153,12 +155,24 @@ def search(
     for field in filters.model_fields_set:
         sources[field] = "explicit"
 
+    def cancelled():
+        if cancellation is not None and cancellation.is_set():
+            return ContractError(
+                code="CANCELLED",
+                stage="retrieval",
+                retryable=False,
+                trace_id=trace_id,
+                safe_message="Search cancelled",
+            )
+
     def encode(deadline: Deadline):
         return encoder.embed_query(
             normalized, deadline.context, expected_space=build.space
         )
 
     def dense(deadline: Deadline, vector: EmbeddingVector):
+        if error := cancelled():
+            return error
         index = workspace.open_index(collection_id, build.generation)
         hits = index.search(
             vector, deadline.context, limit=deadline.route.top_k, domain=domain
@@ -188,6 +202,8 @@ def search(
         hybrid = len(policy.routes) > 1
 
         def run_route(route: Route):
+            if error := cancelled():
+                return error
             deadline = Deadline(route, context)
             vector = None
             if not hybrid:
@@ -225,6 +241,8 @@ def search(
         else:
             results = tuple(map(run_route, policy.routes))
 
+        if error := cancelled():
+            return error
         successful = {}
         failures = {}
         for route, outcome in zip(policy.routes, results, strict=True):
@@ -270,6 +288,8 @@ def search(
         degraded = bool(failures or warnings)
 
         def assemble(span: Span):
+            if error := cancelled():
+                return error
             try:
                 items, progress = budget.pack(candidates, chunks, encoder.fit_prefix)
             except ModelUnavailable:
