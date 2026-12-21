@@ -11,6 +11,7 @@ from pydantic import ValidationError
 from ..contracts import Resources, Stage, StageDescription, StageParams
 from ..core.stages import StageBinding, StageRunner
 from ..infrastructure import ResourcePool, bge
+from ..infrastructure.workspace import Workspace, open_workspace
 from .schema import Config, Plugin
 from .sources import ConfigError
 
@@ -121,6 +122,27 @@ class Registry(AbstractContextManager["Registry"]):
     @property
     def descriptions(self) -> tuple[StageDescription, ...]:
         return tuple(stage.description for _, stage in self._entries.values())
+
+    def workspace(self) -> AbstractContextManager[Workspace]:
+        config = self._config
+        component = config.components["vector_store"]
+        root = (
+            None
+            if config.workspace == ":temporary:"
+            else Path(config.workspace).resolve()
+        )
+        if component.provider == "memory":
+            return open_workspace(root, None)
+        if component.provider == "chroma":
+            if root is None:
+                raise ConfigError("workspace", "Chroma requires persistent storage")
+            return open_workspace(
+                root, (root / (component.path or "indexes/chroma")).resolve()
+            )
+        raise ConfigError(
+            f"providers.vector_store.{config.active.vector_store}.provider",
+            "unknown vector store",
+        )
 
     def embedding(self) -> "Embedding":
         from ..plugins.embedding import BGE, FIXED, Embedding, load_bge, load_fixed
