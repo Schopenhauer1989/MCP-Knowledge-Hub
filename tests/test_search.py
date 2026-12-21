@@ -434,14 +434,13 @@ def test_trace_show_accounts_for_merged_and_clipped_evidence(
     assert second["tokens_used"] == cost - 10
     assert second.get("reason") == reason
     assert second["truncated"] == (budget == 13)
+    if budget == 13:
+        assert len(second["omitted_chunk_ids"]) == 2
+        assert set(second["omitted_chunk_ids"]) < set(second["chunk_ids"])
     assert second.get("rank") == (2 if visible == 2 else None)
 
 
-def test_trace_show_follows_each_candidate_to_its_first_cutoff(cli, monkeypatch):
-    from contextlib import nullcontext
-
-    from mcp_knowledge_hub.plugins import cross_encoder
-
+def test_trace_show_follows_each_candidate_to_its_first_cutoff(cli, stub_cross_encoder):
     path = Path("config.yaml")
     data = yaml.safe_load(path.read_text())
     module = yaml.safe_load((EXAMPLES / "rerank.yaml").read_text())
@@ -453,11 +452,7 @@ def test_trace_show_follows_each_candidate_to_its_first_cutoff(cli, monkeypatch)
         "context": {"top_k": 1},
     }
     path.write_text(yaml.safe_dump(data))
-    monkeypatch.setattr(
-        cross_encoder,
-        "load",
-        lambda cache: nullcontext(lambda query, batch: [1.0, 2.0, 3.0]),
-    )
+    stub_cross_encoder(lambda query, batch: [1.0, 2.0, 3.0])
     Path("input").mkdir()
     for i in range(4):
         Path(f"input/{i}.txt").write_text(f"match {i}")

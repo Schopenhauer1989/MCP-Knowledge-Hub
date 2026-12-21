@@ -1,5 +1,5 @@
 from collections import defaultdict
-from collections.abc import Mapping, Sequence
+from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass
 from fractions import Fraction
 
@@ -19,13 +19,11 @@ class ReciprocalRankFusion:
     top_k: int
 
     def fuse(
-        self, routes: Mapping[str, Sequence[Candidate]], limit: int | None = None
-    ) -> tuple[Candidate, ...]:
-        count = self.top_k if limit is None else min(limit, self.top_k)
-        return self.rank_all(routes)[: max(0, count)]
-
-    def rank_all(
-        self, routes: Mapping[str, Sequence[Candidate]]
+        self,
+        routes: Mapping[str, Sequence[Candidate]],
+        limit: int | None = None,
+        *,
+        observe: Callable[[tuple[Candidate, ...], int], None] | None = None,
     ) -> tuple[Candidate, ...]:
         matches: dict[str, dict[str, _RouteHit]] = defaultdict(dict)
         for route, hits in routes.items():
@@ -64,4 +62,8 @@ class ReciprocalRankFusion:
                     },
                 )
             )
-        return tuple(result)
+        ranked = tuple(result)
+        count = self.top_k if limit is None else max(0, min(limit, self.top_k))
+        if observe is not None:
+            observe(ranked, count)
+        return ranked[:count]

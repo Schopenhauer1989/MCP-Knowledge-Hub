@@ -1,22 +1,27 @@
-from collections.abc import Iterable
+from collections.abc import Callable, Iterable, Mapping
 from dataclasses import dataclass
 
-from ..contracts import Chunk, ContextItem, SourceRange
+from ..contracts import Candidate, Chunk, ContextItem, SourceRange
+from ..contracts.documents import Excerpt
+from ..contracts.execution import ContextHit, ContextProgress
 from ..contracts.storage import SnapshotMember
 
 
-def groups(ranked: Iterable[Chunk]) -> list[tuple[Chunk, ...]]:
+def overlaps(left: Excerpt, right: Excerpt) -> bool:
+    return left.document_version_id == right.document_version_id and any(
+        a.start < b.end and b.start < a.end
+        for a in left.source_ranges
+        for b in right.source_ranges
+    )
+
+
+def group_overlapping_chunks(ranked: Iterable[Chunk]) -> list[tuple[Chunk, ...]]:
     groups: list[list[Chunk]] = []
     for chunk in reversed(tuple(ranked)):
         joined = [chunk]
         separate = []
         for group in groups:
-            if group[0].document_version_id == chunk.document_version_id and any(
-                a.start < b.end and b.start < a.end
-                for a in chunk.source_ranges
-                for other in group
-                for b in other.source_ranges
-            ):
+            if any(overlaps(chunk, other) for other in group):
                 joined.extend(group)
             else:
                 separate.append(group)
@@ -79,11 +84,7 @@ def excerpt(
     title = " / ".join(str(part) for part in path) if isinstance(path, tuple) else ""
     ref = EvidenceId(chunk.chunk_set_id, tuple(c.id for c in chunks))
     ranges, text = union(chunks)
-    if length is not None:
-        if not 0 < length < len(text):
-            raise ValueError("Invalid visible prefix")
-        return clip_item(excerpt(member, chunks), length)
-    return ContextItem(
+    item = ContextItem(
         evidence_id=str(ref),
         collection_id=member.document.collection_id,
         title=title or member.document.source_key,
@@ -93,9 +94,12 @@ def excerpt(
         text=text,
         truncated=False,
     )
+    return clip_item(item, length) if length is not None else item
 
 
 def clip_item(item: ContextItem, length: int) -> ContextItem:
+    if not 0 < length < len(item.text):
+        raise ValueError("Invalid visible prefix")
     ref = EvidenceId.parse(item.evidence_id)
     clipped = EvidenceId(ref.set_id, ref.chunk_ids, length)
     ranges = []
@@ -114,3 +118,53 @@ def clip_item(item: ContextItem, length: int) -> ContextItem:
             "truncated": True,
         }
     )
+
+
+@dataclass(frozen=True, kw_only=True)
+class ContextBudget:
+    top_k: int
+    max_tokens: int
+
+    def pack(
+        self,
+        candidates: tuple[Candidate, ...],
+        chunks: Mapping[str, tuple[SnapshotMember, Chunk]],
+        fit_prefix: Callable[[str, int], tuple[int, int]],
+    ) -> tuple[tuple[ContextItem, ...], ContextProgress]:
+        hits = []
+        items = []
+        remaining = self.max_tokens
+        for group in group_overlapping_chunks(
+            chunks[c.chunk_id][1] for c in candidates
+        ):
+            ids = tuple(chunk.id for chunk in group)
+            if len(items) >= self.top_k:
+                hits.append(ContextHit(chunk_ids=ids, reason="top_k"))
+                continue
+            if remaining == 0:
+                hits.append(ContextHit(chunk_ids=ids, reason="max_tokens"))
+                continue
+            item = excerpt(chunks[group[0].id][0], group)
+            length, cost = fit_prefix(item.text, remaining)
+            if not length:
+                hits.append(ContextHit(chunk_ids=ids, reason="max_tokens"))
+                continue
+            omitted = ()
+            if length < len(item.text):
+                item = clip_item(item, length)
+                omitted = tuple(c.id for c in group if not overlaps(c, item))
+            remaining -= cost
+            items.append(item)
+            hits.append(
+                ContextHit(
+                    chunk_ids=ids,
+                    rank=len(items),
+                    tokens_used=cost,
+                    truncated=item.truncated,
+                    reason="max_tokens" if item.truncated else None,
+                    omitted_chunk_ids=omitted,
+                )
+            )
+        return tuple(items), ContextProgress(
+            top_k=self.top_k, max_tokens=self.max_tokens, hits=tuple(hits)
+        )

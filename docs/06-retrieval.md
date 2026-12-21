@@ -71,7 +71,7 @@ hub="$root/.venv/bin/knowledge-hub"
 
 按 `retrieval.context.top_k` 和 `max_tokens` 限制输出。Token 消耗为各条可见原文单独编码后的总和，使用当前 Embedding 分词器，排除模型特殊 Token、增强标题和引用元数据。测试用 fixed-vector 每码点计一个 Token。截断时以可容纳的 Token 结束位置裁剪原文，再对前缀重新计数。
 
-在 `trace show` 中按 Chunk ID 对照融合与重排的 `drop_reason`。`context.hits` 每组列出合并的 Chunk ID 和实际消耗。无 `rank` 表示未装入，`truncated` 表示只装入前缀，`reason` 区分条数上限和 Token 不足。
+在 `trace show` 中按 Chunk ID 对照融合与重排的 `drop_reason`。`context.hits` 每组列出合并的 Chunk ID 和实际消耗。截断组的 `omitted_chunk_ids` 标出与可见区间完全没有交集的块。无 `rank` 表示未装入，`truncated` 表示只装入前缀，`reason` 区分条数上限和 Token 不足。
 
 ## 可解释性验收
 

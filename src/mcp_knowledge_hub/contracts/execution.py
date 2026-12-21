@@ -41,6 +41,7 @@ type ChunkId = Annotated[str, Field(pattern=r"^[a-f0-9]{64}$")]
 
 class ContextHit(Contract):
     chunk_ids: tuple[ChunkId, ...] = Field(min_length=1)
+    omitted_chunk_ids: tuple[ChunkId, ...] = ()
     rank: int | None = Field(default=None, gt=0)
     tokens_used: NonNegativeInt = 0
     truncated: bool = False

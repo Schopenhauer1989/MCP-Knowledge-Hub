@@ -303,6 +303,7 @@ class Registry(AbstractContextManager["Registry"]):
         from ..application.retrieval import search
         from ..application.routes import RetrievalPolicy
         from ..contracts.query import SearchFilters
+        from ..core.evidence import ContextBudget
         from . import build_fusion
 
         retrieval = self._config.retrieval
@@ -327,8 +328,9 @@ class Registry(AbstractContextManager["Registry"]):
             tokenizer,
             build_fusion(self._config),
             self.reranker() if retrieval.reranker.enabled else None,
-            retrieval.context.top_k,
-            retrieval.context.max_tokens,
+            ContextBudget(
+                top_k=retrieval.context.top_k, max_tokens=retrieval.context.max_tokens
+            ),
             retrieval.allowed_collections,
             conditions,
             Tracer(config_fingerprint=self._config.fingerprint)

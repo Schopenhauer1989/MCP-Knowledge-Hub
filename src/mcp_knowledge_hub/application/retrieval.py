@@ -13,11 +13,10 @@ from ..contracts import (
     QueryResult,
 )
 from ..contracts.embedding import ModelUnavailable
-from ..contracts.execution import ContextHit, ContextProgress
 from ..contracts.query import SearchFilters
 from ..contracts.storage import Snapshot
 from ..core.bm25 import Tokenizer
-from ..core.evidence import EvidenceId, clip_item, excerpt, groups
+from ..core.evidence import ContextBudget, EvidenceId, excerpt, group_overlapping_chunks
 from ..core.fusion import ReciprocalRankFusion
 from ..infrastructure.workspace import Workspace
 from ..observability import EventDispatcher, NoOpTracer, Span, Tracer
@@ -60,7 +59,7 @@ def read_evidence(
         if len(set(ref.chunk_ids)) != len(ref.chunk_ids):
             raise ValueError("Repeated chunk")
         group = tuple(chunks[key] for key in ref.chunk_ids)
-        if len(groups(group)) != 1:
+        if len(group_overlapping_chunks(group)) != 1:
             raise ValueError("Disconnected evidence")
         item = excerpt(member, group, ref.length)
         item.verify_source(workspace.manifest.read_version(item.document_version_id))
@@ -114,8 +113,7 @@ def search(
     tokenizer: Tokenizer | None,
     fusion: ReciprocalRankFusion,
     reranker: Reranker | None,
-    context_limit: int,
-    max_tokens: int,
+    budget: ContextBudget,
     allowed: list[str] | None,
     filters: SearchFilters,
     tracer: Tracer | NoOpTracer,
@@ -250,9 +248,7 @@ def search(
             )
 
         def fuse(span: Span):
-            merged = fusion.rank_all(successful)
-            span.record_fusion(merged, fusion.top_k)
-            return merged[: fusion.top_k]
+            return fusion.fuse(successful, observe=span.record_fusion)
 
         candidates = root.run("fusion", fuse) if hybrid else successful["dense"]
         warnings = ()
@@ -274,54 +270,17 @@ def search(
         degraded = bool(failures or warnings)
 
         def assemble(span: Span):
-            hits = []
-            items = []
-            remaining = max_tokens
-            for group in groups(chunks[c.chunk_id][1] for c in candidates):
-                if len(items) >= context_limit or not remaining:
-                    hits.append(
-                        ContextHit(
-                            chunk_ids=tuple(c.id for c in group),
-                            reason="top_k"
-                            if len(items) >= context_limit
-                            else "max_tokens",
-                        )
-                    )
-                    continue
-                item = excerpt(chunks[group[0].id][0], group)
-                try:
-                    length, cost = encoder.fit_prefix(item.text, remaining)
-                except ModelUnavailable:
-                    return ContractError(
-                        code="MODEL_UNAVAILABLE",
-                        stage="context",
-                        retryable=False,
-                        trace_id=trace_id,
-                        safe_message="Context tokenizer unavailable",
-                    )
-                if length == 0:
-                    hits.append(
-                        ContextHit(chunk_ids=item.chunk_ids, reason="max_tokens")
-                    )
-                    continue
-                if length < len(item.text):
-                    item = clip_item(item, length)
-                remaining -= cost
-                items.append(item)
-                hits.append(
-                    ContextHit(
-                        chunk_ids=item.chunk_ids,
-                        rank=len(items),
-                        tokens_used=cost,
-                        truncated=item.truncated,
-                        reason="max_tokens" if item.truncated else None,
-                    )
+            try:
+                items, progress = budget.pack(candidates, chunks, encoder.fit_prefix)
+            except ModelUnavailable:
+                return ContractError(
+                    code="MODEL_UNAVAILABLE",
+                    stage="context",
+                    retryable=False,
+                    trace_id=trace_id,
+                    safe_message="Context tokenizer unavailable",
                 )
-            span.record_context(
-                ContextProgress(
-                    top_k=context_limit, max_tokens=max_tokens, hits=tuple(hits)
-                )
-            )
+            span.record_context(progress)
             return QueryResult(
                 trace_id=trace_id,
                 snapshot_id=build.generation,
@@ -330,8 +289,8 @@ def search(
                 failed_routes={name: error.code for name, error in failures.items()},
                 evaluation_eligible=not (degraded and policy.strict_routes),
                 candidates=candidates,
-                context=tuple(items),
-                tokens_used=max_tokens - remaining,
+                context=items,
+                tokens_used=sum(hit.tokens_used for hit in progress.hits),
             )
 
         return root.run("context", assemble)

@@ -1,13 +1,12 @@
-from contextlib import nullcontext
 from pathlib import Path
 
+import pytest
 import yaml
 
 from mcp_knowledge_hub.application.retrieval import read_evidence
 from mcp_knowledge_hub.bootstrap import Registry, resolve_config
 from mcp_knowledge_hub.contracts import QueryResult
 from mcp_knowledge_hub.interfaces.cli import DEFAULT_PROFILE
-from mcp_knowledge_hub.plugins import cross_encoder
 
 EXAMPLES = Path(__file__).resolve().parents[1] / "examples"
 
@@ -26,17 +25,13 @@ def profile(root, *, rerank=False, splitter=None, **retrieval):
 
 
 def test_search_exposes_ranked_candidates_and_visible_evidence_on_one_snapshot(
-    tmp_path, monkeypatch
+    tmp_path, stub_cross_encoder
 ):
     source = tmp_path / "docs"
     source.mkdir()
     (source / "a.txt").write_text("match")
     (source / "b.txt").write_text("other")
-    monkeypatch.setattr(
-        cross_encoder,
-        "load",
-        lambda cache: nullcontext(lambda query, batch: [0.0, 1.0]),
-    )
+    stub_cross_encoder(lambda query, batch: [0.0, 1.0])
     for enabled in (False, True):
         config = profile(tmp_path, rerank=enabled, context={"top_k": 1})
         with Registry(config) as registry, registry.workspace() as workspace:
@@ -89,10 +84,10 @@ def test_transitive_overlap_counts_once_per_source_and_roundtrips_after_republis
             assert read_evidence(workspace, item.evidence_id, None) == item
 
 
+@pytest.mark.parametrize("budget", [7, 9, 10, 12])
 def test_local_token_budget_clips_original_codepoints_across_blocks_and_roundtrips(
-    tmp_path, local_model
+    tmp_path, local_model, budget
 ):
-
     source = tmp_path / "notes.md"
     source.write_bytes("# 指南\r\n## Cafe\u0301\r\n中文🙂 hello 世界\r\n".encode())
     config = resolve_config(
@@ -100,25 +95,40 @@ def test_local_token_budget_clips_original_codepoints_across_blocks_and_roundtri
         environ={},
         cli={
             "workspace": str(tmp_path / "workspace"),
-            "retrieval": {"context": {"max_tokens": 7}},
+            "retrieval": {"context": {"max_tokens": budget}},
         },
     )
     with Registry(config) as registry, registry.workspace() as workspace:
         registry.ingest(workspace, source)
         result = registry.search(workspace, "中文 hello 世界", "default")
         assert isinstance(result, QueryResult)
-        (item,) = result.context_result.items
-        assert item.text == "## Café\n中文🙂 hello"
-        assert item.truncated
-        assert result.context_result.tokens_used == 7
-        assert [(s.start, s.end) for s in item.source_ranges] == [(5, 13), (13, 22)]
-        assert read_evidence(workspace, item.evidence_id, None) == item
+        visible = result.context_result
+        assert visible.tokens_used == budget
+        assert len(visible.items) == (1 if budget <= 9 else 2)
+        first = visible.items[0]
+        assert first.truncated == (budget == 7)
+        assert first.text == (
+            "## Café\n中文🙂 hello" if budget == 7 else "## Café\n中文🙂 hello 世界\n"
+        )
+        if budget == 7:
+            assert [(s.start, s.end) for s in first.source_ranges] == [
+                (5, 13),
+                (13, 22),
+            ]
+        if budget > 9:
+            assert visible.items[1].text == ("#" if budget == 10 else "# 指南\n")
+            assert visible.items[1].truncated == (budget == 10)
+        normalized = "# 指南\n## Café\n中文🙂 hello 世界\n"
+        for item in visible.items:
+            assert item.text == "".join(
+                normalized[r.start : r.end] for r in item.source_ranges
+            )
+            assert read_evidence(workspace, item.evidence_id, None) == item
 
 
 def test_reranked_disjoint_windows_do_not_cite_the_missing_middle(
-    tmp_path, monkeypatch
+    tmp_path, stub_cross_encoder
 ):
-
     source = tmp_path / "sample.txt"
     source.write_text("甲乙丙丁戊己庚辛壬癸")
     config = profile(
@@ -128,11 +138,7 @@ def test_reranked_disjoint_windows_do_not_cite_the_missing_middle(
         splitter={"chunk_size": 5, "overlap": 2},
     )
     scores = {"甲乙丙丁戊": 1.0, "丁戊己庚辛": 0.0, "庚辛壬癸": 2.0}
-    monkeypatch.setattr(
-        cross_encoder,
-        "load",
-        lambda cache: nullcontext(lambda query, batch: [scores[t] for t in batch]),
-    )
+    stub_cross_encoder(lambda query, batch: [scores[t] for t in batch])
     with Registry(config) as registry, registry.workspace() as workspace:
         registry.ingest(workspace, source)
         result = registry.search(workspace, "甲乙", "default")
@@ -144,7 +150,7 @@ def test_reranked_disjoint_windows_do_not_cite_the_missing_middle(
 
 
 def test_reversed_fusion_clips_the_highest_priority_merged_source(
-    tmp_path, monkeypatch
+    tmp_path, stub_cross_encoder
 ):
     source = tmp_path / "input"
     source.mkdir()
@@ -157,11 +163,7 @@ def test_reversed_fusion_clips_the_highest_priority_merged_source(
         splitter={"chunk_size": 5, "overlap": 2},
         context={"max_tokens": 7},
     )
-    monkeypatch.setattr(
-        cross_encoder,
-        "load",
-        lambda cache: nullcontext(lambda query, batch: [0.0, 1.0, 2.0, 3.0]),
-    )
+    stub_cross_encoder(lambda query, batch: [0.0, 1.0, 2.0, 3.0])
     with Registry(config) as registry, registry.workspace() as workspace:
         registry.ingest(workspace, source)
         result = registry.search(workspace, "match", "default")
@@ -176,13 +178,11 @@ def test_reversed_fusion_clips_the_highest_priority_merged_source(
         assert read_evidence(workspace, item.evidence_id, None) == item
 
 
-def test_rerank_fallback_keeps_fusion_and_marks_degraded(tmp_path, monkeypatch):
+def test_rerank_fallback_keeps_fusion_and_marks_degraded(tmp_path, stub_cross_encoder):
     source = tmp_path / "input.txt"
     source.write_text("match")
     config = profile(tmp_path, rerank=True, reranker={"on_error": "fallback"})
-    monkeypatch.setattr(
-        cross_encoder, "load", lambda cache: nullcontext(lambda query, batch: [])
-    )
+    stub_cross_encoder(lambda query, batch: [])
     with Registry(config) as registry, registry.workspace() as workspace:
         registry.ingest(workspace, source)
         result = registry.search(workspace, "match", "default")
@@ -192,3 +192,32 @@ def test_rerank_fallback_keeps_fusion_and_marks_degraded(tmp_path, monkeypatch):
         assert result.context[0].text == "match"
         assert "rrf" in result.candidates[0].extensions
         assert "rerank" not in result.candidates[0].extensions
+
+
+def test_offline_hybrid_search_reranks_before_packing_local_evidence(
+    tmp_path, local_model
+):
+    source = tmp_path / "input"
+    source.mkdir()
+    (source / "paris.txt").write_text("Paris is the capital of France.")
+    (source / "tokyo.txt").write_text("Tokyo is the capital of Japan.")
+    config = resolve_config(
+        local_model,
+        modules=[EXAMPLES / "rerank.yaml"],
+        environ={},
+        cli={
+            "workspace": str(tmp_path / "workspace"),
+            "retrieval": {"context": {"top_k": 1}},
+        },
+    )
+    with Registry(config) as registry, registry.workspace() as workspace:
+        registry.ingest(workspace, source)
+        result = registry.search(workspace, "What is the capital of Japan?", "default")
+        assert isinstance(result, QueryResult)
+        first, second = result.retrieval.candidates
+        assert set(first.route_ranks) == {"dense", "bm25"}
+        assert "rerank" in first.extensions and "rerank" in second.extensions
+        (item,) = result.context_result.items
+        assert item.chunk_ids == (first.chunk_id,)
+        assert item.text == "Tokyo is the capital of Japan."
+        assert read_evidence(workspace, item.evidence_id, None) == item

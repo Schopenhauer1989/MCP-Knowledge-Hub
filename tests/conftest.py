@@ -16,6 +16,18 @@ def embedding_profile(request: pytest.FixtureRequest) -> Path:
     return request.param
 
 
+@pytest.fixture
+def stub_cross_encoder(monkeypatch):
+    from contextlib import nullcontext
+
+    from mcp_knowledge_hub.plugins import cross_encoder
+
+    def install(score):
+        monkeypatch.setattr(cross_encoder, "load", lambda cache: nullcontext(score))
+
+    return install
+
+
 def pytest_addoption(parser: pytest.Parser) -> None:
     parser.addoption(
         "--require-local-models",
