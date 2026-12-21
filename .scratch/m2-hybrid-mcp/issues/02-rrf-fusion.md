@@ -6,7 +6,7 @@
 
 Status: ready-for-agent
 
-Progress: in-progress
+Progress: verifying
 
 [原任务、规格与决策](../../../planning/tasks/M2-hybrid-mcp.md#m2-02) · AC05 的排序部分。并发、过滤与降级归 M2-03，重排归 M2-04。
 
