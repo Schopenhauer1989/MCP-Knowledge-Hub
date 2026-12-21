@@ -6,7 +6,7 @@
 
 Status: ready-for-agent
 
-Progress: pending
+Progress: in-progress
 
 [原任务与模块规格 04、06](../../../planning/tasks/M2-hybrid-mcp.md#m2-05)　｜　**设计决策**　R12、R13　｜　**验收场景**　[AC06 重排与预算](../../../planning/acceptance-criteria.md)
 
