@@ -17,6 +17,8 @@ from mcp_knowledge_hub.interfaces.cli import main
 
 from .redaction import assert_redacted
 
+pytestmark = pytest.mark.ac04
+
 
 def test_prepare_model_previews_pinned_download_without_writes(tmp_path: Path):
     cache = tmp_path / "cache"
@@ -68,7 +70,7 @@ def test_corrupt_download_never_replaces_cache(
 
 PROFILES = Path(__file__).resolve().parents[1] / "examples/config"
 CTX = ExecutionContext(trace_id="ac04")
-PROVIDERS = ["test", pytest.param("local", marks=pytest.mark.live)]
+PROVIDERS = ["test", pytest.param("local", marks=pytest.mark.local_model)]
 
 
 @pytest.mark.parametrize("profile", PROVIDERS)

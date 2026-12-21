@@ -16,6 +16,8 @@ from mcp_knowledge_hub.contracts.storage import VectorStoreError
 from mcp_knowledge_hub.infrastructure.vectors import VectorStore
 from mcp_knowledge_hub.infrastructure.workspace import Workspace
 
+pytestmark = pytest.mark.ac04
+
 CTX = ExecutionContext(trace_id="ac04")
 PROFILE = Path(__file__).resolve().parents[1] / "examples/config/local.yaml"
 SPACE = EmbeddingSpace(model="fixture", revision="1", preprocessing="none", dimension=2)

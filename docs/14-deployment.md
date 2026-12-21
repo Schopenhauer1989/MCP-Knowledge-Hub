@@ -42,7 +42,7 @@ uv run --locked knowledge-hub prepare-model --check
 uv run --locked python examples/check_embedding.py
 ```
 
-需要验证真实断网运行时，在支持用户和网络命名空间的 Linux 上执行 `make check-embedding-offline`。它使用默认缓存，分别在隔离网络、清空云凭据环境变量的新进程中检查缓存、运行示例和执行真实模型测试。缺少缓存或无法建立隔离环境时命令失败。
+需要验证真实断网运行时，在支持用户和网络命名空间的 Linux 上执行 `make check-embedding-offline`。它使用默认缓存，分别在隔离网络、清空云凭据环境变量的新进程中检查缓存、运行示例和执行本地模型与 AC04 持久化测试。缺少缓存或无法建立隔离环境时命令失败。
 
 换成 [test 配置](../examples/config/test.yaml) 即可运行替身。文档和查询采用相同处理，本地模型计入特殊 Token，取首位置向量并做 L2 归一化。替身按 Unicode 码点计数。批次与输入上限见实例的 `batch_size`、`max_input_tokens`。首次建立索引时保存 `space`，追加文档和查询时传入 `expected_space`，避免混用不同修订、预处理或维度的向量。
 

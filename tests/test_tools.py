@@ -123,3 +123,114 @@ def test_progress_rolls_back_when_an_output_cannot_be_replaced(tmp_path: Path):
     original = records(tmp_path)
     assert progress(tmp_path, "in-progress").returncode != 0
     assert sheet.is_symlink() and records(tmp_path) == original
+
+
+def test_progress_marks_only_listed_acceptance_items(tmp_path: Path):
+    sample_tracker(tmp_path, checklist=" ")
+    ticket = tmp_path / TICKET
+    task = tmp_path / MILESTONE
+    ticket.write_bytes(
+        ticket.read_text()
+        .replace(
+            "## 验收条件", "- [ ] unrelated\n验收条件\n---\n~~~\n- [ ] example\n~~~"
+        )
+        .replace("## Comments", "  * [ ] second\n## Comments\n- [ ] later")
+        .replace("\n", "\r\n")
+        .encode()
+    )
+    task.write_bytes(
+        task.read_text()
+        .replace("任务 · 待开发\n~~~", "任务 · 待开发\n- [ ] unrelated\n~~~")
+        .replace(
+            "- [x] verified", "```\n- [ ] example\n```\n- [ ] deliver\n- [ ] verify"
+        )
+        .replace("\n", "\r\n")
+        .encode()
+    )
+    original = records(tmp_path)
+    listing = progress(tmp_path, "list")
+    assert listing.stdout.splitlines() == [
+        "ticket 1 [ ] checked",
+        "ticket 2 [ ] second",
+        "milestone 1 [ ] deliver",
+        "milestone 2 [ ] verify",
+    ]
+    args = ("verifying", "--ticket-items", "2", "--milestone-items", "1,2")
+    preview = progress(tmp_path, *args, "--dry-run")
+    assert "+  * [x] second" in preview.stdout
+    assert records(tmp_path) == original
+    assert progress(tmp_path, *args).returncode == 0
+    assert ticket.read_bytes() == original[0].replace(
+        b"Progress: pending", b"Progress: verifying"
+    ).replace(b"[ ] second", b"[x] second")
+    assert task.read_bytes() == original[1].replace(
+        "任务 · 待开发\r\n```".encode(), "任务 · 待验证\r\n```".encode()
+    ).replace(b"[ ] deliver", b"[x] deliver").replace(b"[ ] verify", b"[x] verify")
+    partial = records(tmp_path)
+    result = progress(
+        tmp_path, "completed", "--commits", "abcdef0", "--evidence", "proof.md"
+    )
+    assert "ticket checklist" in result.stderr and "unchecked: 1" in result.stderr
+    assert records(tmp_path) == partial
+
+
+@pytest.mark.parametrize("value", ["0", "-1", "1,1", "1,2", "all", ""])
+def test_invalid_item_selection_never_changes_files(tmp_path: Path, value: str):
+    sample_tracker(tmp_path, checklist=" ")
+    original = records(tmp_path)
+    result = progress(
+        tmp_path, "verifying", "--ticket-items", "1", "--milestone-items", value
+    )
+    assert result.returncode != 0
+    assert records(tmp_path) == original
+
+
+def test_completion_requires_current_verification_in_checkout(tmp_path: Path):
+    sample_tracker(tmp_path, checklist=" ")
+
+    def git(*args: str):
+        return subprocess.check_output(
+            [
+                "git",
+                "-c",
+                "user.name=Test",
+                "-c",
+                "user.email=test@example.invalid",
+                *args,
+            ],
+            cwd=tmp_path,
+            text=True,
+        ).strip()
+
+    git("init", "-q")
+    git("commit", "--allow-empty", "-m", "implementation")
+    implementation = git("rev-parse", "HEAD")
+    git("commit", "--allow-empty", "-m", "integrated")
+    head = git("rev-parse", "HEAD")
+    args = (
+        "completed",
+        "--commits",
+        implementation[:7],
+        "--evidence",
+        "proof.md",
+        "--ticket-items",
+        "1",
+    )
+    proof = tmp_path / "proof.md"
+    before = records(tmp_path)
+    for invalid in (
+        "",
+        f"Verified-HEAD: {implementation}",
+        f"```\nVerified-HEAD: {head}\n```",
+        f"Verified-HEAD: {head}\nVerified-HEAD: {head}",
+    ):
+        proof.write_text(invalid)
+        result = progress(tmp_path, *args)
+        assert result.returncode != 0 and "Verified-HEAD" in result.stderr
+        assert records(tmp_path) == before
+    proof.write_text(f"# Evidence\n\nVerified-HEAD: {head}\n")
+    result = progress(tmp_path, *args)
+    assert result.returncode == 0, result.stderr
+    check_tracker(tmp_path)
+    git("commit", "--allow-empty", "-m", "acceptance")
+    assert "0 files updated" in progress(tmp_path, "completed").stdout
