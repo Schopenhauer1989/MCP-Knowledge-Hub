@@ -4,8 +4,8 @@ from collections.abc import Callable
 from pathlib import Path
 from threading import Lock
 
-from ..contracts import TraceEvent
-from .redaction import safe_event
+from ..contracts import Trace, TraceEvent
+from .redaction import identifier, safe_event
 
 
 class JsonlWriter:
@@ -49,3 +49,38 @@ class EventDispatcher:
             self.report_failure("writer")
             return False
         return not event.incomplete
+
+
+def read_trace(path: Path, trace_id: str) -> Trace:
+    key = identifier(trace_id)
+    events = []
+    try:
+        with path.open("rb") as stream:
+            for line in stream:
+                try:
+                    event = TraceEvent.model_validate_json(line)
+                except ValueError:
+                    continue
+                if event.trace_id == key:
+                    events.append(safe_event(event))
+    except FileNotFoundError:
+        pass
+    events.sort(key=lambda e: e.seq)
+    if not events:
+        return Trace(trace_id=key, status="not_found")
+    start, end = events[0], events[-1]
+    complete = (
+        start.kind == "start"
+        and start.parent_span_id is None
+        and end.parent_span_id is None
+        and end.span_id == start.span_id
+        and end.stage == start.stage
+        and end.kind
+        in {"success", "failed", "timeout", "cancelled", "published", "skipped"}
+        and all(e.seq == i and not e.incomplete for i, e in enumerate(events, 1))
+    )
+    return Trace(
+        trace_id=key,
+        events=tuple(events),
+        status=end.kind if complete else "incomplete",
+    )

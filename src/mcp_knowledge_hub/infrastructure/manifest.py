@@ -129,6 +129,23 @@ class Manifest:
             raise ValueError("Version mismatch")
         return version
 
+    def published_member(self, set_id: str) -> SnapshotMember:
+        with self._writer.access():
+            row = self._db.execute(
+                """
+                SELECT data, collection_id FROM chunk_sets JOIN members USING(set_id)
+                JOIN snapshots USING(generation)
+                WHERE set_id = ? AND published_at IS NOT NULL
+            """,
+                (set_id,),
+            ).fetchone()
+            if row is None:
+                raise KeyError("Unknown published chunk set")
+            member = SnapshotMember.model_validate_json(row[0])
+            if member.document.collection_id != row[1] or member.chunk_set.id != set_id:
+                raise ValueError("Published member mismatch")
+            return member
+
     def read_version(self, version_id: str) -> DocumentVersion:
         with self._writer.access():
             row = self._db.execute(

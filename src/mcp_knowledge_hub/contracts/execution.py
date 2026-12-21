@@ -27,7 +27,22 @@ class IngestProgress(Contract):
     reason: SkipReason | None = None
 
 
+class DenseHit(Contract):
+    chunk_id: str = Field(pattern=r"^[a-f0-9]{64}$")
+    rank: int = Field(gt=0)
+    score: float
+
+
+class DenseProgress(Contract):
+    candidate_count: NonNegativeInt
+    hits: tuple[DenseHit, ...]
+    minimum: float | None = None
+    median: float | None = None
+    maximum: float | None = None
+
+
 class TraceEvent(Contract):
+    dense: DenseProgress | None = None
     ingest: IngestProgress | None = None
     trace_id: str
     event_id: str

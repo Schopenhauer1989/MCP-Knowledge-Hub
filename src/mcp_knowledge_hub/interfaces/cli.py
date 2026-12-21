@@ -12,7 +12,7 @@ from ..bootstrap.schema import Config
 from ..bootstrap.sources import ENV_PREFIX
 from ..contracts import ContractError, ExecutionContext
 from ..infrastructure import bge
-from ..observability.events import Subscriber
+from ..observability.events import Subscriber, read_trace
 from ..observability.redaction import safe_version
 
 PROFILE = Path("config.yaml")
@@ -101,6 +101,12 @@ def main(*, subscribers: tuple[Subscriber, ...] = ()) -> int:
     ingest = commands.add_parser("ingest")
     ingest.add_argument("source", type=Path)
     ingest.add_argument("--collection", default="default")
+    trace = commands.add_parser("trace").add_subparsers(required=True)
+    trace.add_parser("show").add_argument("trace_id")
+    commands.add_parser("read").add_argument("evidence_id")
+    search = commands.add_parser("search")
+    search.add_argument("query")
+    search.add_argument("--collection", default="default")
     prepare = commands.add_parser("prepare-model", allow_abbrev=False)
     prepare.add_argument("--cache-dir")
     mode = prepare.add_mutually_exclusive_group()
@@ -122,6 +128,10 @@ def main(*, subscribers: tuple[Subscriber, ...] = ()) -> int:
             print(json.dumps({"created": PROFILE.name}))
             return 0
         config = local_config(PROFILE)
+        if args.command == "trace":
+            record = read_trace(Path(config.workspace) / "events.jsonl", args.trace_id)
+            print(record.model_dump_json(exclude_none=True))
+            return int(not record.events)
         with Registry(config) as registry:
             if args.command == "ingest":
                 with registry.workspace() as workspace:
@@ -130,6 +140,24 @@ def main(*, subscribers: tuple[Subscriber, ...] = ()) -> int:
                     )
                 print(report.model_dump_json())
                 return int(report.status != "published")
+            if args.command == "read":
+                from ..application.retrieval import read_evidence
+
+                with registry.workspace() as workspace:
+                    item = read_evidence(
+                        workspace,
+                        args.evidence_id,
+                        config.retrieval.allowed_collections,
+                    )
+                print(item.model_dump_json())
+                return int(isinstance(item, ContractError))
+            if args.command == "search":
+                with registry.workspace() as workspace:
+                    result = registry.search(
+                        workspace, args.query, args.collection, subscribers
+                    )
+                print(result.model_dump_json())
+                return int(isinstance(result, ContractError))
             runner = registry.runner(input_fields={"text"})
             if args.command == "doctor":
                 print(json.dumps(diagnostics(config, registry)))

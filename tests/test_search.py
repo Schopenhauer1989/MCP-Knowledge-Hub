@@ -1,0 +1,244 @@
+import json
+import subprocess
+import sys
+from pathlib import Path
+
+import pytest
+import yaml
+
+from mcp_knowledge_hub.interfaces.cli import DEFAULT_PROFILE, main
+
+EXAMPLES = Path(__file__).resolve().parents[1] / "examples"
+QUESTION = "演示服务发生超时时最多重试几次？"
+
+
+def configure(root: Path, *, real: bool = False):
+    config = yaml.safe_load(DEFAULT_PROFILE)
+    if real:
+        config.update(yaml.safe_load((EXAMPLES / "config/local.yaml").read_text()))
+    else:
+        config["providers"]["vector_store"]["isolated"]["provider"] = "chroma"
+    config["workspace"] = "data"
+    (root / "config.yaml").write_text(yaml.safe_dump(config))
+
+
+def invoke(root: Path, *args: str):
+    result = subprocess.run(
+        [
+            sys.executable,
+            "-c",
+            """
+import sys
+from mcp_knowledge_hub.interfaces.cli import main
+status = main()
+assert not any(name.split('.')[0] in ('agents', 'openai') or
+               name.startswith('mcp_knowledge_hub.agent') for name in sys.modules)
+sys.exit(status)
+""",
+            *args,
+        ],
+        cwd=root,
+        text=True,
+        capture_output=True,
+    )
+    assert result.returncode == 0, (result.stdout, result.stderr)
+    return json.loads(result.stdout)
+
+
+@pytest.mark.live
+def test_offline_search_pins_published_snapshot_and_ranks_guide(tmp_path: Path):
+    configure(tmp_path, real=True)
+    report = invoke(tmp_path, "ingest", str(EXAMPLES / "corpus/guide.md"))
+    result = invoke(tmp_path, "search", QUESTION)
+    assert result["snapshot_id"] == report["generation"]
+    assert result["trace_id"] and result["status"] == "success"
+    first = result["candidates"][0]
+    assert first["route_ranks"] == {"dense": 1}
+    assert 0 < first["scores"]["dense"] <= 1
+    item = result["context"][0]
+    assert item["chunk_ids"] == [first["chunk_id"]]
+    assert item["collection_id"] == "default"
+    assert item["title"] == "演示服务使用手册 / 连接"
+    assert (
+        item["text"]
+        == "## 连接\n演示服务发生超时时最多重试两次。若权限不足，直接返回错误。\n"
+    )
+    assert invoke(tmp_path, "read", item["evidence_id"]) == item
+    restarted = invoke(tmp_path, "read", item["evidence_id"])
+    assert restarted == item
+    trace = invoke(tmp_path, "trace", "show", result["trace_id"])
+    assert trace["status"] == "success"
+    dense = next(e["dense"] for e in trace["events"] if "dense" in e)
+    assert dense["candidate_count"] == 3
+    assert dense["hits"][0]["chunk_id"] == first["chunk_id"]
+
+
+@pytest.fixture
+def cli(tmp_path, monkeypatch, capsys):
+    monkeypatch.chdir(tmp_path)
+    configure(tmp_path)
+
+    def run(*args, status=0, subscribers=()):
+        monkeypatch.setattr(sys, "argv", ["knowledge-hub", *args])
+        code = main(subscribers=subscribers)
+        output = capsys.readouterr()
+        assert code == status, output
+        return json.loads(output.out)
+
+    return run
+
+
+def test_ac03_read_keeps_exact_ranges_after_republish_and_checks_access(
+    cli, ac03_markdown, monkeypatch
+):
+    path = Path("notes.md")
+    path.write_bytes(ac03_markdown.encode())
+    cli("ingest", path.name, "--collection", "demo")
+    result = cli("search", "Café", "--collection", "demo")
+    item = next(i for i in result["context"] if i["title"] == "指南 / Café")
+    assert item["collection_id"] == "demo"
+    assert item["document_version_id"]
+    normalized = "# 指南\n## Café\n中文🙂 日本語\n\n````md\n# code\n```\n````\nafter\n"
+    parts = [normalized[r["start"] : r["end"]] for r in item["source_ranges"]]
+    assert parts == [
+        "## Café\n",
+        "中文🙂 日本語\n",
+        "````md\n# code\n```\n````\n",
+        "after\n",
+    ]
+    assert item["text"] == "".join(parts)
+    path.write_text("new version")
+    cli("ingest", path.name, "--collection", "demo")
+    assert cli("read", item["evidence_id"]) == item
+    monkeypatch.setenv("MKH__RETRIEVAL__ALLOWED_COLLECTIONS", '["default"]')
+    assert cli("read", item["evidence_id"], status=1)["code"] == "ACCESS_DENIED"
+    assert (
+        cli("search", "Café", "--collection", "demo", status=1)["code"]
+        == "ACCESS_DENIED"
+    )
+
+
+def test_unavailable_version_cannot_fall_forward_or_leak_cached_text(cli):
+    path = Path("notes.txt")
+    path.write_text("private-old")
+    cli("ingest", path.name)
+    item = cli("search", "notes")["context"][0]
+    Path("data/artifacts").rename("removed")
+    path.write_text("new")
+    cli("ingest", path.name)
+    for ref in (item["evidence_id"], "unknown"):
+        error = cli("read", ref, status=1)
+        assert error["code"] == "EVIDENCE_UNAVAILABLE"
+        assert "private-old" not in str(error)
+
+
+def test_trace_show_reports_dense_ranks_without_query_or_content(cli):
+    Path("notes.txt").write_text("body-sentinel")
+    cli("ingest", "notes.txt")
+    result = cli("search", "Authorization: Bearer query-sentinel")
+    trace = cli("trace", "show", result["trace_id"])
+    assert trace["status"] == "success"
+    events = trace["events"]
+    assert [e["stage"] for e in events if e["kind"] == "success"] == [
+        "embed_query",
+        "dense",
+        "context",
+        "root",
+    ]
+    assert events[-1]["kind"] == "success"
+    assert all(
+        e["trace_id"] == result["trace_id"]
+        and e["snapshot_id"] == result["snapshot_id"]
+        for e in events
+    )
+    assert all(e["duration_ms"] >= 0 for e in events if e["kind"] == "success")
+    dense = next(e["dense"] for e in events if e.get("dense"))
+    (hit,) = result["candidates"]
+    assert dense["candidate_count"] == 1
+    assert dense["hits"] == [
+        {"chunk_id": hit["chunk_id"], "rank": 1, "score": hit["scores"]["dense"]}
+    ]
+    assert "sentinel" not in Path("data/events.jsonl").read_text() + str(trace)
+
+
+@pytest.mark.parametrize("outcome", ["hits", "empty", "failed"])
+def test_dense_zero_hits_and_store_failure_have_distinct_terminal_events(
+    cli, monkeypatch, caplog, outcome
+):
+    from chromadb import Collection
+
+    failed = outcome == "failed"
+
+    def query(*args, **kwargs):
+        if failed:
+            raise OSError("storage-sentinel")
+        return {"ids": [[]], "distances": [[]]}
+
+    def broken(event):
+        raise RuntimeError("subscriber-sentinel")
+
+    if outcome != "hits":
+        monkeypatch.setattr(Collection, "query", query)
+    cli("ingest", str(EXAMPLES / "corpus/guide.md"))
+    result = cli("search", QUESTION, status=int(failed))
+    trace = cli("trace", "show", result.pop("trace_id"))
+    end = trace["events"][-1]
+    assert end["stage"] == "root"
+    assert end["kind"] == trace["status"] == ("failed" if failed else "success")
+    if failed:
+        assert result["code"] == "STORE_FAILURE"
+    elif outcome == "hits":
+        assert len(result["context"]) == 3
+    else:
+        assert result["candidates"] == result["context"] == []
+        dense = next(e["dense"] for e in trace["events"] if "dense" in e)
+        assert dense["candidate_count"] == 0 and dense["hits"] == []
+
+    observed = cli("search", QUESTION, status=int(failed), subscribers=(broken,))
+    incomplete = cli("trace", "show", observed.pop("trace_id"))
+    assert observed == result
+    assert "trace subscriber failed" in caplog.text
+    assert incomplete["status"] == "incomplete"
+    assert incomplete["events"][-1]["kind"] == end["kind"]
+    path = Path("data/events.jsonl")
+    recorded = path.read_bytes()
+    monkeypatch.setenv("MKH__FEATURES__OBSERVABILITY", "false")
+    disabled = cli("search", QUESTION, status=int(failed))
+    disabled.pop("trace_id")
+    assert disabled == result
+    assert path.read_bytes() == recorded
+    assert "sentinel" not in str(recorded) + caplog.text + str(result)
+
+
+def test_trace_show_detects_midstream_loss_and_missing_root_end(cli):
+    cli("ingest", str(EXAMPLES / "corpus/guide.md"))
+    trace_id = cli("search", QUESTION)["trace_id"]
+    path = Path("data/events.jsonl")
+    lines = [
+        line
+        for line in path.read_bytes().splitlines(keepends=True)
+        if json.loads(line)["trace_id"] == trace_id
+    ]
+    for damaged in (lines[:-1], lines[:2] + lines[3:], lines[:-1] + [lines[-1][:10]]):
+        path.write_bytes(b"".join(damaged))
+        assert cli("trace", "show", trace_id)["status"] == "incomplete"
+    assert cli("trace", "show", "absent", status=1)["status"] == "not_found"
+
+
+def test_missing_snapshot_is_a_traced_failure(cli):
+    result = cli("search", QUESTION, status=1)
+    assert result["code"] == "NO_SNAPSHOT"
+    trace = cli("trace", "show", result["trace_id"])
+    assert trace["status"] == "failed"
+
+
+def test_search_rejects_incompatible_query_encoder_before_loading_weights(
+    cli, tmp_path
+):
+    cli("ingest", str(EXAMPLES / "corpus/guide.md"))
+    configure(tmp_path, real=True)
+    result = cli("search", QUESTION, status=1)
+    assert result["code"] == "DIMENSION_MISMATCH"
+    trace = cli("trace", "show", result["trace_id"])
+    assert trace["status"] == "failed"
+    assert all(e["stage"] != "dense" for e in trace["events"])

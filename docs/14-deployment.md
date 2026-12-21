@@ -69,13 +69,30 @@ YAML
 
 返回的 `loaded` 按文档计，`split`、`encoded` 和 `written` 分别按本次切分、编码和写入的 Chunk 计，`copied` 单列从父代次复制的向量。用 `run_id` 在工作区 `events.jsonl` 中查找每份文档的 `trace_id`。仅 `published` 表示新代次上线，失败保留草稿和检查点，之前的发布继续可读。
 
+## 搜索和回读原文
+
+在上一步的工作区继续执行。重新打开终端后，回到同一个含 `config.yaml` 的目录，用同一条 `read` 命令可复查原文。
+
+```bash
+hub="$root/.venv/bin/knowledge-hub"
+"$hub" search "演示服务发生超时时最多重试几次？" --collection default | tee result.json
+ref=$(python3 -c 'import json; print(json.load(open("result.json"))["context"][0]["evidence_id"])')
+trace=$(python3 -c 'import json; print(json.load(open("result.json"))["trace_id"])')
+"$hub" read "$ref"
+"$hub" trace show "$trace"
+```
+
+`candidates` 按 Dense 名次列出分数，`context` 按 `retrieval.context.top_k` 返回完整片段。用 `chunk_ids` 对照候选。回读遵循[原文区间约定](04-data-models.md#文本与引用)。引用绑定已发布的切分产物，源版本不可用时返回 `EVIDENCE_UNAVAILABLE`。
+
+本地配置的 `retrieval.allowed_collections` 可限制搜索和回读范围。省略时允许工作区内所有集合，空列表拒绝全部访问。每次调用按当前配置检查，超出范围返回 `ACCESS_DENIED`。这项限制依赖本机配置和文件系统访问权。
+
+`trace show` 读取[本地事件](10-observability.md#m0-本地记录)。`incomplete` 表示有记录缺失或观测故障，业务结果以搜索响应为准。没有匹配事件时返回 `not_found`。如需关闭采集，设置 `features.observability: false`。
+
 ## 拟定命令
 
 ```bash
 knowledge-hub demo
 knowledge-hub sync ./documents --dry-run
-knowledge-hub search "如何配置新的重排组件？" --collection default
-knowledge-hub trace show TRACE_ID
 knowledge-hub evaluate --dataset ./datasets/test.jsonl
 knowledge-hub start
 knowledge-hub mcp --transport stdio

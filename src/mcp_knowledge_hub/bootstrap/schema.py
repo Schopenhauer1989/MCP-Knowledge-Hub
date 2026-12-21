@@ -116,6 +116,9 @@ class Context(Settings):
 
 
 class Retrieval(Settings):
+    allowed_collections: list[str] | None = Field(
+        default=None, exclude_if=lambda value: value is None
+    )
     execution: Literal["parallel", "serial"] = "parallel"
     min_successful_routes: PositiveInt = 1
     routes: list[Route] = [

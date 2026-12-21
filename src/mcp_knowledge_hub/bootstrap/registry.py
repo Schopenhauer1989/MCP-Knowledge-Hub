@@ -12,6 +12,7 @@ from ..contracts import Resources, Stage, StageDescription, StageParams
 from ..core.stages import StageBinding, StageRunner
 from ..infrastructure import ResourcePool, bge
 from ..infrastructure.workspace import Workspace, open_workspace
+from ..observability import NoOpTracer, Tracer
 from ..observability.events import EventDispatcher, JsonlWriter, Subscriber
 from .schema import Config, Plugin
 from .sources import ConfigError
@@ -225,6 +226,38 @@ class Registry(AbstractContextManager["Registry"]):
             dispatcher,
             config.fingerprint,
         ).run(source, collection_id)
+
+    def search(
+        self,
+        workspace: Workspace,
+        text: str,
+        collection_id: str,
+        subscribers: tuple[Subscriber, ...],
+    ):
+        from ..application.retrieval import search
+
+        retrieval = self._config.retrieval
+        if [route.provider for route in retrieval.routes] != [
+            "dense"
+        ] or retrieval.reranker.enabled:
+            raise ConfigError(
+                "retrieval", "search requires a single dense route without reranking"
+            )
+        return search(
+            workspace,
+            self.embedding(),
+            text,
+            collection_id,
+            retrieval.routes[0].top_k,
+            retrieval.context.top_k,
+            retrieval.allowed_collections,
+            Tracer(config_fingerprint=self._config.fingerprint)
+            if self._config.features.observability
+            else NoOpTracer(),
+            EventDispatcher(
+                JsonlWriter(Path(self._config.workspace) / "events.jsonl"), subscribers
+            ),
+        )
 
     def runner(self, *, input_fields: set[str]) -> StageRunner:
         available = input_fields.copy()

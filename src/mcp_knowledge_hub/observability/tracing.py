@@ -7,12 +7,20 @@ from collections.abc import Callable, Iterator
 from contextlib import contextmanager
 from dataclasses import dataclass
 from datetime import UTC, datetime
+from statistics import median
 from threading import Lock
 from typing import TypeVar
 from uuid import uuid4
 
-from ..contracts import ContractError, ExecutionContext, Query, SourceRange, TraceEvent
-from ..contracts.execution import IngestProgress
+from ..contracts import (
+    Candidate,
+    ContractError,
+    ExecutionContext,
+    Query,
+    SourceRange,
+    TraceEvent,
+)
+from ..contracts.execution import DenseHit, DenseProgress, IngestProgress
 from .debug import LocalDebug
 from .events import EventDispatcher
 from .redaction import ERROR_KINDS
@@ -62,11 +70,13 @@ class _Execution:
         error: ContractError | None = None,
         source_ranges: tuple[SourceRange, ...] = (),
         component_version: str | None = None,
+        dense: DenseProgress | None = None,
         ingest: IngestProgress | None = None,
     ) -> None:
         self.seq += 1
         self.incomplete = not self.dispatcher.publish(
             TraceEvent(
+                dense=dense,
                 ingest=ingest,
                 incomplete=self.incomplete,
                 config_fingerprint=self.config_fingerprint,
@@ -95,6 +105,28 @@ class Span:
     def __init__(self, execution: _Execution | None, span_id: str | None = None):
         self._execution = execution
         self._id = span_id
+        self._dense: DenseProgress | None = None
+
+    def record_dense(self, candidates: tuple[Candidate, ...]) -> None:
+        if self._execution is None:
+            return
+        with self._execution.observe():
+            hits = tuple(
+                DenseHit(
+                    chunk_id=c.chunk_id,
+                    rank=c.route_ranks["dense"],
+                    score=c.scores["dense"],
+                )
+                for c in candidates
+            )
+            scores = [hit.score for hit in hits]
+            self._dense = DenseProgress(
+                candidate_count=len(hits),
+                hits=hits,
+                minimum=min(scores, default=None),
+                median=median(scores) if scores else None,
+                maximum=max(scores, default=None),
+            )
 
     def run(
         self,
@@ -122,8 +154,9 @@ class Span:
             return operation(Span(None))
         kind = "failed"
         error = None
+        child = Span(self._execution, child_id)
         try:
-            result = operation(Span(self._execution, child_id))
+            result = operation(child)
             if isinstance(result, ContractError):
                 error = result
                 kind = ERROR_KINDS.get(result.code, "failed")
@@ -146,6 +179,7 @@ class Span:
                     kind,
                     duration,
                     error,
+                    dense=child._dense,
                     component_version=component_version,
                 )
 
