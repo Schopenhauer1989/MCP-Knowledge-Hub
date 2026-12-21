@@ -4,7 +4,10 @@ import math
 import subprocess
 import sys
 import urllib.request
+from contextlib import nullcontext
+from dataclasses import replace
 from pathlib import Path
+from unittest.mock import Mock
 
 import pytest
 
@@ -26,6 +29,21 @@ def test_prepare_model_previews_pinned_download_without_writes(tmp_path: Path):
     assert plan["bytes"] == 95_291_002
     assert Path(plan["cache"]) == cache / plan["model"] / plan["revision"]
     assert plan["required"] == ["tokenizer.json", "onnx/model.onnx"]
+    assert not cache.exists()
+
+
+def test_check_model_cache_fails_without_downloading(tmp_path: Path):
+    cache = tmp_path / "missing"
+    result = subprocess.run(
+        ["knowledge-hub", "prepare-model", "--cache-dir", cache, "--check"],
+        capture_output=True,
+        text=True,
+    )
+    assert result.returncode == 1
+    assert json.loads(result.stdout)["required"] == [
+        "tokenizer.json",
+        "onnx/model.onnx",
+    ]
     assert not cache.exists()
 
 
@@ -179,25 +197,33 @@ def test_cannot_mix_index_and_encoder_spaces(change: dict, code: str):
         )
 
 
-@pytest.mark.live
 @pytest.mark.parametrize(
-    ("shape", "code"),
+    ("shape", "value", "code"),
     [
-        ((2, 3, 511), "DIMENSION_MISMATCH"),
-        ((1, 3, 512), "INVALID_OUTPUT"),
-        ((2, 3, 512), "INVALID_OUTPUT"),
+        ((2, 1, 511), 1.0, "DIMENSION_MISMATCH"),
+        ((1, 1, 512), 1.0, "INVALID_OUTPUT"),
+        ((2, 1, 512), 0.0, "INVALID_OUTPUT"),
     ],
 )
 def test_rejects_invalid_onnx_output(
-    monkeypatch: pytest.MonkeyPatch, shape: tuple[int, ...], code: str
+    tmp_path: Path, shape: tuple[int, ...], value: float, code: str
 ):
     import numpy as np
-    import onnxruntime as ort
+    from onnxruntime import InferenceSession
+    from tokenizers import Tokenizer
+    from tokenizers.models import WordLevel
 
-    monkeypatch.setattr(ort.InferenceSession, "run", lambda *args: [np.zeros(shape)])
-    config = resolve_config(PROFILES / "local.yaml", environ={})
-    with Registry(config) as registry:
-        result = registry.embedding().embed_documents(["甲", "乙"], CTX)
+    from mcp_knowledge_hub.plugins.embedding import bge_encoder
+
+    tokenizer = Tokenizer(WordLevel({"甲": 0, "乙": 1}))
+    session = Mock(spec=InferenceSession)
+    session.run.return_value = [np.full(shape, value, dtype=np.float32)]
+    with Registry(local_config(tmp_path)) as registry:
+        encoder = replace(
+            registry.embedding(),
+            load=lambda: nullcontext(bge_encoder(tokenizer, session)),
+        )
+        result = encoder.embed_documents(["甲", "乙"], CTX)
         assert isinstance(result, ContractError)
         assert (result.stage, result.code) == ("embed_documents", code)
 

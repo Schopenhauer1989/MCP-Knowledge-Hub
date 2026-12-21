@@ -5,6 +5,7 @@ from dataclasses import dataclass
 from hashlib import sha256
 from itertools import batched
 from pathlib import Path
+from typing import TYPE_CHECKING
 
 from ..contracts import (
     ContractError,
@@ -14,6 +15,10 @@ from ..contracts import (
     Resources,
 )
 from ..infrastructure import bge
+
+if TYPE_CHECKING:
+    from onnxruntime import InferenceSession
+    from tokenizers import Tokenizer
 
 type Batch = tuple[str, ...]
 type Encode = Callable[[Batch, int], list[list[float]]]
@@ -62,15 +67,21 @@ def load_bge(cache: Path) -> Iterator[Encode]:
     if missing := bge.required(cache):
         raise _Unavailable(bge.unavailable(missing))
 
-    import numpy as np
-    import onnxruntime as ort
+    from onnxruntime import InferenceSession
     from tokenizers import Tokenizer
 
     tokenizer = Tokenizer.from_file(str(cache / bge.TOKENIZER.name))
-    tokenizer.enable_padding()
-    session = ort.InferenceSession(
+    session = InferenceSession(
         str(cache / bge.WEIGHTS.name), providers=["CPUExecutionProvider"]
     )
+
+    yield bge_encoder(tokenizer, session)
+
+
+def bge_encoder(tokenizer: "Tokenizer", session: "InferenceSession") -> Encode:
+    import numpy as np
+
+    tokenizer.enable_padding()
 
     def encode(batch: Batch, limit: int) -> list[list[float]]:
         tokens = tokenizer.encode_batch(list(batch))
@@ -88,7 +99,7 @@ def load_bge(cache: Path) -> Iterator[Encode]:
             raise _InvalidOutput
         return hidden[:, 0, :].tolist()
 
-    yield encode
+    return encode
 
 
 @dataclass(frozen=True)

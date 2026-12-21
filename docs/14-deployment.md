@@ -31,29 +31,18 @@ MKH__FEATURES__OBSERVABILITY=false "$cli" run abc
 ```bash
 uv run --locked knowledge-hub prepare-model
 uv run --locked knowledge-hub prepare-model --download
-uv run --locked knowledge-hub prepare-model
+uv run --locked knowledge-hub prepare-model --check
 ```
 
-离线机器需先安装锁定依赖。将联网机器的整个修订目录复制到离线机器预览显示的 `cache`，保留子目录。再次预览时 `required` 应为空。若指定 `--cache-dir`，请把同一缓存根目录填入 [local 配置](../examples/config/local.yaml) 的 `providers.embedding.bge_local.path`。编码只读本地文件，首次加载时重新校验。
+离线机器需先安装锁定依赖。将联网机器的整个修订目录复制到离线机器预览显示的 `cache`，保留子目录。只读检查 `--check` 在文件缺失或损坏时列出 `required` 并以状态码 1 退出。若指定 `--cache-dir`，请把同一缓存根目录填入 [local 配置](../examples/config/local.yaml) 的 `providers.embedding.bge_local.path`。编码只读本地文件，首次加载时重新校验。
+
+用[编码示例](../examples/check_embedding.py)编码两条文档和一个查询，输出文档数、查询向量维度和空间 ID。
 
 ```bash
-uv run --locked python - <<'PYTHON'
-from pathlib import Path
-from mcp_knowledge_hub.bootstrap import Registry, resolve_config
-from mcp_knowledge_hub.contracts import ContractError, ExecutionContext
-
-context = ExecutionContext(trace_id="offline")
-with Registry(resolve_config(Path("examples/config/local.yaml"), environ={})) as registry:
-    encoder = registry.embedding()
-    documents = encoder.embed_documents(["重试三次", "检查网络"], context)
-    if isinstance(documents, ContractError):
-        raise SystemExit(documents.model_dump_json())
-    query = encoder.embed_query("超时后怎么办", context, expected_space=documents[0].space)
-    if isinstance(query, ContractError):
-        raise SystemExit(query.model_dump_json())
-    print(len(documents), len(query.values), query.space.id)
-PYTHON
+uv run --locked python examples/check_embedding.py
 ```
+
+需要验证真实断网运行时，在支持用户和网络命名空间的 Linux 上执行 `make check-embedding-offline`。它使用默认缓存，分别在隔离网络、清空云凭据环境变量的新进程中检查缓存、运行示例和执行真实模型测试。缺少缓存或无法建立隔离环境时命令失败。
 
 换成 [test 配置](../examples/config/test.yaml) 即可运行替身。文档和查询采用相同处理，本地模型计入特殊 Token，取首位置向量并做 L2 归一化。替身按 Unicode 码点计数。批次与输入上限见实例的 `batch_size`、`max_input_tokens`。首次建立索引时保存 `space`，追加文档和查询时传入 `expected_space`，避免混用不同修订、预处理或维度的向量。
 
