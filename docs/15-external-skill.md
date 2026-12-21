@@ -21,7 +21,7 @@ codex mcp add knowledge-hub-http --url http://127.0.0.1:8000/mcp
 claude mcp add --transport http knowledge-hub-http http://127.0.0.1:8000/mcp
 ```
 
-HTTP 如需认证，在用户本地配置注入凭据，不将令牌写入示例。首批只验收这两个客户端。安装与运行行为按发布时实际客户端再验证。
+HTTP 如需认证，在用户本地配置注入凭据，不将令牌写入示例。各阶段范围见[客户端验收记录](../planning/acceptance-criteria.md#客户端验收记录)。安装与运行行为按发布时实际客户端再验证。
 
 ## 四格手测
 

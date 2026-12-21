@@ -2676,7 +2676,7 @@ ul,ol{padding-left:24px}li{margin:5px 0}li::marker{color:#37796d}.task-list{list
 }</code></pre>
 <p>标准模式返回预算内正文及来源。compact 模式用受限节选替换正文，保留回读 ID 与截断标识。传输层从同一对象生成 MCP 结构化内容和兼容文本，不在返回中附上全量 Trace。无命中返回空列表。执行失败返回稳定错误码，访问越权不泄露其他集合的内容或内部路径。</p>
 <h2 id="page22-客户端验收">客户端验收</h2>
-<p>两个客户端分别测试 Stdio 与 HTTP。每次列集合、查样例、回读命中区间、对照 Trace，再禁用 Agent 检查工具列表。另测超时、无命中和失效引用。各阶段范围见客户端验收记录。客户端的独立安装说明见 <a href="#page29">外部使用指南</a>。</p>
+<p>两个客户端分别测试 Stdio 与 HTTP。每次列集合、查样例、回读命中区间、对照 Trace，再禁用 Agent 检查工具列表。另测超时、无命中和失效引用。各阶段范围见<a href="#page4-客户端验收记录">客户端验收记录</a>。客户端的独立安装说明见 <a href="#page29">外部使用指南</a>。</p>
 <hr>
 <p><a href="#page0">返回总览</a> · <a href="#page6">决策记录</a> · <a href="#page4">验收矩阵</a></p>
 <footer><a href="#page21">←　07  可选 Agent 与回答策略</a><a href="#page23">09  检索评估与回归比较　→</a></footer></article>
@@ -3034,7 +3034,7 @@ claude mcp add --transport stdio knowledge-hub -- knowledge-hub mcp --transport 
 
 codex mcp add knowledge-hub-http --url http://127.0.0.1:8000/mcp
 claude mcp add --transport http knowledge-hub-http http://127.0.0.1:8000/mcp</code></pre>
-<p>HTTP 如需认证，在用户本地配置注入凭据，不将令牌写入示例。首批只验收这两个客户端。安装与运行行为按发布时实际客户端再验证。</p>
+<p>HTTP 如需认证，在用户本地配置注入凭据，不将令牌写入示例。各阶段范围见<a href="#page4-客户端验收记录">客户端验收记录</a>。安装与运行行为按发布时实际客户端再验证。</p>
 <h2 id="page29-四格手测">四格手测</h2>
 <p>对每个“客户端 × 传输”分别记录版本、日期、连接、工具发现、检索、回读、Trace 对应和关闭 Agent 后的结果。先不装指南，确认 MCP 服务本身可用。再安装指南，重复下列任务。导入通过 CLI 完成，完整轨迹也从 CLI 或 Dashboard 查看。MCP 只负责读取集合、搜索并回读原文。</p>
 <blockquote>
