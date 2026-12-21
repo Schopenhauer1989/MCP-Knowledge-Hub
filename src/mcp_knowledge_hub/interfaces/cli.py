@@ -129,7 +129,7 @@ def main(*, subscribers: tuple[Subscriber, ...] = ()) -> int:
             return 0
         config = local_config(PROFILE)
         if args.command == "trace":
-            record = read_trace(Path(config.workspace) / "events.jsonl", args.trace_id)
+            record = read_trace(config.workspace, args.trace_id)
             print(record.model_dump_json(exclude_none=True))
             return int(not record.events)
         with Registry(config) as registry:

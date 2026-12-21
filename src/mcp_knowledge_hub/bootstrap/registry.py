@@ -13,7 +13,7 @@ from ..core.stages import StageBinding, StageRunner
 from ..infrastructure import ResourcePool, bge
 from ..infrastructure.workspace import Workspace, open_workspace
 from ..observability import NoOpTracer, Tracer
-from ..observability.events import EventDispatcher, JsonlWriter, Subscriber
+from ..observability.events import Subscriber, local_dispatcher
 from .schema import Config, Plugin
 from .sources import ConfigError
 
@@ -215,9 +215,7 @@ class Registry(AbstractContextManager["Registry"]):
         encoder = self.embedding()
         dispatcher = None
         if config.features.observability:
-            dispatcher = EventDispatcher(
-                JsonlWriter(Path(config.workspace) / "events.jsonl"), subscribers
-            )
+            dispatcher = local_dispatcher(config.workspace, subscribers)
         return Ingestion(
             workspace,
             encoder,
@@ -254,9 +252,7 @@ class Registry(AbstractContextManager["Registry"]):
             Tracer(config_fingerprint=self._config.fingerprint)
             if self._config.features.observability
             else NoOpTracer(),
-            EventDispatcher(
-                JsonlWriter(Path(self._config.workspace) / "events.jsonl"), subscribers
-            ),
+            local_dispatcher(self._config.workspace, subscribers),
         )
 
     def runner(self, *, input_fields: set[str]) -> StageRunner:

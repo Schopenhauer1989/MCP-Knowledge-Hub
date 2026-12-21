@@ -7,6 +7,7 @@ import pytest
 import yaml
 
 from mcp_knowledge_hub.interfaces.cli import DEFAULT_PROFILE, main
+from tests.redaction import assert_redacted
 
 EXAMPLES = Path(__file__).resolve().parents[1] / "examples"
 QUESTION = "演示服务发生超时时最多重试几次？"
@@ -82,6 +83,12 @@ def cli(tmp_path, monkeypatch, capsys):
         monkeypatch.setattr(sys, "argv", ["knowledge-hub", *args])
         code = main(subscribers=subscribers)
         output = capsys.readouterr()
+        sentinels = ("query-sentinel", "storage-sentinel", "subscriber-sentinel")
+        if args[0] == "trace":
+            sentinels += ("body-sentinel",)
+        if status:
+            sentinels += ("private-old",)
+        assert_redacted(output.out, output.err, sentinels=sentinels)
         assert code == status, output
         return json.loads(output.out)
 
@@ -129,7 +136,6 @@ def test_unavailable_version_cannot_fall_forward_or_leak_cached_text(cli):
     for ref in (item["evidence_id"], "unknown"):
         error = cli("read", ref, status=1)
         assert error["code"] == "EVIDENCE_UNAVAILABLE"
-        assert "private-old" not in str(error)
 
 
 def test_trace_show_reports_dense_ranks_without_query_or_content(cli):
@@ -158,7 +164,10 @@ def test_trace_show_reports_dense_ranks_without_query_or_content(cli):
     assert dense["hits"] == [
         {"chunk_id": hit["chunk_id"], "rank": 1, "score": hit["scores"]["dense"]}
     ]
-    assert "sentinel" not in Path("data/events.jsonl").read_text() + str(trace)
+    assert_redacted(
+        Path("data/events.jsonl").read_text(),
+        sentinels=("body-sentinel", "query-sentinel"),
+    )
 
 
 @pytest.mark.parametrize("outcome", ["hits", "empty", "failed"])
@@ -207,7 +216,11 @@ def test_dense_zero_hits_and_store_failure_have_distinct_terminal_events(
     disabled.pop("trace_id")
     assert disabled == result
     assert path.read_bytes() == recorded
-    assert "sentinel" not in str(recorded) + caplog.text + str(result)
+    assert_redacted(
+        recorded.decode(),
+        caplog.text,
+        sentinels=("storage-sentinel", "subscriber-sentinel"),
+    )
 
 
 def test_trace_show_detects_midstream_loss_and_missing_root_end(cli):
@@ -242,3 +255,51 @@ def test_search_rejects_incompatible_query_encoder_before_loading_weights(
     trace = cli("trace", "show", result["trace_id"])
     assert trace["status"] == "failed"
     assert all(e["stage"] != "dense" for e in trace["events"])
+
+
+def test_missing_index_reports_safe_store_error_with_trace(cli, monkeypatch):
+    cli("ingest", str(EXAMPLES / "corpus/guide.md"))
+    monkeypatch.setenv("MKH__PROVIDERS__VECTOR_STORE__ISOLATED__PATH", "empty")
+    result = cli("search", QUESTION, status=1)
+    assert result["code"] == "STORE_FAILURE"
+    trace = cli("trace", "show", result["trace_id"])
+    assert trace["status"] == "failed"
+    assert trace["events"][-2]["stage"] == "dense"
+
+
+def test_search_rejects_hit_outside_the_published_snapshot(cli, monkeypatch):
+    from chromadb import Collection
+
+    cli("ingest", str(EXAMPLES / "corpus/guide.md"))
+    monkeypatch.setattr(
+        Collection,
+        "query",
+        lambda *args, **kwargs: {"ids": [["f" * 64]], "distances": [[0.0]]},
+    )
+    result = cli("search", QUESTION, status=1)
+    assert result["code"] == "STORE_FAILURE"
+    assert cli("trace", "show", result["trace_id"])["status"] == "failed"
+
+
+def test_snapshot_read_failure_has_safe_root_terminal_event(cli, monkeypatch):
+    import sqlite3
+
+    cli("ingest", str(EXAMPLES / "corpus/guide.md"))
+    connect = sqlite3.connect
+
+    def cannot_select(*args, **kwargs):
+        db = connect(*args, **kwargs)
+        db.set_authorizer(
+            lambda action, *_: (
+                sqlite3.SQLITE_DENY
+                if action == sqlite3.SQLITE_SELECT
+                else sqlite3.SQLITE_OK
+            )
+        )
+        return db
+
+    monkeypatch.setattr(sqlite3, "connect", cannot_select)
+    result = cli("search", QUESTION, status=1)
+    assert result["code"] == "STORE_FAILURE"
+    assert result["stage"] == "snapshot"
+    assert cli("trace", "show", result["trace_id"])["status"] == "failed"

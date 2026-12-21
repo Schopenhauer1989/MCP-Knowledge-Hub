@@ -51,11 +51,21 @@ class EventDispatcher:
         return not event.incomplete
 
 
-def read_trace(path: Path, trace_id: str) -> Trace:
+def _event_path(workspace: str) -> Path:
+    return Path(workspace) / "events.jsonl"
+
+
+def local_dispatcher(
+    workspace: str, subscribers: tuple[Subscriber, ...]
+) -> EventDispatcher:
+    return EventDispatcher(JsonlWriter(_event_path(workspace)), subscribers)
+
+
+def read_trace(workspace: str, trace_id: str) -> Trace:
     key = identifier(trace_id)
     events = []
     try:
-        with path.open("rb") as stream:
+        with _event_path(workspace).open("rb") as stream:
             for line in stream:
                 try:
                     event = TraceEvent.model_validate_json(line)

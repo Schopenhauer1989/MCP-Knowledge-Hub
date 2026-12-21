@@ -2,8 +2,8 @@ from pathlib import Path
 
 from ..contracts import ContractError, ExecutionContext, StageData
 from ..core.stages import StageRunner
-from ..observability import EventDispatcher, JsonlWriter, NoOpTracer, Span, Tracer
-from ..observability.events import Subscriber
+from ..observability import NoOpTracer, Span, Tracer
+from ..observability.events import Subscriber, local_dispatcher
 from . import ConfigError, resolve_config
 from .schema import Config
 
@@ -22,9 +22,7 @@ def run_text(
     context: ExecutionContext,
     subscribers: tuple[Subscriber, ...],
 ) -> StageData | ContractError:
-    dispatcher = EventDispatcher(
-        JsonlWriter(Path(config.workspace) / "events.jsonl"), subscribers
-    )
+    dispatcher = local_dispatcher(config.workspace, subscribers)
     tracer = (
         Tracer(config_fingerprint=config.fingerprint)
         if config.features.observability
