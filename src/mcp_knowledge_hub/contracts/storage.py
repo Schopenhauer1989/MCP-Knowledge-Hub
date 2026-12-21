@@ -1,6 +1,9 @@
+from typing import Literal
+
 from pydantic import Field
 
 from .base import Contract
+from .documents import ChunkSet, Document
 from .embedding import EmbeddingSpace
 from .execution import ContractError
 
@@ -22,3 +25,25 @@ class VectorStoreError(RuntimeError):
     def __init__(self, error: ContractError):
         self.error = error
         super().__init__(error.safe_message)
+
+
+class SnapshotMember(Contract):
+    document: Document
+    chunk_set: ChunkSet
+
+
+class Snapshot(Contract):
+    build: DenseIndexRef
+    members: tuple[SnapshotMember, ...]
+
+
+class Checkpoint(Contract):
+    trace_id: str
+    document_id: str
+    version_id: str | None
+    status: Literal["loaded", "staged", "failed", "published"]
+    error: ContractError | None = None
+
+
+class ParentConflict(RuntimeError):
+    pass

@@ -4,6 +4,7 @@ import math
 import os
 from collections.abc import Iterable, Iterator, Mapping, Sequence
 from contextlib import contextmanager
+from itertools import batched
 from threading import RLock
 from typing import TYPE_CHECKING
 
@@ -15,8 +16,15 @@ if TYPE_CHECKING:
 
 
 class MemoryIndex:
-    def __init__(self):
+    def __init__(self, fingerprint: str):
+        self.fingerprint = fingerprint
         self._vectors: dict[str, tuple[float, ...]] = {}
+
+    def read(self, ids: Sequence[str]) -> dict[str, tuple[float, ...]]:
+        return {key: self._vectors[key] for key in ids}
+
+    def count(self) -> int:
+        return len(self._vectors)
 
     def upsert(self, entries: Mapping[str, EmbeddingVector]) -> None:
         self._vectors.update((key, vector.values) for key, vector in entries.items())
@@ -39,6 +47,20 @@ class MemoryIndex:
 class ChromaIndex:
     def __init__(self, collection: Collection):
         self._collection = collection
+
+    @property
+    def fingerprint(self) -> str:
+        return str((self._collection.metadata or {}).get("build_fingerprint", ""))
+
+    def count(self) -> int:
+        return self._collection.count()
+
+    def read(self, ids: Sequence[str]) -> dict[str, tuple[float, ...]]:
+        result = self._collection.get(ids=list(ids), include=["embeddings"])
+        values = result["embeddings"]
+        if values is None:
+            raise RuntimeError("Missing embeddings")
+        return {key: tuple(row) for key, row in zip(result["ids"], values, strict=True)}
 
     def upsert(self, entries: Mapping[str, EmbeddingVector]) -> None:
         self._collection.upsert(
@@ -93,6 +115,10 @@ class VectorStore:
         self._writer = writer
         self._build = build
         self._index = index
+        self._sealed = False
+
+    def seal(self) -> None:
+        self._sealed = True
 
     @property
     def build(self) -> DenseIndexRef:
@@ -117,6 +143,8 @@ class VectorStore:
             )
 
         with self._writer.access():
+            if self._sealed and stage in {"upsert", "delete", "copy"}:
+                raise failure("READ_ONLY", "Published index is immutable")
             if context.cancellation.is_set():
                 raise failure("CANCELLED", "Execution cancelled")
             expected = self.build.space.dimension
@@ -135,6 +163,37 @@ class VectorStore:
                 raise failure(
                     "STORE_FAILURE", "Vector store operation failed"
                 ) from None
+
+    def copy_from(
+        self, source: VectorStore, ids: Sequence[str], context: ExecutionContext
+    ) -> None:
+        with self._operation(context, "copy"):
+            if source.build.space != self.build.space:
+                raise ValueError("Incompatible parent index")
+            for batch in batched(ids, 512, strict=False):
+                rows = source._index.read(batch)
+                entries = {
+                    key: EmbeddingVector(space=self.build.space, values=rows[key])
+                    for key in batch
+                }
+                self._index.upsert(entries)
+
+    def validate(self, expected: Sequence[str], context: ExecutionContext) -> None:
+        with self._operation(context, "validate"):
+            if self._index.fingerprint != self.build.build_fingerprint:
+                raise ValueError("Build fingerprint mismatch")
+            if (
+                not expected
+                or self._index.count() != len(expected)
+                or len(set(expected)) != len(expected)
+            ):
+                raise ValueError("Index count mismatch")
+            for batch in batched(expected, 512, strict=False):
+                rows = self._index.read(batch)
+                if rows.keys() != set(batch):
+                    raise ValueError("Chunk ID mismatch")
+                for row in rows.values():
+                    EmbeddingVector(space=self.build.space, values=row)
 
     def upsert(
         self, entries: Mapping[str, EmbeddingVector], context: ExecutionContext

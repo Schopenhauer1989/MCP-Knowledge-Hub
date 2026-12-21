@@ -22,7 +22,7 @@ cat "$root/examples/stage_fixture/plugins.yaml" >> config.yaml
 MKH__FEATURES__OBSERVABILITY=false "$cli" run abc
 ```
 
-`doctor` 显示配置来源、已启用组件及插件能力、所需凭据状态与配置指纹。两次 `run` 均输出 `abc!` 和各自的根 `trace_id`。只有首次写入工作区的 [events.jsonl](10-observability.md#m0-本地记录)。按根 ID 筛选可核对阶段版本和配置指纹。将配置中的 `hub_stage_fixture.Append` 换成 `hub_stage_fixture.Broken` 再运行，可见阶段名及安全错误。退出码 0 表示成功，1 表示阶段失败，2 表示用法、工作区或配置错误。当前仅执行已启用的文本阶段，不启动模型或存储服务。开启追踪时只支持 `jsonl` 后端，其他后端在诊断和执行前都会报配置错误。
+`doctor` 显示配置来源、已启用组件及插件能力、所需凭据状态与配置指纹。两次 `run` 均输出 `abc!` 和各自的根 `trace_id`。只有首次写入工作区的 [events.jsonl](10-observability.md#m0-本地记录)。按根 ID 筛选可核对阶段版本和配置指纹。将配置中的 `hub_stage_fixture.Append` 换成 `hub_stage_fixture.Broken` 再运行，可见阶段名及安全错误。退出码 0 表示成功，1 表示阶段失败，2 表示用法、工作区或配置错误。`run` 仅执行已启用的文本阶段，不启动模型或存储服务。开启追踪时只支持 `jsonl` 后端，其他后端在诊断和执行前都会报配置错误。
 
 ## 本地向量模型
 
@@ -46,11 +46,33 @@ uv run --locked python examples/check_embedding.py
 
 换成 [test 配置](../examples/config/test.yaml) 即可运行替身。文档和查询采用相同处理，本地模型计入特殊 Token，取首位置向量并做 L2 归一化。替身按 Unicode 码点计数。批次与输入上限见实例的 `batch_size`、`max_input_tokens`。首次建立索引时保存 `space`，追加文档和查询时传入 `expected_space`，避免混用不同修订、预处理或维度的向量。
 
+## 单路 Dense 导入
+
+准备好上面的模型后，在仓库根目录用 Bash 建立临时持久工作区。`init` 的固定向量与内存索引适合单次试跑，退出后不会保留索引。以下命令使用本地 BGE、Chroma 和 JSONL 事件。
+
+```bash
+set -eu
+root=$PWD
+work=$(mktemp -d)
+uv sync --locked
+cd "$work"
+cp "$root/examples/config/local.yaml" config.yaml
+cat >> config.yaml <<'YAML'
+retrieval:
+  routes: [{provider: dense, top_k: 30, timeout_ms: 3000}]
+observability: {backend: jsonl}
+YAML
+"$root/.venv/bin/knowledge-hub" ingest "$root/examples/corpus/guide.md"
+```
+
+`ingest PATH [--collection default]` 可选单个文件或递归目录。目录扫描跳过符号链接和不支持的格式。文件以所在目录为来源根，目录以自身为根，来源根和相对路径共同确定文档身份。导入时请保持来源根一致。未选中的文档保留在新代次中。当前仅支持单路 Dense 与全部成功自动发布。
+
+返回的 `loaded` 按文档计，`split`、`encoded` 和 `written` 分别按本次切分、编码和写入的 Chunk 计，`copied` 单列从父代次复制的向量。用 `run_id` 在工作区 `events.jsonl` 中查找每份文档的 `trace_id`。仅 `published` 表示新代次上线，失败保留草稿和检查点，之前的发布继续可读。
+
 ## 拟定命令
 
 ```bash
 knowledge-hub demo
-knowledge-hub ingest ./documents
 knowledge-hub sync ./documents --dry-run
 knowledge-hub search "如何配置新的重排组件？" --collection default
 knowledge-hub trace show TRACE_ID

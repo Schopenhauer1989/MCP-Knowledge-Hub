@@ -12,6 +12,7 @@ import portalocker
 
 from ..contracts import EmbeddingSpace
 from ..contracts.storage import DenseIndexRef
+from .manifest import Manifest
 from .vectors import ChromaIndex, MemoryIndex, VectorStore, Writer
 
 if TYPE_CHECKING:
@@ -26,6 +27,7 @@ class Workspace:
         self._client = client
         self._memory: dict[str, MemoryIndex] = {}
         self._manifest = manifest
+        self.manifest = Manifest(manifest, writer)
         manifest.execute("""
             CREATE TABLE IF NOT EXISTS dense_builds (
                 collection_id TEXT NOT NULL,
@@ -71,12 +73,16 @@ class Workspace:
     def open_index(self, collection_id: str, generation: str) -> VectorStore:
         with self._writer.access():
             row = self._manifest.execute(
-                "SELECT build_fingerprint, space, index_ref FROM dense_builds WHERE collection_id = ? AND generation = ?",
+                """SELECT build_fingerprint, space, index_ref, published_at FROM dense_builds
+                LEFT JOIN snapshots ON snapshots.generation = dense_builds.generation
+                    AND json_extract(snapshots.build, '$.collection_id') = dense_builds.collection_id
+                WHERE dense_builds.collection_id = ? AND dense_builds.generation = ?
+                    AND (snapshots.generation IS NULL OR published_at IS NOT NULL)""",
                 (collection_id, generation),
             ).fetchone()
             if row is None:
                 raise KeyError("Unknown index generation")
-            fingerprint, space, ref = row
+            fingerprint, space, ref, published = row
             build = DenseIndexRef(
                 collection_id=collection_id,
                 generation=generation,
@@ -84,18 +90,22 @@ class Workspace:
                 space=EmbeddingSpace.model_validate_json(space),
                 index_ref=ref,
             )
-            return self._bind(build, create=False)
+            index = self._bind(build, create=False)
+            if published:
+                index.seal()
+            return index
 
     def _bind(self, build: DenseIndexRef, *, create: bool) -> VectorStore:
         ref = build.index_ref
         if self._client is None:
             if create:
-                self._memory[ref] = MemoryIndex()
+                self._memory[ref] = MemoryIndex(build.build_fingerprint)
             return VectorStore(build, self._memory[ref], self._writer)
 
         if create:
             collection = self._client.create_collection(
                 name=ref,
+                metadata={"build_fingerprint": build.build_fingerprint},
                 embedding_function=None,
                 configuration={"hnsw": {"space": "cosine"}},
             )

@@ -2,6 +2,7 @@ import math
 from collections.abc import Callable, Iterator, Sequence
 from contextlib import AbstractContextManager, contextmanager
 from dataclasses import dataclass
+from functools import cached_property
 from hashlib import sha256
 from itertools import batched
 from pathlib import Path
@@ -110,6 +111,7 @@ class Embedding:
     load: Callable[[], AbstractContextManager[Encode]]
 
     max_input_tokens: int = 512
+    tokenizer_path: Path | None = None
 
     def embed_documents(
         self,
@@ -204,3 +206,25 @@ class Embedding:
         if context.cancellation.is_set():
             return cancelled()
         return tuple(vectors)
+
+    @property
+    def fingerprint(self) -> str:
+        return self.space.id
+
+    @cached_property
+    def tokenizer(self) -> "Tokenizer | None":
+        if self.tokenizer_path is None:
+            return None
+        from tokenizers import Tokenizer
+
+        if not bge.TOKENIZER.valid(self.tokenizer_path):
+            raise _Unavailable(bge.unavailable([bge.TOKENIZER]))
+        tokenizer = Tokenizer.from_file(str(self.tokenizer_path))
+        tokenizer.no_truncation()
+        tokenizer.no_padding()
+        return tokenizer
+
+    def count(self, text: str, *, add_special_tokens: bool) -> int:
+        if self.tokenizer is None:
+            return len(text)
+        return len(self.tokenizer.encode(text, add_special_tokens=add_special_tokens))

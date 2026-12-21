@@ -179,3 +179,31 @@ class NoOpTracer:
         query: Query | None = None,
     ) -> T:
         return operation(Span(None))
+
+
+class IngestTrace(Span):
+    def __init__(
+        self,
+        context: ExecutionContext,
+        dispatcher: EventDispatcher | None,
+        fingerprint: str,
+        stage: str = "ingest",
+    ):
+        execution = (
+            _Execution(
+                context, dispatcher, Tracer(config_fingerprint=fingerprint), None
+            )
+            if dispatcher
+            else None
+        )
+        super().__init__(execution, uuid4().hex)
+        self.context = context
+        self._stage = stage
+        self._start = time.monotonic()
+        self.record("start")
+
+    def record(self, kind: str, error: ContractError | None = None) -> None:
+        if self._execution and self._id:
+            with self._execution.observe():
+                elapsed = (time.monotonic() - self._start) * 1000
+                self._execution.emit(self._id, None, self._stage, kind, elapsed, error)

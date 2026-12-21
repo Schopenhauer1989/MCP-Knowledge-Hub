@@ -28,6 +28,8 @@ providers:
     fixed: {provider: fake, model_ref: fixture}
   vector_store:
     isolated: {provider: memory}
+retrieval:
+  routes: [{provider: dense, top_k: 30, timeout_ms: 3000}]
 observability: {backend: jsonl}
 """
 
@@ -96,6 +98,9 @@ def main(*, subscribers: tuple[Subscriber, ...] = ()) -> int:
     commands.add_parser("init")
     commands.add_parser("doctor")
     commands.add_parser("run").add_argument("text")
+    ingest = commands.add_parser("ingest")
+    ingest.add_argument("source", type=Path)
+    ingest.add_argument("--collection", default="default")
     prepare = commands.add_parser("prepare-model", allow_abbrev=False)
     prepare.add_argument("--cache-dir")
     mode = prepare.add_mutually_exclusive_group()
@@ -118,6 +123,13 @@ def main(*, subscribers: tuple[Subscriber, ...] = ()) -> int:
             return 0
         config = local_config(PROFILE)
         with Registry(config) as registry:
+            if args.command == "ingest":
+                with registry.workspace() as workspace:
+                    report = registry.ingest(
+                        workspace, args.source, args.collection, subscribers
+                    )
+                print(report.model_dump_json())
+                return int(report.status != "published")
             runner = registry.runner(input_fields={"text"})
             if args.command == "doctor":
                 print(json.dumps(diagnostics(config, registry)))

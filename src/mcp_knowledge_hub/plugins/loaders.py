@@ -77,10 +77,39 @@ def _markdown_blocks(
         )
 
 
+def _scan_error(error: OSError) -> None:
+    raise error
+
+
+MARKDOWN = {".md", ".markdown"}
+SUPPORTED = MARKDOWN | {".txt"}
+
+
 class Loader:
     def __init__(self, *, collection_id: str, source_root: Path):
         self.collection_id = collection_id
         self.root = source_root.resolve(strict=True)
+
+    def discover(self) -> Iterator[Path]:
+        for directory, subdirs, files in self.root.walk(on_error=_scan_error):
+            subdirs.sort()
+            for name in sorted(files):
+                path = directory / name
+                if (
+                    path.suffix.lower() in SUPPORTED
+                    and not path.is_symlink()
+                    and path.is_file()
+                ):
+                    yield path.relative_to(self.root)
+
+    def identify(self, source: Path) -> Document:
+        source_id = _identity(str(self.root))
+        return Document(
+            id=_identity(self.collection_id, source_id, source.as_posix()),
+            collection_id=self.collection_id,
+            source_id=source_id,
+            source_key=source.as_posix(),
+        )
 
     def load(self, source: str | Path) -> tuple[Document, DocumentVersion]:
         relative = Path(source)
@@ -89,9 +118,8 @@ class Loader:
         path = (self.root / relative).resolve(strict=True)
         if not path.is_relative_to(self.root):
             raise ValueError("file outside source root")
-        key = relative.as_posix()
         suffix = relative.suffix.lower()
-        if suffix in {".md", ".markdown"}:
+        if suffix in MARKDOWN:
             parser_fingerprint = f"markdown/3+markdown-it-py/{markdown_it.__version__}"
             parse_blocks = _markdown
         elif suffix == ".txt":
@@ -101,13 +129,7 @@ class Loader:
             raise ValueError("unsupported document format")
         parser_fingerprint += f"+ucd/{unidata_version}"
         raw = path.read_bytes()
-        source_id = _identity(str(self.root))
-        document = Document(
-            id=_identity(self.collection_id, source_id, key),
-            collection_id=self.collection_id,
-            source_id=source_id,
-            source_key=key,
-        )
+        document = self.identify(relative)
         text = normalize(
             "NFC", raw.decode("utf-8").replace("\r\n", "\n").replace("\r", "\n")
         )

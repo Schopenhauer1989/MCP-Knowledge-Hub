@@ -12,6 +12,7 @@ from ..contracts import Resources, Stage, StageDescription, StageParams
 from ..core.stages import StageBinding, StageRunner
 from ..infrastructure import ResourcePool, bge
 from ..infrastructure.workspace import Workspace, open_workspace
+from ..observability.events import EventDispatcher, JsonlWriter, Subscriber
 from .schema import Config, Plugin
 from .sources import ConfigError
 
@@ -164,7 +165,13 @@ class Registry(AbstractContextManager["Registry"]):
         field = f"providers.embedding.{config.active.embedding}"
         if component.provider == "local":
             cache = embedding_cache(component.path, f"{field}.path")
-            encoder = Embedding(BGE, 8, resources, partial(load_bge, cache))
+            encoder = Embedding(
+                BGE,
+                8,
+                resources,
+                partial(load_bge, cache),
+                tokenizer_path=cache / bge.TOKENIZER.name,
+            )
         elif component.provider == "fake":
             encoder = Embedding(FIXED, 4, resources, load_fixed)
         else:
@@ -183,6 +190,39 @@ class Registry(AbstractContextManager["Registry"]):
                 "expected the pinned embedding revision",
             )
         return encoder
+
+    def ingest(
+        self,
+        workspace: Workspace,
+        source: Path,
+        collection_id: str = "default",
+        subscribers: tuple[Subscriber, ...] = (),
+    ):
+        from ..application.ingestion import Ingestion
+        from . import build_splitter
+
+        config = self._config
+        if [route.provider for route in config.retrieval.routes] != ["dense"]:
+            raise ConfigError(
+                "retrieval.routes", "ingest requires exactly one dense route"
+            )
+        if config.ingestion.publish != "auto_on_all_success":
+            raise ConfigError(
+                "ingestion.publish", "ingest requires auto_on_all_success"
+            )
+        encoder = self.embedding()
+        dispatcher = None
+        if config.features.observability:
+            dispatcher = EventDispatcher(
+                JsonlWriter(Path(config.workspace) / "events.jsonl"), subscribers
+            )
+        return Ingestion(
+            workspace,
+            encoder,
+            build_splitter(config, encoder),
+            dispatcher,
+            config.fingerprint,
+        ).run(source, collection_id)
 
     def runner(self, *, input_fields: set[str]) -> StageRunner:
         available = input_fields.copy()
