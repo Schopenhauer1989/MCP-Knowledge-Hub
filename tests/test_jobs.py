@@ -416,3 +416,45 @@ def test_retry_restored_baseline_invalidates_previous_approval(tmp_path):
         registry.ingest(workspace, tmp_path / "sibling.txt")
         with pytest.raises(ValueError, match="snapshot changed"):
             jobs.resume(report.run_id)
+
+
+@pytest.mark.parametrize(
+    "failures,expected",
+    [(("Paris",), "published"), (("Tokyo", "Paris", "Paris"), "failed")],
+)
+def test_retained_encoding_shares_the_import_retry_budget(tmp_path, failures, expected):
+    import httpx
+
+    from tests.test_remote_retrieval import ENV, remote, vectors
+
+    config = remote(workspace=str(tmp_path))
+    selected = tmp_path / "selected.txt"
+    retained = tmp_path / "retained.txt"
+    selected.write_text("Tokyo")
+    retained.write_text("Paris")
+    pending = list(failures)
+
+    def respond(request):
+        if pending and json.loads(request.content)["input"] == [pending[0]]:
+            pending.pop(0)
+            return httpx.Response(429)
+        return vectors(request)
+
+    with (
+        Registry(
+            config, environ=ENV, embedding_transport=httpx.MockTransport(vectors)
+        ) as initial,
+        initial.workspace() as workspace,
+    ):
+        initial.ingest(workspace, selected)
+        initial.ingest(workspace, retained)
+        config.models["vector"].revision = "v2"
+        with Registry(
+            config, environ=ENV, embedding_transport=httpx.MockTransport(respond)
+        ) as updated:
+            report = updated.ingest(workspace, selected)
+            assert report.status == expected and not pending
+            if expected == "published":
+                assert search(updated, workspace, "Paris").context[0].text == "Paris"
+            else:
+                assert report.error and report.error.code == "RATE_LIMITED"

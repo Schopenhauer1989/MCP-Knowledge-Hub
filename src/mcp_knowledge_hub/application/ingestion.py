@@ -318,6 +318,26 @@ class Ingestion:
     def _encode(
         self,
         texts: list[str],
+        trace: IngestTrace,
+        report: IngestReport,
+        encoding: EncodingRun,
+    ) -> tuple[tuple[EmbeddingVector, ...] | ContractError, int]:
+        attempts = 0
+        while True:
+            self.workspace.manifest.check_cancelled(report.run_id)
+            attempts += 1
+            vectors = trace.run(
+                "encode",
+                lambda _: self._encode_once(texts, trace.context, report, encoding),
+            )
+            if not isinstance(vectors, ContractError) or not encoding.wait(
+                vectors, trace
+            ):
+                return vectors, attempts
+
+    def _encode_once(
+        self,
+        texts: list[str],
         context: ExecutionContext,
         report: IngestReport,
         encoding: EncodingRun,
@@ -400,23 +420,10 @@ class Ingestion:
             if index is not None:
                 stage = "encode"
                 before = report.encoded
-                while True:
-                    vectors = trace.run(
-                        stage,
-                        lambda _: self._encode(
-                            [chunk.retrieval_text for chunk in chunks],
-                            context,
-                            report,
-                            encoding,
-                        ),
-                    )
-                    if not isinstance(vectors, ContractError) or not encoding.wait(
-                        vectors, trace
-                    ):
-                        break
-                    manifest.check_cancelled(report.run_id)
-                    attempts += 1
-                    checkpoint = checkpoint.model_copy(update={"attempts": attempts})
+                vectors, attempts = self._encode(
+                    [chunk.retrieval_text for chunk in chunks], trace, report, encoding
+                )
+                checkpoint = checkpoint.model_copy(update={"attempts": attempts})
                 if isinstance(vectors, ContractError):
                     manifest.checkpoint(
                         report.run_id,
@@ -470,12 +477,13 @@ class Ingestion:
         self,
         current: Snapshot,
         index: VectorStore,
-        context: ExecutionContext,
+        trace: IngestTrace,
         report: IngestReport,
         removed: frozenset[str],
         encoding: EncodingRun,
     ) -> int:
         manifest = self.workspace.manifest
+        context = trace.context
         updated = {
             cp.document_id
             for cp in manifest.checkpoints(report.run_id)
@@ -496,8 +504,8 @@ class Ingestion:
                     context,
                 )
             else:
-                vectors = self._encode(
-                    [c.retrieval_text for c in retained], context, report, encoding
+                vectors, _ = self._encode(
+                    [c.retrieval_text for c in retained], trace, report, encoding
                 )
                 if isinstance(vectors, ContractError):
                     raise VectorStoreError(vectors)
@@ -800,7 +808,7 @@ class Ingestion:
                     report.copied = batch.run(
                         stage,
                         lambda _: self._copy(
-                            current, index, batch_context, report, removed, encoding
+                            current, index, batch, report, removed, encoding
                         ),
                     )
                 stage = "publish"
