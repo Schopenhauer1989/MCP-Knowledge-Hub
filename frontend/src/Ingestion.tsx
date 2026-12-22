@@ -92,7 +92,9 @@ function Batch({ id }: { id: string }) {
   const { data: job } = resource
   const { busy, error, submit } = useSubmit(resource.retry, () => show(n => n && n + 1))
   const batch = job?.ingestion
-  const draft = batch && (job?.status === "failed" || job?.status === "cancelled")
+  const unpublished = batch && (job.status === "failed" || job.status === "cancelled")
+  const stale = unpublished && batch.parent !== (job.active_generation ?? null)
+  const draft = unpublished && !stale
   const progress = job?.progress
   return <>
     <Notice resource={resource} />
@@ -100,11 +102,12 @@ function Batch({ id }: { id: string }) {
       <section className="card">
         <div className="row">
           <h2><Files />{batch?.collection_id ?? "导入任务"}</h2>
-          <span className="badge" data-enabled={job.status === "succeeded"}>{status[batch?.status ?? job.status]}</span>
+          <span className="badge" data-status={job.status} data-enabled={job.status === "succeeded"}>{status[batch?.status ?? job.status]}</span>
         </div>
         <p>任务标识 <code>{job.job_id}</code></p>
         <div>生效代次 <code>{job.active_generation ?? "暂无"}</code></div>
         {batch && !["published", "partial"].includes(batch.status) && <div>草稿代次 <code>{batch.generation}</code></div>}
+        {stale && <p role="alert">代次冲突，草稿已失效。请从知识库重新导入。</p>}
         {job.error_code && <p role="alert">{job.error_code} {batch?.error?.stage} {batch?.error?.safe_message}</p>}
         {progress && <>
           <h3>最近处理的文档</h3>
@@ -117,15 +120,15 @@ function Batch({ id }: { id: string }) {
         </>}
         {!preview && error && <p role="alert">{error}</p>}
         <div className="job-actions">
-        {!finished(job) && <button disabled={busy} onClick={() => submit("/jobs/" + id + "/cancel")}>取消任务</button>}
-        {draft && <button className="primary" disabled={busy}
-          onClick={() => submit("/jobs/" + id + "/retry", async () => ({}))}>继续导入</button>}
-        {draft && batch.documents.some(doc => doc.status === "failed")
-          && batch.documents.some(doc => doc.status === "staged")
-          && batch.documents.every(doc => ["failed", "staged", "skipped"].includes(doc.status))
-          && <button disabled={busy} onClick={() => show(1)}>预览部分发布</button>}
+          {!finished(job) && <button disabled={busy} onClick={() => submit("/jobs/" + id + "/cancel")}>取消任务</button>}
+          {draft && <button className="primary" disabled={busy}
+            onClick={() => submit("/jobs/" + id + "/retry", async () => ({}))}>继续导入</button>}
+          {draft && batch.documents.some(doc => doc.status === "failed")
+            && batch.documents.some(doc => doc.status === "staged")
+            && batch.documents.every(doc => ["failed", "staged", "skipped"].includes(doc.status))
+            && <button disabled={busy} onClick={() => show(1)}>预览部分发布</button>}
         </div>
-        {preview > 0 && <Publish key={preview} id={id} busy={busy} error={error}
+        {draft && preview > 0 && <Publish key={preview} id={id} busy={busy} error={error}
           cancel={() => show(0)} publish={confirmation =>
             submit("/ingestions/" + id + "/publish", async () => ({ confirmation }))} />}
       </section>
@@ -146,7 +149,7 @@ function FileRow({ doc, repair, busy }: { doc: Entry, repair?: (file?: File) => 
   return <article className="job-file">
     <div className="row">
       <strong>{doc.source_key}</strong>
-      <span className="badge" data-enabled={doc.status === "published"}>{status[doc.status]}</span>
+      <span className="badge" data-status={doc.status} data-enabled={doc.status === "published"}>{status[doc.status]}</span>
     </div>
     <div className="ingest-stats">
       <span>尝试 {doc.attempts ?? 1} 次</span>{doc.reason}
@@ -175,6 +178,7 @@ function Publish({ id, busy, error, cancel, publish }: Preview) {
     action={impact && <button className="primary" disabled={busy}
       onClick={() => publish(impact.confirmation)}>确认部分发布</button>}>
     {error && <p role="alert">{error}</p>}
+    {preview.error === 409 && <p role="alert">预览冲突，请检查最新任务和生效代次。</p>}
     <Notice resource={preview} />
     {impact && <dl>
       <dt>将上线</dt><dd>{impact.publish.join("、") || "无"}</dd>

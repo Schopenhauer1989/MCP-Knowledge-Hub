@@ -256,3 +256,48 @@ test("incomplete scans report the failure and never propose or submit inferred d
   }
   expect(writes).toEqual([])
 })
+
+test("an obsolete draft keeps its history but cannot submit retries or publication", async ({ page }) => {
+  await page.route("**/api/v1/jobs/job1", route => route.fulfill({
+    json: { ...draft, active_generation: "gen-3" },
+  }))
+  await page.goto("/#/ingestion/job1")
+  await expect(page.getByText(/生效代次/)).toContainText("gen-3")
+  await expect(page.getByText(/草稿代次/)).toContainText("gen-2")
+  await expect(page.getByRole("main")).toContainText("冲突")
+  await expect(page.getByRole("button", { name: /继续导入|预览部分发布|单独重试/ })).toHaveCount(0)
+})
+
+test("long version identifiers and file names remain usable on a narrow screen", async ({ page }) => {
+  await page.setViewportSize({ width: 360, height: 800 })
+  const long = "a".repeat(64)
+  const item = { ...guide, document_version_id: long, generation: long, source_key: long + ".md" }
+  await page.route("**/api/v1/documents", route => route.fulfill({ json: [item] }))
+  await page.route("**/api/v1/documents/guide*", route => route.fulfill({
+    json: { document: item, text: long, chunks: [] },
+  }))
+  await page.route("**/api/v1/jobs/job1", route => route.fulfill({ json: {
+    ...draft, active_generation: long,
+    ingestion: { ...draft.ingestion, parent: long, documents: [{ ...failed, source_key: long + ".txt" }] },
+  } }))
+  await page.goto("/#/documents")
+  await page.getByRole("button", { name: /Guide/ }).click()
+  await expect(page.getByLabel("规范化原文")).toBeVisible()
+  const width = () => page.evaluate(() => document.documentElement.scrollWidth)
+  expect(await width()).toBe(360)
+  await page.goto("/#/ingestion/job1")
+  await expect(page.getByLabel("修复文件")).toBeVisible()
+  expect(await width()).toBe(360)
+})
+
+test("a newer detail never substitutes text for the selected version", async ({ page }) => {
+  await page.route("**/api/v1/documents", route => route.fulfill({ json: [guide] }))
+  await page.route("**/api/v1/documents/guide*", route => route.fulfill({ json: {
+    document: { ...guide, document_version_id: "version-2" }, text: "unrelated replacement", chunks: [],
+  } }))
+  await page.goto("/#/documents")
+  await page.getByRole("button", { name: /Guide/ }).click()
+  await expect(page.getByRole("alert")).toContainText("版本")
+  await expect(page.getByRole("main")).not.toContainText("unrelated replacement")
+  await expect(page.getByRole("button", { name: "删除文档" })).toHaveCount(0)
+})

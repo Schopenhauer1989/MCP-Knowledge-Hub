@@ -37,7 +37,7 @@ export function Documents() {
           <span>{doc.collection} · {doc.chunks} Chunks</span>
         </button>)}
       </section>
-      {item ? <Reader key={item.document_version_id} item={item} refresh={(success, message) => {
+      {item ? <Reader key={item.document_version_id + ":" + item.generation} item={item} refresh={(success, message) => {
         notify({ success, message })
         list.retry()
         collections.retry()
@@ -76,6 +76,10 @@ function Reader({ item, refresh }: { item: Document, refresh: (success: boolean,
   )
   const [index, select] = useState<number>()
   const data = detail.data
+  const mismatch = data && (data.document.document_id !== item.document_id
+    || data.document.document_version_id !== item.document_version_id
+    || data.document.generation !== item.generation
+    || data.chunks.some(part => part.document_version_id !== item.document_version_id))
   const chunk = index === undefined ? undefined : data?.chunks[index]
   return <article className="card">
     <div className="row">
@@ -84,7 +88,11 @@ function Reader({ item, refresh }: { item: Document, refresh: (success: boolean,
     </div>
     <Fields values={{ 来源: item.source_key, 来源标识: item.source_id, 版本: item.document_version_id, 生效代次: item.generation }} />
     <Notice resource={detail} />
-    {data && !detail.error && data.document.document_version_id === item.document_version_id && <>
+    {mismatch && <p role="alert">
+      文档版本或索引代次已变化
+      <button onClick={() => refresh(false, "请核对最新版本。")}>刷新列表</button>
+    </p>}
+    {data && !detail.error && !mismatch && <>
       <h3>Chunks · {data.chunks.length}</h3>
       <div className="chunk-picker">
         {data.chunks.map((part, i) => <button key={part.id} aria-pressed={index === i}
@@ -92,9 +100,9 @@ function Reader({ item, refresh }: { item: Document, refresh: (success: boolean,
       </div>
       {chunk && <Fields values={{ Chunk: chunk.id, ...chunk.metadata }} />}
       <h2><BookOpen />规范化原文</h2>
-      <Source text={data.text} ranges={chunk?.document_version_id === item.document_version_id ? chunk.source_ranges : []} />
+      <Source text={data.text} ranges={chunk?.source_ranges ?? []} />
+      <button className="danger" onClick={() => show(true)}>删除文档</button>
     </>}
-    <button className="danger" onClick={() => show(true)}>删除文档</button>
     {confirm && <Confirmation title="删除文档" cancel={() => show(false)} busy={busy}
       action={<button className="danger" disabled={busy} onClick={remove}>确认删除</button>}>
       <p>从 {item.collection} 移除 {item.source_key} 的 {item.chunks} 个 Chunk，并撤销全部历史引用。</p>

@@ -38,3 +38,7 @@ button.primary:hover { background: #283da9; }
 .impact dd { font-weight: 600; }
 .impact .job-actions { justify-content: end; }
 button.danger { color: #a13928; background: #fff2ee; border-color: #f6c4bc; }
+.ingestion .badge[data-status=failed] { color: #a13928; background: #fff2ee; }
+.ingestion .badge[data-status=staged] { color: #855507; background: #fff4dc; }
+.library article dd { font: 12px/1.7 ui-monospace, monospace; color: #42508e; }
+.impact code { max-width: 100%; }
