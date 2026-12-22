@@ -4,7 +4,7 @@
 
 ## M6-01
 
-**本地 API 与 HTTP MCP**　接口 · 完整首版 · 第 13 批 · 待验证
+**本地 API 与 HTTP MCP**　接口 · 完整首版 · 第 13 批 · [通过](../../docs/verification/M6-01.md)
 
 **前置**　[M2-06](../tasks/M2-hybrid-mcp.md#m2-06)、[M3-08](../tasks/M3-reliability.md#m3-08)、[M3-09](../tasks/M3-reliability.md#m3-09)、[M4-05](../tasks/M4-evaluation.md#m4-05)、[M5-04](../tasks/M5-agent.md#m5-04)
 
@@ -12,9 +12,9 @@
 
 **实现**　同一核心服务开放回环 API 与 HTTP MCP，权限边界分离。
 
-- [ ] 交付 生成 OpenAPI，任务、检索、诊断与只读工具就绪。
-- [ ] 验收 验证来源、版本冲突、未授权访问、HTTP 与 Stdio 同输入同语义。
-- [ ] 留存可复现的命令、环境、结果与已知限制。
+- [x] 交付 生成 OpenAPI，任务、检索、诊断与只读工具就绪。
+- [x] 验收 验证来源、版本冲突、未授权访问、HTTP 与 Stdio 同输入同语义。
+- [x] 留存可复现的命令、环境、结果与已知限制。
 
 **规格**　[08 · MCP 接口与外部调用](../../docs/08-mcp-server.md) · [11 · 本地 Dashboard 与动态展示](../../docs/11-dashboard.md) · [14 · 本地部署、打包与诊断](../../docs/14-deployment.md)
 
