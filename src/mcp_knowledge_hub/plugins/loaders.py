@@ -1,12 +1,14 @@
 import json
+import platform
 from collections.abc import Iterator
 from hashlib import sha256
-from io import StringIO
+from io import BytesIO, StringIO
 from itertools import groupby
 from pathlib import Path
 from unicodedata import normalize, unidata_version
 
 import markdown_it
+import pypdf
 from markdown_it.tree import SyntaxTreeNode
 
 from mcp_knowledge_hub.contracts import (
@@ -15,7 +17,10 @@ from mcp_knowledge_hub.contracts import (
     DocumentVersion,
     TextRange,
 )
+from mcp_knowledge_hub.contracts.documents import NoTextLayer
 from mcp_knowledge_hub.contracts.execution import SkipReason
+
+from .static_html import HEADINGS, StaticHTML
 
 
 def _identity(*parts: str) -> str:
@@ -35,7 +40,8 @@ def _paragraphs(text: str) -> Iterator[DocumentBlock]:
             )
 
 
-def _markdown(text: str) -> Iterator[DocumentBlock]:
+def _markdown(raw: bytes) -> tuple[str, tuple[DocumentBlock, ...]]:
+    text = _normalize(raw.decode("utf-8"))
     offsets = [0]
     for line in StringIO(text):
         offsets.append(offsets[-1] + len(line))
@@ -45,7 +51,13 @@ def _markdown(text: str) -> Iterator[DocumentBlock]:
         .disable("inline")
         .parse(text)
     )
-    yield from _markdown_blocks(SyntaxTreeNode(tokens), offsets, [])
+    return text, tuple(_markdown_blocks(SyntaxTreeNode(tokens), offsets, []))
+
+
+def _heading(headings: list[tuple[int, str]], level: int, title: str) -> None:
+    while headings and headings[-1][0] >= level:
+        headings.pop()
+    headings.append((level, title))
 
 
 def _markdown_blocks(
@@ -60,10 +72,7 @@ def _markdown_blocks(
         first, after = node.map
         kind = "paragraph"
         if node.type == "heading":
-            level = int(node.tag[1:])
-            while headings and headings[-1][0] >= level:
-                headings.pop()
-            headings.append((level, node[0].content))
+            _heading(headings, int(node.tag[1:]), node[0].content)
             kind = "heading"
         elif node.type in {"fence", "code_block"}:
             kind = "code"
@@ -82,8 +91,79 @@ def _scan_error(error: OSError) -> None:
     raise error
 
 
-MARKDOWN = {".md", ".markdown"}
-SUPPORTED = MARKDOWN | {".txt"}
+def _normalize(text: str) -> str:
+    return normalize("NFC", text.replace("\r\n", "\n").replace("\r", "\n"))
+
+
+def _pdf(raw: bytes) -> tuple[str, tuple[DocumentBlock, ...]]:
+    if not raw.startswith(b"%PDF-"):
+        raise ValueError("Missing PDF header")
+    reader = pypdf.PdfReader(BytesIO(raw))
+    pages = []
+    blocks = []
+    start = 0
+    for number, page in enumerate(reader.pages, 1):
+        text = _normalize(page.extract_text())
+        pages.append(text)
+        end = start + len(text)
+        if text.strip():
+            blocks.append(
+                DocumentBlock(
+                    block_id=str(start),
+                    kind="paragraph",
+                    range=TextRange(start=start, end=end),
+                    page=number,
+                )
+            )
+        start = end + 1
+    if not blocks:
+        raise NoTextLayer
+    return "\n".join(pages), tuple(blocks)
+
+
+def _text(raw: bytes) -> tuple[str, tuple[DocumentBlock, ...]]:
+    text = _normalize(raw.decode("utf-8"))
+    return text, tuple(_paragraphs(text))
+
+
+def _html(raw: bytes) -> tuple[str, tuple[DocumentBlock, ...]]:
+    parser = StaticHTML()
+    parser.feed(raw.decode("utf-8-sig"))
+    parser.close()
+    parts = []
+    blocks = []
+    headings = []
+    start = 0
+    for tag, body in parser.blocks:
+        text = _normalize(body)
+        kind = "code" if tag == "pre" else "paragraph"
+        if tag in HEADINGS:
+            _heading(headings, int(tag[1:]), text)
+            kind = "heading"
+        parts.append(text + "\n")
+        end = start + len(text) + 1
+        blocks.append(
+            DocumentBlock(
+                block_id=str(start),
+                kind=kind,
+                range=TextRange(start=start, end=end),
+                heading_path=tuple(title for _, title in headings),
+            )
+        )
+        start = end
+    return "".join(parts), tuple(blocks)
+
+
+HTML = (f"html/1+html.parser/{platform.python_version()}", _html)
+MARKDOWN = (f"markdown/3+markdown-it-py/{markdown_it.__version__}", _markdown)
+PARSERS = {
+    ".html": HTML,
+    ".htm": HTML,
+    ".md": MARKDOWN,
+    ".markdown": MARKDOWN,
+    ".txt": ("txt/1", _text),
+    ".pdf": (f"pdf/1+pypdf/{pypdf.__version__}", _pdf),
+}
 
 
 class Loader:
@@ -99,7 +179,7 @@ class Loader:
                 reason: SkipReason | None = None
                 if path.is_symlink():
                     reason = "symlink"
-                elif path.suffix.lower() not in SUPPORTED:
+                elif path.suffix.lower() not in PARSERS:
                     reason = "unsupported_format"
                 elif not path.is_file():
                     reason = "not_file"
@@ -122,20 +202,13 @@ class Loader:
         if not path.is_relative_to(self.root):
             raise ValueError("file outside source root")
         suffix = relative.suffix.lower()
-        if suffix in MARKDOWN:
-            parser_fingerprint = f"markdown/3+markdown-it-py/{markdown_it.__version__}"
-            parse_blocks = _markdown
-        elif suffix == ".txt":
-            parser_fingerprint = "txt/1"
-            parse_blocks = _paragraphs
-        else:
+        if suffix not in PARSERS:
             raise ValueError("unsupported document format")
+        parser_fingerprint, parse = PARSERS[suffix]
         parser_fingerprint += f"+ucd/{unidata_version}"
         raw = path.read_bytes()
         document = self.identify(relative)
-        text = normalize(
-            "NFC", raw.decode("utf-8").replace("\r\n", "\n").replace("\r", "\n")
-        )
+        text, blocks = parse(raw)
         file_hash = sha256(raw).hexdigest()
         version = DocumentVersion(
             id=_identity(document.id, file_hash, parser_fingerprint),
@@ -144,6 +217,6 @@ class Loader:
             parser_fingerprint=parser_fingerprint,
             normalized_text=text,
             normalized_text_hash=sha256(text.encode()).hexdigest(),
-            blocks=tuple(parse_blocks(text)),
+            blocks=blocks,
         )
         return document, version
