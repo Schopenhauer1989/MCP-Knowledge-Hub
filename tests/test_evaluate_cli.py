@@ -404,3 +404,32 @@ def test_batch_counts_invalid_lines_once_and_compares_safe_diagnostics(cli, expe
     first["issues"][0]["reason"] = "storage-sentinel"
     Path("base.json").write_text(json.dumps(first))
     assert cli(*ARGS, *BASELINE, status=2)["error"] == "invalid baseline"
+
+
+def test_baseline_stage_cutoffs_must_match_the_recorded_route_settings(cli, experiment):
+    _, rows = experiment
+    write_cases(rows[:1])
+    first = baseline(cli)
+    for stage in ("dense", "bm25", "fusion", "context", "rerank"):
+        tampered = dict(first, cutoffs=first["cutoffs"] | {stage: 100})
+        Path("base.json").write_text(json.dumps(tampered))
+        assert cli(*ARGS, *BASELINE, status=2)["error"] == "invalid baseline"
+
+
+def test_undeclared_component_and_build_changes_block_comparisons(cli, experiment):
+    _, rows = experiment
+    write_cases(rows[:1])
+    report = baseline(cli)
+    report["components"]["embedding"] = "a" * 64
+    fields = (
+        "space_id",
+        "sparse_fingerprint",
+        "build_fingerprint",
+        "config_fingerprint",
+    )
+    report.update(dict.fromkeys(fields, "b" * 64))
+    Path("base.json").write_text(json.dumps(report))
+    diff = cli(*ARGS, *BASELINE, *VARIABLE)["comparison"]
+    assert set(diff["incompatible"]) == {"components.embedding", *fields}
+    assert diff["metrics"][HIT]["common"] == 0
+    assert diff["metrics"][HIT]["delta"] is None

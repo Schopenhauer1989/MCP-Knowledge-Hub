@@ -22,6 +22,25 @@ def fingerprint(value: object) -> str:
     ).hexdigest()
 
 
+def _stage_limits(settings: dict[str, str]) -> dict[str, str]:
+    routes = {fingerprint(provider): provider for provider in ("dense", "bm25")}
+    limits = {}
+    for key, value in settings.items():
+        if key.startswith("retrieval.routes.") and key.endswith(".provider"):
+            route = routes.get(value)
+            if not route or route in limits:
+                raise ValueError("invalid routes")
+            limits[route] = key.removesuffix("provider") + "top_k"
+    if not limits:
+        raise ValueError("missing routes")
+    if len(limits) > 1:
+        limits["fusion"] = "retrieval.fusion.top_k"
+    if settings.get("retrieval.reranker.enabled") == fingerprint(True):
+        limits["rerank"] = "retrieval.reranker.top_k"
+    limits["context"] = "retrieval.context.top_k"
+    return limits
+
+
 class Attempt(Contract):
     attempt: int
     trace_id: TraceId
@@ -52,7 +71,9 @@ class Report(Contract):
     space_id: str
     sparse_fingerprint: str | None
     git_revision: str | None
-    components: dict[str, str]
+    components: dict[
+        Literal["embedding", "vector_store", "reranker", "llm"], Fingerprint
+    ]
     config_fingerprint: str
     metric_version: str
     evidence_threshold: float
@@ -82,6 +103,12 @@ class Report(Contract):
             self.evidence_threshold
         ):
             raise ValueError("inconsistent settings")
+        limits = _stage_limits(self.settings)
+        if limits.keys() != self.cutoffs.keys() or any(
+            self.settings.get(key) != fingerprint(self.cutoffs[stage])
+            for stage, key in limits.items()
+        ):
+            raise ValueError("inconsistent stage limits")
         if not self.quality_exclusions.keys() <= self.cases.keys():
             raise ValueError("invalid exclusion")
         for key, row in self.cases.items():
@@ -206,7 +233,30 @@ def compare(before: Report, after: Report, variable: str | None):
         name if name in after.settings else "removed_setting" for name in changed
     ]
     incompatible = [name for name in changed if name != variable]
-    for field in ("snapshot_id", "metric_version"):
+    if before.config_fingerprint != after.config_fingerprint and not set(changed) - {
+        "retry"
+    }:
+        incompatible.append("config_fingerprint")
+        changed.append("config_fingerprint")
+    for component in sorted(before.components.keys() | after.components.keys()):
+        if before.components.get(component) == after.components.get(component):
+            continue
+        causes = {f"active.{component}"}
+        if component == "reranker" and (component in before.components) != (
+            component in after.components
+        ):
+            causes.add("retrieval.reranker.enabled")
+        if variable in causes and variable in changed:
+            continue
+        changed.append(f"components.{component}")
+        incompatible.append(f"components.{component}")
+    for field in (
+        "snapshot_id",
+        "metric_version",
+        "build_fingerprint",
+        "space_id",
+        "sparse_fingerprint",
+    ):
         if getattr(before, field) != getattr(after, field):
             changed.append(field)
             incompatible.append(field)
