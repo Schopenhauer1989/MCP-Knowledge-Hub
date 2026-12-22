@@ -320,3 +320,44 @@ def test_explicit_year_includes_dates_inside_that_year():
     )
     assert result.status == "complete"
     assert result.evidence_ids == ("a",)
+
+
+def test_degradation_keeps_gaps_even_when_other_dates_cover_the_missing_object():
+    model = Model("{")
+    result = asyncio.run(
+        assess_evidence(
+            "2025年“苹果”和“蓝莓”各多少钱？",
+            (item("a", "2025年苹果五元"), item("b", "2024年蓝莓六元")),
+            assessor=LLMAssessor(model.generate),
+        )
+    )
+    assert result.degraded and result.status == "insufficient"
+    assert result.missing_aspects == ("蓝莓",)
+    assert result.suggested_query == "蓝莓"
+
+
+def test_price_immediately_after_year_does_not_hide_the_date():
+    model = Model(judgment("a"))
+    result = asyncio.run(
+        assess_evidence(
+            "2025年“苹果”多少钱？",
+            (item("a", "苹果2025年5元"),),
+            assessor=LLMAssessor(model.generate),
+        )
+    )
+    assert result.status == "complete"
+    assert result.evidence_ids == ("a",)
+
+
+def test_wrong_year_for_each_explicitly_dated_object_rules_out_both_hits():
+    model = Model(judgment("a", "b"))
+    result = asyncio.run(
+        assess_evidence(
+            "2025年“苹果”和2026年“蓝莓”各多少钱？",
+            (item("a", "2026年苹果五元"), item("b", "2025年蓝莓六元")),
+            assessor=LLMAssessor(model.generate),
+        )
+    )
+    assert not model.requests
+    assert result.status == "insufficient"
+    assert result.missing_aspects == ("2025年“苹果”", "2026年“蓝莓”")

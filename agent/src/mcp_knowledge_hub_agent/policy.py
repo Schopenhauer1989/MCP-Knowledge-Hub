@@ -94,31 +94,55 @@ class Assessment(Contract):
         return cls(status="error", diagnostic_id=error.trace_id, missing_aspects=())
 
 
-_DATE = re.compile(r"(?<!\d)\d{4}(?:年(?:\d{1,2}月(?:\d{1,2}日)?)?|-\d\d-\d\d)(?!\d)")
+_DATE = re.compile(r"(?<!\d)\d{4}(?:年(?:\d{1,2}月(?:\d{1,2}日)?)?|-\d\d-\d\d(?!\d))")
+_OBJECT = re.compile(r'["“]([^"”]+)["”]')
+_DATED_OBJECT = re.compile(rf"({_DATE.pattern})\s*(?:的\s*)?{_OBJECT.pattern}")
 
 
 def _date_parts(value: str) -> tuple[int, ...]:
     return tuple(map(int, re.findall(r"\d+", value)))
 
 
-def _constraints(question: str) -> dict[str, tuple[str, ...]]:
-    return {
-        "document": tuple(re.findall(r"《([^》]+)》", question)),
-        "object": tuple(re.findall(r'["“]([^"”]+)["”]', question)),
-        "time": tuple(_DATE.findall(question)),
-    }
+@dataclass(frozen=True)
+class _Constraint:
+    label: str
+    title: str | None = None
+    subject: str | None = None
+    period: tuple[int, ...] = ()
 
-
-def _matches(item: ContextItem, kind: str, value: str) -> bool:
-    if kind == "document":
-        return item.title == value
-    if kind == "time":
-        period = _date_parts(value)
-        return any(
-            _date_parts(date)[: len(period)] == period
+    def matches(self, item: ContextItem) -> bool:
+        if self.title is not None:
+            return item.title == self.title
+        if (
+            self.subject
+            and self.subject not in item.title
+            and self.subject not in item.text
+        ):
+            return False
+        return not self.period or any(
+            _date_parts(date)[: len(self.period)] == self.period
             for date in _DATE.findall(f"{item.title} {item.text}")
         )
-    return value in item.title or value in item.text
+
+
+def _constraints(question: str) -> tuple[tuple[_Constraint, ...], ...]:
+    documents = tuple(
+        _Constraint(name, title=name) for name in re.findall(r"《([^》]+)》", question)
+    )
+    subjects = _OBJECT.findall(question)
+    dates = _DATE.findall(question)
+    pairs = tuple(_DATED_OBJECT.finditer(question))
+    if len(pairs) == len(subjects) == len(dates) and len(pairs) > 1:
+        dated = tuple(
+            _Constraint(match[0], subject=match[2], period=_date_parts(match[1]))
+            for match in pairs
+        )
+        return documents, dated
+    return (
+        documents,
+        tuple(_Constraint(name, subject=name) for name in subjects),
+        tuple(_Constraint(date, period=_date_parts(date)) for date in dates),
+    )
 
 
 async def assess_evidence(
@@ -135,8 +159,8 @@ async def assess_evidence(
         item
         for item in evidence
         if all(
-            not values or any(_matches(item, kind, value) for value in values)
-            for kind, values in constraints.items()
+            not group or any(rule.matches(item) for rule in group)
+            for group in constraints
         )
     )
     judgment = await assessor.assess(question, eligible) if eligible else None
@@ -144,12 +168,12 @@ async def assess_evidence(
         return Assessment.failure(judgment)
     support = judgment.evidence_ids if judgment else ()
     missing = tuple(
-        value
-        for kind, values in constraints.items()
-        for value in values
+        rule.label
+        for group in constraints
+        for rule in group
         if not any(
-            _matches(item, kind, value)
-            for item in evidence
+            rule.matches(item)
+            for item in eligible or evidence
             if not support or item.evidence_id in support
         )
     )
