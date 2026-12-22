@@ -24,7 +24,7 @@
 
 ## M5-02
 
-**搭建可替换的工具循环**　Agent · 完整首版 · 第 10 批 · 待开发
+**搭建可替换的工具循环**　Agent · 完整首版 · 第 10 批 · 进行中
 
 **前置**　[M0-03](../tasks/M0-foundation.md#m0-03)、[M0-04](../tasks/M0-foundation.md#m0-04)、[M2-06](../tasks/M2-hybrid-mcp.md#m2-06)
 
