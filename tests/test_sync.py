@@ -210,6 +210,73 @@ def test_reimporting_identical_bytes_does_not_reauthorize_deleted_versions(
         )
 
 
+def reranking_registry(tmp_path, respond):
+    return judge(
+        respond,
+        policy="fallback",
+        workspace=str(tmp_path / "data"),
+        models={"fixed": {"name": "fixed-vector", "revision": "fixture-v1"}},
+        providers={
+            "embedding": {"fixed": {"provider": "fake", "model_ref": "fixed"}},
+            "vector_store": {"memory": {"provider": "memory"}},
+        },
+        active={"embedding": "fixed", "vector_store": "memory", "reranker": "judge"},
+    )
+
+
+def test_queued_search_checks_revocation_before_sending_candidate_text(tmp_path):
+    from concurrent.futures import ThreadPoolExecutor
+    from threading import Barrier, Event
+
+    occupied = Barrier(5, timeout=5)
+    queued, release = Event(), Event()
+    prompts = []
+
+    def respond(prompt):
+        prompts.append(prompt)
+        if prompt["query"] == "earlier":
+            occupied.wait()
+            release.wait(5)
+        return json.dumps(list(prompt["candidates"]))
+
+    def mark_queued(event):
+        if event.stage == "rerank" and event.kind == "start":
+            queued.set()
+
+    root = tmp_path / "root"
+    root.mkdir()
+    source = root / "doc.txt"
+    source.write_text("atlas")
+    with (
+        reranking_registry(tmp_path, respond) as registry,
+        registry.workspace() as workspace,
+        ThreadPoolExecutor(max_workers=5) as pool,
+    ):
+        assert registry.ingest(workspace, root).status == "published"
+        try:
+            for _ in range(4):
+                pool.submit(registry.search, workspace, "earlier", "default")
+            occupied.wait()
+            search_result = pool.submit(
+                registry.search, workspace, "later", "default", (mark_queued,)
+            )
+            assert queued.wait(5)
+            source.unlink()
+            assert (
+                registry.ingestion(workspace)
+                .sync(root, "default", dry_run=False)
+                .status
+                == "published"
+            )
+        finally:
+            release.set()
+        result = search_result.result(5)
+        assert len(prompts) == 4
+        assert (
+            isinstance(result, ContractError) and result.code == "EVIDENCE_UNAVAILABLE"
+        )
+
+
 @pytest.mark.parametrize(
     "stage,kind",
     [
@@ -229,18 +296,7 @@ def test_search_lease_does_not_override_revocation_during_query(
         prompts.append(prompt)
         return json.dumps(list(prompt["candidates"]))
 
-    registry = judge(
-        respond,
-        policy="fallback",
-        workspace=str(tmp_path / "data"),
-        models={"fixed": {"name": "fixed-vector", "revision": "fixture-v1"}},
-        providers={
-            "embedding": {"fixed": {"provider": "fake", "model_ref": "fixed"}},
-            "vector_store": {"memory": {"provider": "memory"}},
-        },
-        active={"embedding": "fixed", "vector_store": "memory", "reranker": "judge"},
-    )
-
+    registry = reranking_registry(tmp_path, respond)
     root = tmp_path / "root"
     root.mkdir()
     source = root / "doc.txt"

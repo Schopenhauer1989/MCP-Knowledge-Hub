@@ -127,8 +127,6 @@ class Reranker:
 
             if context.cancellation.is_set():
                 return failure("CANCELLED")
-            if authorize and (error := authorize(candidates)):
-                return error
             if self.borrow is None and self.order is None:
                 return RerankResult(status="skipped", candidates=candidates)
             if not candidates:
@@ -138,6 +136,8 @@ class Reranker:
             borrow = self.borrow
 
             def rank():
+                if authorize and (error := authorize(candidates)):
+                    return error
                 if self.order:
                     inputs = {c.chunk_id: c for c in candidates}
                     order = self.order.rank(
@@ -169,7 +169,7 @@ class Reranker:
             try:
                 ranked = run_until("rerank", end, rank)
                 if isinstance(ranked, ContractError):
-                    return failure(ranked)
+                    return ranked if ranked.stage == "access" else failure(ranked)
                 if context.cancellation.is_set():
                     return failure("CANCELLED")
             except CancelledError:
