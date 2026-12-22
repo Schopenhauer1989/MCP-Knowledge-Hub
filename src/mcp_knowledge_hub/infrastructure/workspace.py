@@ -27,7 +27,7 @@ class Workspace:
         client: Client | None,
         writer: Writer,
         root: Path | None,
-        forget: Callable[[dict[str, str]], None] | None,
+        forget: Callable[[dict[str, str]], None] | None = None,
     ):
         self._forget = forget
         self._root = root

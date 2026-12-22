@@ -4,10 +4,9 @@ from dataclasses import dataclass
 from hashlib import sha256
 from pathlib import Path
 from types import MappingProxyType
-from typing import Literal, Protocol, get_args
+from typing import Literal, Protocol
 
 from pydantic import StrictBool, TypeAdapter, ValidationError
-from pydantic_core.core_schema import ErrorType
 
 from ..contracts.base import Contract, decode_json
 from ..contracts.dataset import (
@@ -89,7 +88,18 @@ _FIELDS = {
     for model in (_Input, Annotation, CandidateLabel, Evidence, SearchFilters)
     for name in model.model_fields
 } | {"start_char", "end_char", "required_evidence"}
-_CAUSES = set(get_args(ErrorType)) | {
+_CAUSES = {
+    "missing",
+    "bool_type",
+    "int_type",
+    "string_type",
+    "string_pattern_mismatch",
+    "tuple_type",
+    "dict_type",
+    "model_type",
+    "literal_error",
+    "finite_number",
+    "greater_than_equal",
     "expected 0 <= start < end",
     "Expected a non-empty filter value",
 }
