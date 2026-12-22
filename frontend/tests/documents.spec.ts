@@ -1,34 +1,64 @@
 import { expect, test } from "@playwright/test"
 
 const guide = {
-  document_id: "guide", document_version_id: "version-1", generation: "gen-1", collection: "Docs & QA",
-  title: "Guide", source_id: "uploads", source_key: "guide.md", chunks: 1,
+  document_id: "guide",
+  document_version_id: "version-1",
+  generation: "gen-1",
+  collection: "Docs & QA",
+  title: "Guide",
+  source_id: "uploads",
+  source_key: "guide.md",
+  chunks: 1,
 }
 const source = "🚀\r\nA\u030Aq\u0301🪴\r\n<img>&"
 const text = "🚀\nÅq\u0301🪴\n<img>&"
 
 test.beforeEach(async ({ page }) => {
-  await page.route("**/api/v1/session", route => route.fulfill({
-    json: { workspace_id: "local", interface_version: "v1" },
-  }))
-  await page.route("**/api/v1/collections", route => route.fulfill({ json: [
-    { collection: "Guides", generation: "gen-0" },
-    { collection: guide.collection, generation: guide.generation },
-  ] }))
+  await page.route("**/api/v1/session", (route) =>
+    route.fulfill({
+      json: { workspace_id: "local", interface_version: "v1" },
+    }),
+  )
+  await page.route("**/api/v1/collections", (route) =>
+    route.fulfill({
+      json: [
+        { collection: "Guides", generation: "gen-0" },
+        { collection: guide.collection, generation: guide.generation },
+      ],
+    }),
+  )
 })
 
-test("collection filters indexed versions and Chunk ranges select only normalized source code points", async ({ page }) => {
-  await page.route("**/api/v1/documents*", route => route.fulfill({
-    json: new URL(route.request().url()).searchParams.get("collection") === guide.collection ? [guide] : [],
-  }))
-  await page.route("**/api/v1/documents/guide?document_version_id=version-1", route => route.fulfill({
-    json: { document: guide, text, chunks: [{
-      document_version_id: "version-1", id: "chunk-1", chunk_set_id: "set-1",
-      metadata: { heading_path: ["Guidelines"] }, original_text: "Åq\u0301🪴<img>&",
-      retrieval_text: "Guidelines Åq\u0301🪴<img>&",
-      source_ranges: [{ start: 2, end: 6, block_id: "b1" }, { start: 7, end: 13, block_id: "b2" }],
-    }] },
-  }))
+test("collection filters indexed versions and Chunk ranges select only normalized source code points", async ({
+  page,
+}) => {
+  await page.route("**/api/v1/documents*", (route) =>
+    route.fulfill({
+      json: new URL(route.request().url()).searchParams.get("collection") === guide.collection ? [guide] : [],
+    }),
+  )
+  await page.route("**/api/v1/documents/guide?document_version_id=version-1", (route) =>
+    route.fulfill({
+      json: {
+        document: guide,
+        text,
+        chunks: [
+          {
+            document_version_id: "version-1",
+            id: "chunk-1",
+            chunk_set_id: "set-1",
+            metadata: { heading_path: ["Guidelines"] },
+            original_text: "Åq\u0301🪴<img>&",
+            retrieval_text: "Guidelines Åq\u0301🪴<img>&",
+            source_ranges: [
+              { start: 2, end: 6, block_id: "b1" },
+              { start: 7, end: 13, block_id: "b2" },
+            ],
+          },
+        ],
+      },
+    }),
+  )
   await page.goto("/#/documents")
   await page.getByLabel("筛选集合").selectOption(guide.collection)
   await page.getByRole("button", { name: /Guide/ }).click()
@@ -43,39 +73,81 @@ test("collection filters indexed versions and Chunk ranges select only normalize
 })
 
 const batch = {
-  collection_id: guide.collection, generation: "gen-2", parent: "gen-1", processing: ["model", "split", null],
-  trace_id: "batch-trace", run_id: "batch-1",
+  collection_id: guide.collection,
+  generation: "gen-2",
+  parent: "gen-1",
+  processing: ["model", "split", null],
+  trace_id: "batch-trace",
+  run_id: "batch-1",
 }
-const staged = { trace_id: "trace1", source_key: "guide.md", document_id: "guide", status: "staged", version_id: "version-2" }
+const staged = {
+  trace_id: "trace1",
+  source_key: "guide.md",
+  document_id: "guide",
+  status: "staged",
+  version_id: "version-2",
+}
 const failed = {
-  trace_id: "trace2", source_key: "old.txt", document_id: "old", version_id: null, status: "failed",
+  trace_id: "trace2",
+  source_key: "old.txt",
+  document_id: "old",
+  version_id: null,
+  status: "failed",
   error: { stage: "parse", retryable: false, safe_message: "Unreadable", trace_id: "trace2", code: "LOAD_FAILED" },
 }
 const draft = {
-  job_id: "job1", status: "failed", active_generation: "gen-1",
-  ingestion: { ...batch, status: "failed", documents: [staged, failed,
-    { ...failed, source_key: "new.txt", document_id: "new", trace_id: "trace3" },
-    { ...staged, source_key: "same.txt", document_id: "same", trace_id: "trace4", status: "skipped", reason: "unchanged" },
-  ] },
+  job_id: "job1",
+  status: "failed",
+  active_generation: "gen-1",
+  ingestion: {
+    ...batch,
+    status: "failed",
+    documents: [
+      staged,
+      failed,
+      { ...failed, source_key: "new.txt", document_id: "new", trace_id: "trace3" },
+      {
+        ...staged,
+        source_key: "same.txt",
+        document_id: "same",
+        trace_id: "trace4",
+        status: "skipped",
+        reason: "unchanged",
+      },
+    ],
+  },
 }
 
-test("upload follows the same job across refresh, pausing while hidden and stopping on a failed draft", async ({ page }) => {
+test("upload follows the same job across refresh, pausing while hidden and stopping on a failed draft", async ({
+  page,
+}) => {
   await page.clock.install()
   const submissions: unknown[] = []
   let reads = 0
-  await page.route("**/api/v1/documents", route => route.fulfill({ json: [] }))
-  await page.route("**/api/v1/ingestions", route => {
+  await page.route("**/api/v1/documents", (route) => route.fulfill({ json: [] }))
+  await page.route("**/api/v1/ingestions", (route) => {
     submissions.push(route.request().postDataJSON())
     return route.fulfill({ status: 202, json: { job_id: "job1" } })
   })
-  await page.route("**/api/v1/jobs/job1", route => route.fulfill({ json: ++reads < 3 ? {
-    job_id: "job1", status: "running", active_generation: "gen-1",
-    progress: { document_id: "a".repeat(64), chunks: 4, cache_hits: 2, encoded: 2, written: 4 },
-  } : draft }))
+  await page.route("**/api/v1/jobs/job1", (route) =>
+    route.fulfill({
+      json:
+        ++reads < 3
+          ? {
+              job_id: "job1",
+              status: "running",
+              active_generation: "gen-1",
+              progress: { document_id: "a".repeat(64), chunks: 4, cache_hits: 2, encoded: 2, written: 4 },
+            }
+          : draft,
+    }),
+  )
   await page.goto("/#/documents")
   await page.getByLabel("目标集合").fill(guide.collection)
-  const files = ["guide.md", "old.txt", "new.txt", "same.txt"].map(name => ({
-    name, mimeType: "text/plain", buffer: Buffer.from(source),
+  const files = ["guide.md", "old.txt", "new.txt", "same.txt"].map((name) => ({
+    name,
+    mimeType: "text/plain",
+    buffer: Buffer.from(source),
   }))
   await page.getByLabel("选择文件").setInputFiles(files)
   await page.getByRole("button", { name: "上传并导入" }).click()
@@ -83,10 +155,11 @@ test("upload follows the same job across refresh, pausing while hidden and stopp
   await page.reload()
   await expect(page.getByText("导入中")).toBeVisible()
   expect(reads).toBe(2)
-  const visibility = (state: string) => page.evaluate(value => {
-    Object.defineProperty(document, "visibilityState", { configurable: true, value })
-    document.dispatchEvent(new Event("visibilitychange"))
-  }, state)
+  const visibility = (state: string) =>
+    page.evaluate((value) => {
+      Object.defineProperty(document, "visibilityState", { configurable: true, value })
+      document.dispatchEvent(new Event("visibilitychange"))
+    }, state)
   await visibility("hidden")
   await page.clock.fastForward(9000)
   expect(reads).toBe(2)
@@ -97,27 +170,40 @@ test("upload follows the same job across refresh, pausing while hidden and stopp
   await expect(page.locator('a[href="#/traces/trace2"]')).toBeVisible()
   await page.clock.fastForward(9000)
   expect(reads).toBe(3)
-  expect(submissions).toEqual([{ collection: guide.collection,
-    files: files.map(({ name, buffer }) => ({ name, content_base64: buffer.toString("base64") })),
-  }])
+  expect(submissions).toEqual([
+    {
+      collection: guide.collection,
+      files: files.map(({ name, buffer }) => ({ name, content_base64: buffer.toString("base64") })),
+    },
+  ])
 })
 
-test("cancel preserves a resumable draft and publication failure leaves the previous generation active", async ({ page }) => {
+test("cancel preserves a resumable draft and publication failure leaves the previous generation active", async ({
+  page,
+}) => {
   const actions: string[] = []
-  await page.route("**/api/v1/jobs/**", route => {
+  await page.route("**/api/v1/jobs/**", (route) => {
     const request = route.request()
     const path = new URL(request.url()).pathname
     if (request.method() === "POST") {
       actions.push(path)
       return route.fulfill({ status: 202, json: { job_id: path.endsWith("cancel") ? "job1" : "job2" } })
     }
-    const json = path.endsWith("/job2") ? {
-      ...draft, job_id: "job2", error_code: "PUBLISH_FAILED",
-      ingestion: { ...batch, status: "failed", documents: [staged] },
-    } : actions.length ? {
-      job_id: "job1", status: "cancelled", active_generation: "gen-1",
-      ingestion: { ...batch, status: "cancelled", documents: [staged] },
-    } : { job_id: "job1", status: "running" }
+    const json = path.endsWith("/job2")
+      ? {
+          ...draft,
+          job_id: "job2",
+          error_code: "PUBLISH_FAILED",
+          ingestion: { ...batch, status: "failed", documents: [staged] },
+        }
+      : actions.length
+        ? {
+            job_id: "job1",
+            status: "cancelled",
+            active_generation: "gen-1",
+            ingestion: { ...batch, status: "cancelled", documents: [staged] },
+          }
+        : { job_id: "job1", status: "running" }
     return route.fulfill({ json })
   })
   await page.goto("/#/ingestion/job1")
@@ -132,22 +218,36 @@ test("cancel preserves a resumable draft and publication failure leaves the prev
   expect(actions).toEqual(["/api/v1/jobs/job1/cancel", "/api/v1/jobs/job1/retry"])
 })
 
-test("repair retries only the selected file and refreshing follows the newly published generation", async ({ page }) => {
+test("repair retries only the selected file and refreshing follows the newly published generation", async ({
+  page,
+}) => {
   const writes: unknown[] = []
-  await page.route("**/api/v1/jobs/job1", route => route.fulfill({
-    json: { ...draft, ingestion: { ...draft.ingestion, documents: [staged, failed] } },
-  }))
-  await page.route("**/api/v1/jobs/job1/retry", route => {
+  await page.route("**/api/v1/jobs/job1", (route) =>
+    route.fulfill({
+      json: { ...draft, ingestion: { ...draft.ingestion, documents: [staged, failed] } },
+    }),
+  )
+  await page.route("**/api/v1/jobs/job1/retry", (route) => {
     writes.push(route.request().postDataJSON())
     return route.fulfill({ status: 202, json: { job_id: "job2" } })
   })
-  await page.route("**/api/v1/jobs/job2", route => route.fulfill({ json: {
-    job_id: "job2", status: "succeeded", active_generation: "gen-2",
-    ingestion: { ...batch, status: "published", documents: [
-      { ...staged, status: "published" },
-      { ...failed, attempts: 2, version_id: "version-3", status: "published", error: null },
-    ] },
-  } }))
+  await page.route("**/api/v1/jobs/job2", (route) =>
+    route.fulfill({
+      json: {
+        job_id: "job2",
+        status: "succeeded",
+        active_generation: "gen-2",
+        ingestion: {
+          ...batch,
+          status: "published",
+          documents: [
+            { ...staged, status: "published" },
+            { ...failed, attempts: 2, version_id: "version-3", status: "published", error: null },
+          ],
+        },
+      },
+    }),
+  )
   await page.goto("/#/ingestion/job1")
   const row = page.getByRole("article").filter({ hasText: "old.txt" })
   await row.getByLabel("修复文件").setInputFiles({ name: "old.txt", mimeType: "text/plain", buffer: Buffer.from("OK") })
@@ -163,22 +263,37 @@ test("repair retries only the selected file and refreshing follows the newly pub
 
 test("partial publication requires explicit consent to the latest impact after a conflict", async ({ page }) => {
   const writes: unknown[] = []
-  await page.route("**/api/v1/jobs/job1", route => route.fulfill({ json: draft }))
-  await page.route("**/api/v1/ingestions/job1/preview", route => route.fulfill({ json: {
-    publish: ["guide.md"], retain: ["old.txt"], exclude: ["new.txt"],
-    confirmation: writes.length ? "current" : "expired",
-  } }))
-  await page.route("**/api/v1/ingestions/job1/publish", route => {
+  await page.route("**/api/v1/jobs/job1", (route) => route.fulfill({ json: draft }))
+  await page.route("**/api/v1/ingestions/job1/preview", (route) =>
+    route.fulfill({
+      json: {
+        publish: ["guide.md"],
+        retain: ["old.txt"],
+        exclude: ["new.txt"],
+        confirmation: writes.length ? "current" : "expired",
+      },
+    }),
+  )
+  await page.route("**/api/v1/ingestions/job1/publish", (route) => {
     writes.push(route.request().postDataJSON())
-    return writes.length === 1 ? route.fulfill({ status: 409, json: { code: "VERSION_CONFLICT" } })
+    return writes.length === 1
+      ? route.fulfill({ status: 409, json: { code: "VERSION_CONFLICT" } })
       : route.fulfill({ status: 202, json: { job_id: "job2" } })
   })
-  await page.route("**/api/v1/jobs/job2", route => route.fulfill({ json: {
-    job_id: "job2", status: "succeeded", active_generation: "gen-2",
-    ingestion: { ...draft.ingestion, status: "partial", documents: [
-      { ...staged, status: "published" }, ...draft.ingestion.documents.slice(1),
-    ] },
-  } }))
+  await page.route("**/api/v1/jobs/job2", (route) =>
+    route.fulfill({
+      json: {
+        job_id: "job2",
+        status: "succeeded",
+        active_generation: "gen-2",
+        ingestion: {
+          ...draft.ingestion,
+          status: "partial",
+          documents: [{ ...staged, status: "published" }, ...draft.ingestion.documents.slice(1)],
+        },
+      },
+    }),
+  )
   await page.goto("/#/ingestion/job1")
   const open = page.getByRole("button", { name: "预览部分发布" })
   const dialog = page.getByRole("dialog")
@@ -199,16 +314,19 @@ test("partial publication requires explicit consent to the latest impact after a
   expect(writes).toEqual([{ confirmation: "expired" }, { confirmation: "current" }])
 })
 
-test("deletion uses the previewed version and generation and never auto-retries against a newer version", async ({ page }) => {
+test("deletion uses the previewed version and generation and never auto-retries against a newer version", async ({
+  page,
+}) => {
   let active = guide
   const writes: unknown[] = []
-  await page.route("**/api/v1/documents", route => route.fulfill({ json: writes.length < 2 ? [active] : [] }))
-  await page.route("**/api/v1/documents/guide*", route => {
+  await page.route("**/api/v1/documents", (route) => route.fulfill({ json: writes.length < 2 ? [active] : [] }))
+  await page.route("**/api/v1/documents/guide*", (route) => {
     const request = route.request()
     if (request.method() === "GET") return route.fulfill({ json: { document: active, text, chunks: [] } })
     writes.push({ method: request.method(), ...request.postDataJSON() })
     active = { ...guide, generation: "gen-2", document_version_id: "version-2" }
-    return writes.length === 1 ? route.fulfill({ status: 409, json: { code: "VERSION_CONFLICT" } })
+    return writes.length === 1
+      ? route.fulfill({ status: 409, json: { code: "VERSION_CONFLICT" } })
       : route.fulfill({ json: { generation: "gen-3" } })
   })
   await page.goto("/#/documents")
@@ -239,7 +357,7 @@ test("deletion uses the previewed version and generation and never auto-retries 
 
 test("incomplete scans report the failure and never propose or submit inferred deletion", async ({ page }) => {
   const writes: string[] = []
-  await page.route("**/api/v1/**", async route => {
+  await page.route("**/api/v1/**", async (route) => {
     const request = route.request()
     if (request.method() !== "GET") writes.push(request.method())
     const path = new URL(request.url()).pathname
@@ -258,9 +376,11 @@ test("incomplete scans report the failure and never propose or submit inferred d
 })
 
 test("an obsolete draft keeps its history but cannot submit retries or publication", async ({ page }) => {
-  await page.route("**/api/v1/jobs/job1", route => route.fulfill({
-    json: { ...draft, active_generation: "gen-3" },
-  }))
+  await page.route("**/api/v1/jobs/job1", (route) =>
+    route.fulfill({
+      json: { ...draft, active_generation: "gen-3" },
+    }),
+  )
   await page.goto("/#/ingestion/job1")
   await expect(page.getByText(/生效代次/)).toContainText("gen-3")
   await expect(page.getByText(/草稿代次/)).toContainText("gen-2")
@@ -272,14 +392,21 @@ test("long version identifiers and file names remain usable on a narrow screen",
   await page.setViewportSize({ width: 360, height: 800 })
   const long = "a".repeat(64)
   const item = { ...guide, document_version_id: long, generation: long, source_key: long + ".md" }
-  await page.route("**/api/v1/documents", route => route.fulfill({ json: [item] }))
-  await page.route("**/api/v1/documents/guide*", route => route.fulfill({
-    json: { document: item, text: long, chunks: [] },
-  }))
-  await page.route("**/api/v1/jobs/job1", route => route.fulfill({ json: {
-    ...draft, active_generation: long,
-    ingestion: { ...draft.ingestion, parent: long, documents: [{ ...failed, source_key: long + ".txt" }] },
-  } }))
+  await page.route("**/api/v1/documents", (route) => route.fulfill({ json: [item] }))
+  await page.route("**/api/v1/documents/guide*", (route) =>
+    route.fulfill({
+      json: { document: item, text: long, chunks: [] },
+    }),
+  )
+  await page.route("**/api/v1/jobs/job1", (route) =>
+    route.fulfill({
+      json: {
+        ...draft,
+        active_generation: long,
+        ingestion: { ...draft.ingestion, parent: long, documents: [{ ...failed, source_key: long + ".txt" }] },
+      },
+    }),
+  )
   await page.goto("/#/documents")
   await page.getByRole("button", { name: /Guide/ }).click()
   await expect(page.getByLabel("规范化原文")).toBeVisible()
@@ -291,10 +418,16 @@ test("long version identifiers and file names remain usable on a narrow screen",
 })
 
 test("a newer detail never substitutes text for the selected version", async ({ page }) => {
-  await page.route("**/api/v1/documents", route => route.fulfill({ json: [guide] }))
-  await page.route("**/api/v1/documents/guide*", route => route.fulfill({ json: {
-    document: { ...guide, document_version_id: "version-2" }, text: "unrelated replacement", chunks: [],
-  } }))
+  await page.route("**/api/v1/documents", (route) => route.fulfill({ json: [guide] }))
+  await page.route("**/api/v1/documents/guide*", (route) =>
+    route.fulfill({
+      json: {
+        document: { ...guide, document_version_id: "version-2" },
+        text: "unrelated replacement",
+        chunks: [],
+      },
+    }),
+  )
   await page.goto("/#/documents")
   await page.getByRole("button", { name: /Guide/ }).click()
   await expect(page.getByRole("alert")).toContainText("版本")

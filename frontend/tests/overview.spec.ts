@@ -3,19 +3,31 @@ import type { components } from "../src/api"
 
 type Overview = components["schemas"]["Overview"]
 const hour: Overview = {
-  count: 1728, success_rate: 0.95, p50_ms: 125, p95_ms: 308, p99_ms: 470,
-  failures: [{
-    trace_id: "example-7", stage: "retrieval", status: "failed",
-    timestamp: "2026-12-22T08:00:00Z", error_code: "timeout", duration_ms: 800,
-  }],
+  count: 1728,
+  success_rate: 0.95,
+  p50_ms: 125,
+  p95_ms: 308,
+  p99_ms: 470,
+  failures: [
+    {
+      trace_id: "example-7",
+      stage: "retrieval",
+      status: "failed",
+      timestamp: "2026-12-22T08:00:00Z",
+      error_code: "timeout",
+      duration_ms: 800,
+    },
+  ],
 }
 
 test.beforeEach(async ({ page }) => {
-  await page.route("**/api/v1/session", route => route.fulfill({
-    json: { workspace_id: "local-main", interface_version: "v1" },
-  }))
-  await page.route("**/api/v1/components", route => route.fulfill({ json: [] }))
-  await page.route("**/api/v1/overview?minutes=60", route => route.fulfill({ json: hour }))
+  await page.route("**/api/v1/session", (route) =>
+    route.fulfill({
+      json: { workspace_id: "local-main", interface_version: "v1" },
+    }),
+  )
+  await page.route("**/api/v1/components", (route) => route.fulfill({ json: [] }))
+  await page.route("**/api/v1/overview?minutes=60", (route) => route.fulfill({ json: hour }))
 })
 
 test("overview shows latency, volume, success rate and trace links for the selected time window", async ({ page }) => {
@@ -27,12 +39,16 @@ test("overview shows latency, volume, success rate and trace links for the selec
 })
 
 test("an empty window or a missing percentile never implies a measured zero", async ({ page }) => {
-  await page.route("**/api/v1/overview?minutes=1440", route => route.fulfill({
-    json: { ...hour, p50_ms: 0, p99_ms: null },
-  }))
-  await page.route("**/api/v1/overview?minutes=10080", route => route.fulfill({
-    json: { count: 0, success_rate: null, p50_ms: null, p95_ms: null, p99_ms: null, failures: [] },
-  }))
+  await page.route("**/api/v1/overview?minutes=1440", (route) =>
+    route.fulfill({
+      json: { ...hour, p50_ms: 0, p99_ms: null },
+    }),
+  )
+  await page.route("**/api/v1/overview?minutes=10080", (route) =>
+    route.fulfill({
+      json: { count: 0, success_rate: null, p50_ms: null, p95_ms: null, p99_ms: null, failures: [] },
+    }),
+  )
   await page.goto("/")
   await page.getByRole("button", { name: "24 小时" }).click()
   await expect(page.getByText("0 ms", { exact: true })).toBeVisible()
@@ -44,16 +60,22 @@ test("an empty window or a missing percentile never implies a measured zero", as
 })
 
 const plugin: SchemaComponent = {
-  name: "example_retriever", category: "retriever", version: "2.0.0",
-  status: "enabled", trace_id: null, capabilities: ["vector", "metadata"],
-  parameters: { top_k: 4 }, display_schema: {}, metrics: {},
+  name: "example_retriever",
+  category: "retriever",
+  version: "2.0.0",
+  status: "enabled",
+  trace_id: null,
+  capabilities: ["vector", "metadata"],
+  parameters: { top_k: 4 },
+  display_schema: {},
+  metrics: {},
 }
 
 type SchemaComponent = components["schemas"]["Component"]
 
 test("component status links to read-only Registry cards including optional components", async ({ page }) => {
   const methods: string[] = []
-  await page.route("**/api/v1/components", route => {
+  await page.route("**/api/v1/components", (route) => {
     methods.push(route.request().method())
     return route.fulfill({ json: [plugin, { ...plugin, name: "reranker", status: "unavailable" }] })
   })
@@ -75,9 +97,11 @@ const display = {
 
 test("new metrics are discovered without requiring display hints", async ({ page }) => {
   let display_schema: Record<string, unknown> = { schema_version: "1", display }
-  await page.route("**/api/v1/components", route => route.fulfill({
-    json: [{ ...plugin, metrics, display_schema }],
-  }))
+  await page.route("**/api/v1/components", (route) =>
+    route.fulfill({
+      json: [{ ...plugin, metrics, display_schema }],
+    }),
+  )
   await page.goto("/#/components")
   await expect(page.getByText("缓存命中率")).toBeVisible()
   await expect(page.getByText("87%", { exact: true })).toBeVisible()
@@ -93,17 +117,34 @@ test("a failed Trace reads its own snapshot after an upgrade and removal", async
   const trace_id = "example-7"
   const updated = { schema_version: "2", display: { visited_nodes: { unit: "batches" } } }
   let installed = [{ ...plugin, metrics, display_schema: updated }]
-  await page.route("**/api/v1/components", route => route.fulfill({ json: installed }))
-  await page.route("**/api/v1/traces/example-7", route => route.fulfill({ json: {
-    trace_id, candidates: [], events: [{
-      trace_id, event_id: "event-1", seq: 1, span_id: "s1", parent_span_id: null,
-      stage: "retrieval", kind: "failed", timestamp: "2026-12-22T08:00:00Z",
-      component_id: plugin.name, component_version: "1.5", metrics,
-      display_schema: {
-        schema_version: "1", properties: { ...display, visited_nodes: { type: "integer", unit: "nodes" } },
+  await page.route("**/api/v1/components", (route) => route.fulfill({ json: installed }))
+  await page.route("**/api/v1/traces/example-7", (route) =>
+    route.fulfill({
+      json: {
+        trace_id,
+        candidates: [],
+        events: [
+          {
+            trace_id,
+            event_id: "event-1",
+            seq: 1,
+            span_id: "s1",
+            parent_span_id: null,
+            stage: "retrieval",
+            kind: "failed",
+            timestamp: "2026-12-22T08:00:00Z",
+            component_id: plugin.name,
+            component_version: "1.5",
+            metrics,
+            display_schema: {
+              schema_version: "1",
+              properties: { ...display, visited_nodes: { type: "integer", unit: "nodes" } },
+            },
+          },
+        ],
       },
-    }],
-  } }))
+    }),
+  )
   await page.goto("/#/components")
   await expect(page.getByText("128 batches")).toBeVisible()
   await page.getByRole("link", { name: "Overview" }).click()
@@ -119,23 +160,37 @@ test("a failed Trace reads its own snapshot after an upgrade and removal", async
 
 test("untrusted extensions remain readable as inert values and cannot break adjacent fields", async ({ page }) => {
   const requests: string[] = []
-  await page.route("**/plugin*", route => {
+  await page.route("**/plugin*", (route) => {
     requests.push(route.request().url())
     return route.abort()
   })
   const label = '<img src="/plugin" onerror="fetch(\'/plugin-error\')">'
   const value = "<script>fetch('/plugin-script')</script>"
   const fields = {
-    unsafe: value, unsupported: 0.78, invalid: { toString: null, nested: "inside" },
+    unsafe: value,
+    unsupported: 0.78,
+    invalid: { toString: null, nested: "inside" },
     numbers: Array.from({ length: 11 }, (_, index) => "value-" + index),
     ...metrics,
   }
-  await page.route("**/api/v1/components", route => route.fulfill({ json: [{
-    ...plugin, metrics: fields, display_schema: { display: {
-      unsafe: { label }, unsupported: { display: "/plugin.js" },
-      invalid: { label: {} }, ...display,
-    } },
-  }] }))
+  await page.route("**/api/v1/components", (route) =>
+    route.fulfill({
+      json: [
+        {
+          ...plugin,
+          metrics: fields,
+          display_schema: {
+            display: {
+              unsafe: { label },
+              unsupported: { display: "/plugin.js" },
+              invalid: { label: {} },
+              ...display,
+            },
+          },
+        },
+      ],
+    }),
+  )
   await page.goto("/#/components")
   for (const text of [label, value, "0.78", "87%", "128", "value-0"]) {
     await expect(page.getByText(text, { exact: true })).toBeVisible()
@@ -151,18 +206,20 @@ test("untrusted extensions remain readable as inert values and cannot break adja
 
 test("overview polling pauses while hidden and resumes in the selected window", async ({ page }) => {
   let requests = 0
-  await page.route("**/api/v1/overview?minutes=1440", route =>
-    route.fulfill({ json: { ...hour, count: ++requests * 11 } }))
+  await page.route("**/api/v1/overview?minutes=1440", (route) =>
+    route.fulfill({ json: { ...hour, count: ++requests * 11 } }),
+  )
   await page.clock.install()
   await page.goto("/")
   await page.getByRole("button", { name: "24 小时" }).click()
   await expect(page.getByText("11", { exact: true })).toBeVisible()
   await page.clock.fastForward(10_000)
   await expect(page.getByText("22", { exact: true })).toBeVisible()
-  const visibility = (state: string) => page.evaluate(value => {
-    Object.defineProperty(document, "visibilityState", { configurable: true, value })
-    document.dispatchEvent(new Event("visibilitychange"))
-  }, state)
+  const visibility = (state: string) =>
+    page.evaluate((value) => {
+      Object.defineProperty(document, "visibilityState", { configurable: true, value })
+      document.dispatchEvent(new Event("visibilitychange"))
+    }, state)
   await visibility("hidden")
   await page.clock.fastForward(40_000)
   expect(requests).toBe(2)
@@ -172,10 +229,11 @@ test("overview polling pauses while hidden and resumes in the selected window", 
 
 test("a failed refresh keeps the last sample and offers a retry for that same window", async ({ page }) => {
   let requests = 0
-  await page.route("**/api/v1/overview?minutes=1440", route =>
+  await page.route("**/api/v1/overview?minutes=1440", (route) =>
     ++requests === 2
       ? route.fulfill({ status: 503, json: { code: "unavailable" } })
-      : route.fulfill({ json: { ...hour, count: requests * 100 } }))
+      : route.fulfill({ json: { ...hour, count: requests * 100 } }),
+  )
   await page.clock.install()
   await page.goto("/")
   await page.getByRole("button", { name: "24 小时" }).click()
@@ -191,7 +249,7 @@ test("a failed refresh keeps the last sample and offers a retry for that same wi
 test("long identifiers stay readable on narrow screens", async ({ page }) => {
   const name = "external_" + "retriever_".repeat(9)
   await page.setViewportSize({ width: 360, height: 760 })
-  await page.route("**/api/v1/components", route => route.fulfill({ json: [{ ...plugin, name }] }))
+  await page.route("**/api/v1/components", (route) => route.fulfill({ json: [{ ...plugin, name }] }))
   await page.goto("/")
   await expect(page.getByText(name)).toBeVisible()
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(360)
@@ -201,13 +259,18 @@ test("long identifiers stay readable on narrow screens", async ({ page }) => {
 })
 
 test("invalid metric types fall back to raw values without hiding the next component", async ({ page }) => {
-  await page.route("**/api/v1/components", route => route.fulfill({ json: [
-    {
-      ...plugin, metrics: { miss: 0.75, ...metrics },
-      display_schema: { display: { miss: { type: "integer", unit: "count" }, ...display } },
-    },
-    { ...plugin, name: "optional", parameters: null, metrics: null, status: "unavailable" },
-  ] }))
+  await page.route("**/api/v1/components", (route) =>
+    route.fulfill({
+      json: [
+        {
+          ...plugin,
+          metrics: { miss: 0.75, ...metrics },
+          display_schema: { display: { miss: { type: "integer", unit: "count" }, ...display } },
+        },
+        { ...plugin, name: "optional", parameters: null, metrics: null, status: "unavailable" },
+      ],
+    }),
+  )
   await page.goto("/#/components")
   await expect(page.getByText("0.75", { exact: true })).toBeVisible()
   await expect(page.getByText("87%", { exact: true })).toBeVisible()

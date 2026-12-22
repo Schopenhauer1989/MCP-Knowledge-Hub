@@ -38,7 +38,7 @@ export function useResource<T>(path: string, interval = 0, terminal?: (data: T) 
       } catch (reason) {
         if (controller.signal.aborted) return
         const error = reason instanceof Response ? reason.status : 0
-        setSample(last => ({ ...(last.path === path ? last : { path }), error }))
+        setSample((last) => ({ ...(last.path === path ? last : { path }), error }))
       } finally {
         pending = false
         if (interval && !stopped && !controller.signal.aborted && document.visibilityState === "visible") {
@@ -59,14 +59,18 @@ export function useResource<T>(path: string, interval = 0, terminal?: (data: T) 
     }
   }, [path, interval, attempt, terminal])
   const current = sample.path === path ? sample : { path }
-  return { ...current, retry: () => refresh(n => n + 1) }
+  return { ...current, retry: () => refresh((n) => n + 1) }
 }
 
 export function Notice({ resource }: { resource: Sample<unknown> & { retry: () => void } }) {
   const { error, updated, retry } = resource
   if (error == null) return updated ? null : <p role="status">加载中…</p>
-  return <div role="alert">
-    <span>请求失败 {error || "网络错误"} · 上次成功 {updated?.toLocaleString("zh-CN") ?? "暂无"}</span>
-    <button onClick={retry}>重试</button>
-  </div>
+  return (
+    <div role="alert">
+      <span>
+        请求失败 {error || "网络错误"} · 上次成功 {updated?.toLocaleString("zh-CN") ?? "暂无"}
+      </span>
+      <button onClick={retry}>重试</button>
+    </div>
+  )
 }

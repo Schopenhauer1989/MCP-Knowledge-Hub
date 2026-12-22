@@ -20,7 +20,7 @@ const routes = [
   { path: "playground", label: "Playground", icon: Search, page: Playground },
   { path: "traces", label: "Traces", icon: Activity, page: Traces },
   { path: "components", label: "Components", icon: Boxes, page: Components },
-  { path:"evaluation",label:"Evaluation",icon:ChartNoAxesCombined,page:Evaluation },
+  { path: "evaluation", label: "Evaluation", icon: ChartNoAxesCombined, page: Evaluation },
 ]
 
 function Dashboard() {
@@ -34,17 +34,31 @@ function Dashboard() {
   if (!session.data) return <Notice resource={session} />
   const [, section, id] = hash.split("/")
   const path = section || "overview"
-  const route = routes.find(entry => entry.path === path)
-  return <div className="shell">
-    <aside>
-      <div className="brand"><Layers /> Knowledge Hub</div>
-      <nav>{routes.map(({ path: name, label, icon: Icon }) =>
-        <a key={name} href={"#/" + name} aria-current={name === path ? "page" : undefined}><Icon />{label}</a>
-      )}</nav>
-      <div className="workspace"><Monitor />{session.data.workspace_id}</div>
-    </aside>
-    <main>{path === "traces" && id ? <TraceDetail key={id} id={id} /> : route ? <route.page /> : <h1>页面不存在</h1>}</main>
-  </div>
+  const route = routes.find((entry) => entry.path === path)
+  return (
+    <div className="shell">
+      <aside>
+        <div className="brand">
+          <Layers /> Knowledge Hub
+        </div>
+        <nav>
+          {routes.map(({ path: name, label, icon: Icon }) => (
+            <a key={name} href={"#/" + name} aria-current={name === path ? "page" : undefined}>
+              <Icon />
+              {label}
+            </a>
+          ))}
+        </nav>
+        <div className="workspace">
+          <Monitor />
+          {session.data.workspace_id}
+        </div>
+      </aside>
+      <main>
+        {path === "traces" && id ? <TraceDetail key={id} id={id} /> : route ? <route.page /> : <h1>页面不存在</h1>}
+      </main>
+    </div>
+  )
 }
 
 createRoot(document.getElementById("root")!).render(<Dashboard />)

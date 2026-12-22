@@ -2,23 +2,30 @@ import { expect, test, type Page } from "@playwright/test"
 
 async function playground(page: Page, agent = false) {
   const workspace = { workspace_id: "test", interface_version: "1" }
-  await page.route("**/api/v1/diagnostics", route =>
-    route.fulfill({ json: { ...workspace, pid: 1, agent, rerank: true } }))
-  await page.route("**/api/v1/collections", route => route.fulfill({ json: [
-    { collection: "alpha", generation: "1" }, { collection: "beta", generation: "2" },
-  ] }))
+  await page.route("**/api/v1/diagnostics", (route) =>
+    route.fulfill({ json: { ...workspace, pid: 1, agent, rerank: true } }),
+  )
+  await page.route("**/api/v1/collections", (route) =>
+    route.fulfill({
+      json: [
+        { collection: "alpha", generation: "1" },
+        { collection: "beta", generation: "2" },
+      ],
+    }),
+  )
   await page.goto("/#/playground")
 }
 
 test.beforeEach(async ({ page }) => {
-  await page.route("**/api/v1/session", route =>
-    route.fulfill({ json: { workspace_id: "test", interface_version: "1" } }))
+  await page.route("**/api/v1/session", (route) =>
+    route.fulfill({ json: { workspace_id: "test", interface_version: "1" } }),
+  )
 })
 
 const empty = { trace_id: "root-search", status: "success", snapshot_id: "s", candidates: [], context: [] }
 
 test("search runs with hard filters and reranking while answering is disabled", async ({ page }) => {
-  await page.route("**/api/v1/search", route => route.fulfill({ json: empty }))
+  await page.route("**/api/v1/search", (route) => route.fulfill({ json: empty }))
   await playground(page)
   await expect(page.getByRole("button", { name: "问答" })).toBeDisabled()
   await page.getByLabel("查询内容").fill("match")
@@ -30,7 +37,11 @@ test("search runs with hard filters and reranking while answering is disabled", 
   const request = page.waitForRequest("**/api/v1/search")
   await page.getByRole("button", { name: "运行检索" }).click()
   expect((await request).postDataJSON()).toEqual({
-    query: "match", collection: "beta", top_k: 2, rerank: true, filters: { source_key: "B.txt" },
+    query: "match",
+    collection: "beta",
+    top_k: 2,
+    rerank: true,
+    filters: { source_key: "B.txt" },
   })
   await expect(page.getByText("未命中候选")).toBeVisible()
   await expect(page.getByRole("link", { name: /root-search/ })).toHaveAttribute("href", "#/traces/root-search")
@@ -39,22 +50,34 @@ test("search runs with hard filters and reranking while answering is disabled", 
 const chunk = "b".repeat(64)
 const version = "d".repeat(64)
 const reference = {
-  document_version_id: version, evidence_id: "a".repeat(64) + ":" + chunk,
+  document_version_id: version,
+  evidence_id: "a".repeat(64) + ":" + chunk,
   source_ranges: [{ start: 0, end: 5, block_id: "line" }],
 }
 const evidence = {
-  ...reference, chunk_ids: [chunk], text: "match", title: "B.txt", collection_id: "alpha", truncated: false,
+  ...reference,
+  chunk_ids: [chunk],
+  text: "match",
+  title: "B.txt",
+  collection_id: "alpha",
+  truncated: false,
 }
 
 test("degraded hits stay readable and failed retries cannot show stale evidence", async ({ page }) => {
   let attempts = 0
-  await page.route("**/api/v1/search", route => {
+  await page.route("**/api/v1/search", (route) => {
     attempts++
-    if (attempts === 1) return route.fulfill({ json: {
-      ...empty, status: "degraded", failed_routes: { dense: "TIMEOUT" },
-      candidates: [{ chunk_id: chunk, stage_rank: 1, scores: { bm25: 2 }, route_ranks: { bm25: 1 } }],
-      context: [evidence], tokens_used: 5,
-    } })
+    if (attempts === 1)
+      return route.fulfill({
+        json: {
+          ...empty,
+          status: "degraded",
+          failed_routes: { dense: "TIMEOUT" },
+          candidates: [{ chunk_id: chunk, stage_rank: 1, scores: { bm25: 2 }, route_ranks: { bm25: 1 } }],
+          context: [evidence],
+          tokens_used: 5,
+        },
+      })
     if (attempts === 2) return route.fulfill({ status: 403, json: { code: "ACCESS_DENIED" } })
     return route.fulfill({ json: { trace_id: "failed-root", code: "FAILED", retryable: true } })
   })
@@ -74,17 +97,30 @@ test("degraded hits stay readable and failed retries cannot show stale evidence"
 })
 
 test("answering uses its own request and root Trace", async ({ page }) => {
-  await page.route("**/api/v1/ask", route => route.fulfill({ json: {
-    trace_id: "agent-root", answer: "结果摘要", degraded: true, missing_aspects: ["年份"],
-    status: "partial", citations: [{ ...reference, document_id: "doc", collection_id: "alpha", title: "B.txt" }],
-  } }))
+  await page.route("**/api/v1/ask", (route) =>
+    route.fulfill({
+      json: {
+        trace_id: "agent-root",
+        answer: "结果摘要",
+        degraded: true,
+        missing_aspects: ["年份"],
+        status: "partial",
+        citations: [{ ...reference, document_id: "doc", collection_id: "alpha", title: "B.txt" }],
+      },
+    }),
+  )
   await playground(page, true)
   await page.getByRole("button", { name: "问答" }).click()
   await expect(page.getByLabel("Top-K")).toHaveCount(0)
   await page.getByLabel("查询内容").fill("概括要点")
   const request = page.waitForRequest("**/api/v1/ask")
   await page.getByRole("button", { name: "运行问答" }).click()
-  expect((await request).postDataJSON()).toEqual({ question: "概括要点", collection: "alpha", filters: {}, policy: "partial" })
+  expect((await request).postDataJSON()).toEqual({
+    question: "概括要点",
+    collection: "alpha",
+    filters: {},
+    policy: "partial",
+  })
   await expect(page.getByText("结果摘要")).toBeVisible()
   await expect(page.getByText(/降级.*年份/)).toBeVisible()
   await expect(page.getByText("B.txt")).toBeVisible()
@@ -92,20 +128,29 @@ test("answering uses its own request and root Trace", async ({ page }) => {
 })
 
 test("only the visible Trace list polls, and failed updates can be retried", async ({ page }) => {
-  const visibility = (state: string) => page.evaluate(value => {
-    Object.defineProperty(document, "visibilityState", { configurable: true, value })
-    document.dispatchEvent(new Event("visibilitychange"))
-  }, state)
+  const visibility = (state: string) =>
+    page.evaluate((value) => {
+      Object.defineProperty(document, "visibilityState", { configurable: true, value })
+      document.dispatchEvent(new Event("visibilitychange"))
+    }, state)
   const requests: string[] = []
-  await page.route("**/api/v1/traces?minutes=60", route => {
+  await page.route("**/api/v1/traces?minutes=60", (route) => {
     requests.push("list")
     if (requests.length === 2) return route.fulfill({ status: 500, json: { code: "FAILED" } })
-    return route.fulfill({ json: [{
-      trace_id: "trace-" + requests.length, stage: "root", status: "success", duration_ms: 12,
-      timestamp: "2026-12-22T08:00:00Z", error_code: null,
-    }] })
+    return route.fulfill({
+      json: [
+        {
+          trace_id: "trace-" + requests.length,
+          stage: "root",
+          status: "success",
+          duration_ms: 12,
+          timestamp: "2026-12-22T08:00:00Z",
+          error_code: null,
+        },
+      ],
+    })
   })
-  await page.route("**/api/v1/traces/trace-4", route => {
+  await page.route("**/api/v1/traces/trace-4", (route) => {
     requests.push("detail")
     return route.fulfill({ json: { trace_id: "trace-4", candidates: [], events: [] } })
   })
@@ -135,7 +180,10 @@ const trace_id = "root-search"
 function span(stage: string, start: number, end: number, data: object = {}, pipeline = trace_id) {
   const id = pipeline + "-" + stage
   const event = {
-    stage, trace_id, span_id: id, pipeline_trace_id: pipeline,
+    stage,
+    trace_id,
+    span_id: id,
+    pipeline_trace_id: pipeline,
     parent_span_id: stage === "root" ? null : "root-search-root",
   }
   const timestamp = (ms: number) => new Date(Date.UTC(2026, 11, 22, 8, 0, 0, ms)).toISOString()
@@ -148,7 +196,9 @@ function ordered(events: ReturnType<typeof span>) {
   return events.sort((x, y) => x.timestamp.localeCompare(y.timestamp)).map((event, seq) => ({ ...event, seq }))
 }
 const replay = {
-  trace_id, ...ok, first_drop: "rerank",
+  trace_id,
+  ...ok,
+  first_drop: "rerank",
   stages: {
     dense: { ...ok, rank: 2, score: 0.4, reference },
     bm25: { ...ok, rank: 1, score: 2.4, reference },
@@ -162,35 +212,71 @@ const fixedTrace = {
   trace_id,
   events: ordered([
     ...span("root", 0, 100),
-    ...span("dense", 10, 60, { dense: {
-      candidate_count: 2, minimum: 0.4, median: 0.65, maximum: 0.9,
-      hits: [{ chunk_id: a, rank: 1, score: 0.9 }, { chunk_id: chunk, rank: 2, score: 0.4 }],
-    } }),
-    ...span("bm25", 15, 55, { bm25: {
-      candidate_count: 2, minimum: 1.2, median: 1.8, maximum: 2.4,
-      hits: [{ chunk_id: chunk, rank: 1, score: 2.4 }, { chunk_id: c, rank: 2, score: 1.2 }],
-    } }),
+    ...span("dense", 10, 60, {
+      dense: {
+        candidate_count: 2,
+        minimum: 0.4,
+        median: 0.65,
+        maximum: 0.9,
+        hits: [
+          { chunk_id: a, rank: 1, score: 0.9 },
+          { chunk_id: chunk, rank: 2, score: 0.4 },
+        ],
+      },
+    }),
+    ...span("bm25", 15, 55, {
+      bm25: {
+        candidate_count: 2,
+        minimum: 1.2,
+        median: 1.8,
+        maximum: 2.4,
+        hits: [
+          { chunk_id: chunk, rank: 1, score: 2.4 },
+          { chunk_id: c, rank: 2, score: 1.2 },
+        ],
+      },
+    }),
     ...span("fusion", 65, 70),
     ...span("rerank", 70, 90),
     ...span("context", 90, 95),
   ]),
-  candidates: [leader, {
-    chunk_id: a, replay: { trace_id, ...ok, first_drop: null, stages: {
-      dense: { ...ok, rank: 1, score: 0.9 }, bm25: { ...ok, rank: null, score: null },
-      fusion: { ...ok, rank: 2, score: 0.01639 }, rerank: { ...ok, rank: 2, score: 2 },
-      context: { ...ok, rank: 2 },
-    } },
-  }, {
-    chunk_id: c, replay: { trace_id, ...ok, first_drop: null, stages: {
-      dense: { ...ok, rank: null, score: null }, bm25: { ...ok, rank: 2, score: 1.2 },
-      fusion: { ...ok, rank: 3, score: 0.01613 }, rerank: { ...ok, rank: 1, score: 3 },
-      context: { ...ok, rank: 1 },
-    } },
-  }],
+  candidates: [
+    leader,
+    {
+      chunk_id: a,
+      replay: {
+        trace_id,
+        ...ok,
+        first_drop: null,
+        stages: {
+          dense: { ...ok, rank: 1, score: 0.9 },
+          bm25: { ...ok, rank: null, score: null },
+          fusion: { ...ok, rank: 2, score: 0.01639 },
+          rerank: { ...ok, rank: 2, score: 2 },
+          context: { ...ok, rank: 2 },
+        },
+      },
+    },
+    {
+      chunk_id: c,
+      replay: {
+        trace_id,
+        ...ok,
+        first_drop: null,
+        stages: {
+          dense: { ...ok, rank: null, score: null },
+          bm25: { ...ok, rank: 2, score: 1.2 },
+          fusion: { ...ok, rank: 3, score: 0.01613 },
+          rerank: { ...ok, rank: 1, score: 3 },
+          context: { ...ok, rank: 1 },
+        },
+      },
+    },
+  ],
 }
 
 test("the fusion leader falls below the rerank cutoff in overlapping recall spans", async ({ page }) => {
-  await page.route("**/api/v1/traces/root-search", route => route.fulfill({ json: fixedTrace }))
+  await page.route("**/api/v1/traces/root-search", (route) => route.fulfill({ json: fixedTrace }))
   await page.goto("/#/traces/root-search")
   const spans = page.getByRole("region", { name: "时间瀑布" })
   await expect(spans).toContainText("100 ms")
@@ -199,13 +285,20 @@ test("the fusion leader falls below the rerank cutoff in overlapping recall span
   await expect(page.getByRole("region", { name: "分数分布" })).toContainText(/dense.*0.4.*0.65.*0.9/)
   const row = page.getByRole("row", { name: /bbbbbbbb/ })
   await expect(row.getByRole("cell")).toHaveText(["#2 0.4", "#1 2.4", "#1 0.03252", "#3 1", "", /重排.*Top-K 2/])
-  await expect(page.getByRole("row", { name: /11111111/ }).getByRole("cell").nth(1)).toBeEmpty()
+  await expect(
+    page
+      .getByRole("row", { name: /11111111/ })
+      .getByRole("cell")
+      .nth(1),
+  ).toBeEmpty()
 })
 
-test("a dropped row reads its original evidence, without switching versions after cleanup or denial", async ({ page }) => {
-  await page.route("**/api/v1/traces/root-search", route => route.fulfill({ json: fixedTrace }))
+test("a dropped row reads its original evidence, without switching versions after cleanup or denial", async ({
+  page,
+}) => {
+  await page.route("**/api/v1/traces/root-search", (route) => route.fulfill({ json: fixedTrace }))
   const reads: string[] = []
-  await page.route("**/api/v1/evidence/**", route => {
+  await page.route("**/api/v1/evidence/**", (route) => {
     reads.push(decodeURIComponent(new URL(route.request().url()).pathname))
     if (reads.length === 1) return route.fulfill({ json: evidence })
     if (reads.length === 2) return route.fulfill({ status: 403, json: { code: "ACCESS_DENIED" } })
@@ -226,43 +319,86 @@ test("a dropped row reads its original evidence, without switching versions afte
 })
 
 const merged = {
-  ...reference, evidence_id: reference.evidence_id + "," + a + "," + c + ":4",
+  ...reference,
+  evidence_id: reference.evidence_id + "," + a + "," + c + ":4",
   source_ranges: [{ start: 0, end: 4, block_id: "line" }],
 }
 const supplement = {
-  trace_id, events: ordered([
+  trace_id,
+  events: ordered([
     ...span("root", 0, 200),
     ...span("dense", 10, 50, { attempt: 1 }, "first"),
     ...span("bm25", 100, 140, { attempt: 2 }, "second"),
-    ...span("context", 150, 180, { attempt: 2, context: {
-      max_tokens: 4, top_k: 3, hits: [{
-        rank: 1, chunk_ids: [chunk, a, c], omitted_chunk_ids: [c], reference: merged,
-        truncated: true, reason: "max_tokens", tokens_used: 4,
-      }],
-    } }, "second"),
+    ...span(
+      "context",
+      150,
+      180,
+      {
+        attempt: 2,
+        context: {
+          max_tokens: 4,
+          top_k: 3,
+          hits: [
+            {
+              rank: 1,
+              chunk_ids: [chunk, a, c],
+              omitted_chunk_ids: [c],
+              reference: merged,
+              truncated: true,
+              reason: "max_tokens",
+              tokens_used: 4,
+            },
+          ],
+        },
+      },
+      "second",
+    ),
   ]),
   candidates: [
-    { chunk_id: chunk, replay: {
-      ...ok, trace_id: "first", first_drop: null, stages: { dense: { ...ok, rank: 1, score: 0.8, reference } },
-    } },
+    {
+      chunk_id: chunk,
+      replay: {
+        ...ok,
+        trace_id: "first",
+        first_drop: null,
+        stages: { dense: { ...ok, rank: 1, score: 0.8, reference } },
+      },
+    },
     ...[a, chunk, c].map((id, index) => ({
-      chunk_id: id, replay: { ...ok, trace_id: "second", first_drop: id === c ? "context" : null, stages: {
-        bm25: { ...ok, rank: index + 1 },
-        context: { ...ok, rank: id === c ? null : 1, reference: id === c ? null : merged,
-          reason: "max_tokens", max_tokens: 4 },
-      } },
+      chunk_id: id,
+      replay: {
+        ...ok,
+        trace_id: "second",
+        first_drop: id === c ? "context" : null,
+        stages: {
+          bm25: { ...ok, rank: index + 1 },
+          context: {
+            ...ok,
+            rank: id === c ? null : 1,
+            reference: id === c ? null : merged,
+            reason: "max_tokens",
+            max_tokens: 4,
+          },
+        },
+      },
     })),
   ],
 }
 
 test("supplemental retrieval keeps separate ranks and reads only the merged visible prefix", async ({ page }) => {
-  await page.route("**/api/v1/traces/root-search", route => route.fulfill({ json: supplement }))
+  await page.route("**/api/v1/traces/root-search", (route) => route.fulfill({ json: supplement }))
   const reads: string[] = []
-  await page.route("**/api/v1/evidence/**", route => {
+  await page.route("**/api/v1/evidence/**", (route) => {
     reads.push(decodeURIComponent(new URL(route.request().url()).pathname))
-    return route.fulfill({ json: {
-      ...evidence, ...merged, text: "甲🔎乙丙", chunk_ids: [chunk, a, c], truncated: true,
-    } })
+    return route.fulfill({
+      json: {
+        ...evidence,
+        ...merged,
+        text: "甲🔎乙丙",
+        chunk_ids: [chunk, a, c],
+        truncated: true,
+      },
+    })
   })
   await page.goto("/#/traces/root-search")
   const first = page.getByRole("region", { name: "第 1 轮检索" })
@@ -280,8 +416,8 @@ test("supplemental retrieval keeps separate ranks and reads only the merged visi
 
 test("narrow views keep the page within the viewport even with long identifiers", async ({ page }) => {
   await page.setViewportSize({ width: 360, height: 800 })
-  await page.route("**/api/v1/traces/root-search", route => route.fulfill({ json: fixedTrace }))
-  await page.route("**/api/v1/evidence/**", route => route.fulfill({ json: evidence }))
+  await page.route("**/api/v1/traces/root-search", (route) => route.fulfill({ json: fixedTrace }))
+  await page.route("**/api/v1/evidence/**", (route) => route.fulfill({ json: evidence }))
   await page.goto("/#/traces/root-search")
   await page.getByRole("button", { name: /bbbbbbbb/ }).click()
   await expect(page.getByText("match", { exact: true })).toBeVisible()
@@ -289,22 +425,25 @@ test("narrow views keep the page within the viewport even with long identifiers"
 })
 
 test("sub-millisecond recall offsets stay distinct in short Traces", async ({ page }) => {
-  const events = [
-    ...span("root", 0, 1),
-    ...span("dense", 0, 1, { duration_ms: 0.5 }),
-  ]
+  const events = [...span("root", 0, 1), ...span("dense", 0, 1, { duration_ms: 0.5 })]
   events[0].timestamp = "2026-12-22T08:00:00.000000Z"
   events[2].timestamp = "2026-12-22T08:00:00.000315Z"
   events[3].timestamp = "2026-12-22T08:00:00.000815Z"
-  await page.route("**/api/v1/traces/root-search", route => route.fulfill({ json: {
-    trace_id, events: ordered(events), candidates: [],
-  } }))
+  await page.route("**/api/v1/traces/root-search", (route) =>
+    route.fulfill({
+      json: {
+        trace_id,
+        events: ordered(events),
+        candidates: [],
+      },
+    }),
+  )
   await page.goto("/#/traces/root-search")
   await expect(page.getByRole("region", { name: "时间瀑布" })).toContainText(/dense.*\+0.315 ms.*0.5 ms/)
 })
 
 test("a changed query cannot be mistaken for the previous root Trace", async ({ page }) => {
-  await page.route("**/api/v1/search", route => route.fulfill({ json: empty }))
+  await page.route("**/api/v1/search", (route) => route.fulfill({ json: empty }))
   await playground(page)
   await page.getByLabel("查询内容").fill("match")
   await page.getByRole("button", { name: "运行检索" }).click()

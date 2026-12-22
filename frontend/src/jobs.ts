@@ -1,16 +1,21 @@
 import { useState } from "react"
 import type { Schema } from "./resource"
 
-export function useSubmit(section:"evaluation"|"ingestion", refresh?: () => void, conflict?: () => void) {
+export function useSubmit(section: "evaluation" | "ingestion", refresh?: () => void, conflict?: () => void) {
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState("")
-  async function submit(path: string, prepare?: () => Promise<Schema["Import"] | Schema["Retry"] | Schema["Publish"] | Schema["EvaluationRequest"]>) {
+  async function submit(
+    path: string,
+    prepare?: () => Promise<Schema["Import"] | Schema["Retry"] | Schema["Publish"] | Schema["EvaluationRequest"]>,
+  ) {
     setBusy(true)
     setError("")
     try {
       const body = await prepare?.()
       const response = await fetch("/api/v1" + path, {
-        method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body),
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(body),
       })
       if (!response.ok) throw response
       const { job_id }: Schema["Submitted"] = await response.json()
@@ -34,4 +39,3 @@ export function useSubmit(section:"evaluation"|"ingestion", refresh?: () => void
 export function finished(job: Schema["Job"]) {
   return job.status !== "queued" && job.status !== "running"
 }
-
