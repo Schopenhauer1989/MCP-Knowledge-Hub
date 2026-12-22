@@ -1,4 +1,5 @@
 import sqlite3
+from collections.abc import Callable
 from hashlib import sha256
 from itertools import batched
 from pathlib import Path
@@ -13,6 +14,7 @@ from ..contracts import (
 from ..contracts.storage import (
     Checkpoint,
     DenseIndexRef,
+    Generation,
     ParentConflict,
     Snapshot,
     SnapshotMember,
@@ -69,6 +71,66 @@ class Manifest:
             );
         """)
 
+    def collect(self, remove_vectors: Callable[[str], None]) -> None:
+        with self._writer.access():
+            if self._writer.has_readers:
+                return
+            obsolete = self._db.execute("""
+                SELECT collection_id, generation, index_ref FROM snapshots
+                JOIN generation_builds USING(collection_id, generation)
+                WHERE published_at IS NOT NULL
+                AND generation NOT IN (SELECT active FROM collections WHERE active IS NOT NULL)
+                AND generation NOT IN (
+                    SELECT parent FROM snapshots WHERE parent IS NOT NULL AND
+                    (published_at IS NULL OR generation IN (SELECT active FROM collections))
+                )
+            """).fetchall()
+            for collection, generation, ref in obsolete:
+                with self._db:
+                    self.sparse.remove(collection, generation)
+                    self._db.execute(
+                        "DELETE FROM sparse_builds WHERE generation = ?", (generation,)
+                    )
+                    self._db.execute(
+                        "DELETE FROM members WHERE generation = ?", (generation,)
+                    )
+                    self._remove_versions()
+                    self._release_dense(generation, ref, remove_vectors)
+
+    def _release_dense(
+        self, generation: str, ref: str, remove_vectors: Callable[[str], None]
+    ) -> None:
+        if self._db.execute(
+            "DELETE FROM dense_aliases WHERE generation = ?", (generation,)
+        ).rowcount:
+            return
+        alias = self._db.execute(
+            "SELECT generation FROM dense_aliases WHERE index_ref = ? LIMIT 1", (ref,)
+        ).fetchone()
+        if alias:
+            self._db.execute("DELETE FROM dense_aliases WHERE generation = ?", alias)
+            self._db.execute(
+                "UPDATE dense_builds SET generation = ? WHERE index_ref = ?",
+                (*alias, ref),
+            )
+        else:
+            remove_vectors(ref)
+            self._db.execute("DELETE FROM dense_builds WHERE index_ref = ?", (ref,))
+
+    def _remove_versions(self) -> None:
+        released = self._db.execute(
+            "DELETE FROM chunk_sets WHERE set_id NOT IN (SELECT set_id FROM members) RETURNING version_id"
+        ).fetchall()
+        for (version_id,) in released:
+            if self._db.execute(
+                "SELECT 1 FROM chunk_sets WHERE version_id = ?", (version_id,)
+            ).fetchone():
+                continue
+            if self._directory is None:
+                self._versions.pop(version_id, None)
+            else:
+                self._version_path(version_id).unlink(missing_ok=True)
+
     def reuse_dense(self, run_id: str, generation: str, parent: DenseIndexRef) -> None:
         with self._writer.access(), self._db:
             if self.build(parent.collection_id, parent.generation) != (parent, True):
@@ -113,16 +175,36 @@ class Manifest:
             is not None
         )
 
+    def drafts(self) -> tuple[Generation, ...]:
+        with self._writer.access():
+            rows = self._db.execute(
+                "SELECT collection_id, generation, run_id, parent FROM snapshots WHERE published_at IS NULL ORDER BY run_id"
+            )
+            return tuple(
+                Generation(
+                    build=self._build(collection, generation, run_id)[0],
+                    run_id=run_id,
+                    parent=parent,
+                    members=self._members(generation),
+                )
+                for collection, generation, run_id, parent in rows
+            )
+
     def build(self, collection_id: str, generation: str) -> tuple[DenseIndexRef, bool]:
+        return self._build(collection_id, generation, None)
+
+    def _build(
+        self, collection_id: str, generation: str, run_id: str | None
+    ) -> tuple[DenseIndexRef, bool]:
         with self._writer.access():
             row = self._db.execute(
                 """
                 SELECT build_fingerprint, space, index_ref, published_at FROM generation_builds
                 LEFT JOIN snapshots USING(collection_id, generation)
                 WHERE collection_id = ? AND generation = ?
-                    AND (run_id IS NULL OR published_at IS NOT NULL)
+                    AND (run_id IS NULL OR published_at IS NOT NULL OR run_id = ?)
             """,
-                (collection_id, generation),
+                (collection_id, generation, run_id),
             ).fetchone()
             if row is None:
                 raise KeyError("Unknown index generation")
@@ -236,9 +318,14 @@ class Manifest:
                 raise KeyError("Unknown published version")
             return self._version(version_id)
 
-    def _draft(self, run_id: str) -> tuple[str, str | None]:
+    def draft_build(self, run_id: str) -> DenseIndexRef:
+        with self._writer.access():
+            generation, _, collection = self._draft(run_id)
+            return self._build(collection, generation, run_id)[0]
+
+    def _draft(self, run_id: str) -> tuple[str, str | None, str]:
         row = self._db.execute(
-            "SELECT generation, parent FROM snapshots WHERE run_id = ? AND published_at IS NULL",
+            "SELECT generation, parent, collection_id FROM snapshots WHERE run_id = ? AND published_at IS NULL",
             (run_id,),
         ).fetchone()
         if row is None:
@@ -253,7 +340,7 @@ class Manifest:
         checkpoint: Checkpoint,
     ) -> None:
         with self._writer.access(), self._db:
-            generation, _ = self._draft(run_id)
+            generation, _, _ = self._draft(run_id)
             if (
                 member.chunk_set.document_version_id != version.id
                 or member.document.id != version.document_id
@@ -272,19 +359,32 @@ class Manifest:
             )
             self._checkpoint(run_id, checkpoint.model_copy(update={"status": "staged"}))
 
+    def prepare_sparse(
+        self,
+        run_id: str,
+        tokenizer: Tokenizer,
+        previous: Snapshot | None,
+    ) -> int:
+        with self._writer.access():
+            generation, parent, collection_id = self._draft(run_id)
+            if parent != (previous.build.generation if previous else None):
+                raise ParentConflict
+            chunks = [c for m in self._members(generation) for c in m.chunk_set.chunks]
+            return self.sparse.stage(
+                collection_id, generation, chunks, tokenizer, previous
+            )
+
     def publish(
         self,
         index: VectorStore,
         context: ExecutionContext,
         tokenizer: Tokenizer | None = None,
-        previous: Snapshot | None = None,
-    ) -> int:
-        tokenized = 0
+    ) -> None:
         build = index.build
         with self._writer.access(), self._db:
             if context.run_id is None:
                 raise ValueError("Missing run")
-            generation, parent = self._draft(context.run_id)
+            generation, parent, _ = self._draft(context.run_id)
             stored = self._db.execute(
                 """
                 SELECT index_ref, build_fingerprint, space FROM snapshots
@@ -311,14 +411,10 @@ class Manifest:
                     ids.append(chunk.id)
             index.validate(ids, context)
             if tokenizer is not None:
-                chunks = (c for m in members for c in m.chunk_set.chunks)
-                sparse = self.sparse.stage(
-                    build.collection_id, generation, chunks, tokenizer, ids, previous
-                )
-                tokenized = sparse.tokenized
+                self.sparse.validate(build.collection_id, generation, tokenizer, ids)
                 self._db.execute(
                     "INSERT INTO sparse_builds VALUES (?, ?)",
-                    (generation, sparse.fingerprint),
+                    (generation, tokenizer.fingerprint),
                 )
             self._db.execute(
                 "INSERT OR IGNORE INTO collections(collection_id) VALUES (?)",
@@ -335,7 +431,6 @@ class Manifest:
                 (generation,),
             )
             index.seal()
-            return tokenized
 
     def _checkpoint(self, run_id: str, record: Checkpoint) -> None:
         self._db.execute(
@@ -366,7 +461,7 @@ class Manifest:
 
     def inherit(self, run_id: str) -> None:
         with self._writer.access(), self._db:
-            generation, parent = self._draft(run_id)
+            generation, parent, _ = self._draft(run_id)
             self._db.execute(
                 """
                 INSERT OR IGNORE INTO members

@@ -77,7 +77,7 @@ li:has(>input[type=checkbox]){list-style:none}li>input[type=checkbox]{margin-rig
 <article id="page0" data-name="使用总览"><div class="eyebrow">阅读指南　 /　 README.md</div>
 <h1 id="page0-mcp-knowledge-hub">MCP Knowledge Hub</h1>
 <p><strong>可插拔、可追溯的本地 RAG 框架</strong>　技术规格与开发计划 · v0.1 · 2026-12-18</p>
-<div class="stats"><a href="#page14"><b>17</b>模块规格</a><a href="#page6"><b>57</b>设计决策</a><a href="#page40"><b>23/45</b>任务通过</a><a href="#page4"><b>19</b>验收场景</a></div>
+<div class="stats"><a href="#page14"><b>17</b>模块规格</a><a href="#page6"><b>57</b>设计决策</a><a href="#page40"><b>24/45</b>任务通过</a><a href="#page4"><b>19</b>验收场景</a></div>
 <p>先让使用 Codex 或 Claude Code 的人能在本地文档中找到依据，打开原文核实，再解释为什么检索到了它。项目内的 Agent 可单独关闭，项目外的导航 Skill 可单独安装。</p>
 <p><a href="#page0">离线开发手册</a> 汇集规格、任务进度和公开样例。各阶段的验收范围和实测结果见<a href="#page4">验收矩阵</a>。</p>
 <h2 id="page0-从这里开始">从这里开始</h2>
@@ -1533,14 +1533,14 @@ li:has(>input[type=checkbox]){list-style:none}li>input[type=checkbox]{margin-rig
 <p><strong>决策</strong>　<a href="#page6-r17">R17</a></p>
 <p><strong>直接后续</strong>　<a href="#page10-m3-07">M3-07</a></p>
 <h2 id="page10-m3-07">M3-07</h2>
-<p><strong>实现代次发布与清理</strong>　存储 · 完整首版 · 第 8 批 · 待开发</p>
+<p><strong>实现代次发布与清理</strong>　存储 · 完整首版 · 第 8 批 · <a href="docs/verification/M3-07.md">通过</a></p>
 <p><strong>前置</strong>　<a href="#page9-m2-03">M2-03</a>、<a href="#page10-m3-06">M3-06</a></p>
 <p><strong>输入</strong>　正常、部分失败、全部失败的状态可区分。报告 skip、命中和重算数。</p>
 <p><strong>实现</strong>　增加草稿校验、租约、条件提交和旧索引清理。</p>
 <ul>
-<li><input type="checkbox" disabled>交付 所有读请求始终固定在可用快照。</li>
-<li><input type="checkbox" disabled>验收 分别在 Dense、Sparse、切换前后崩溃，重启无混代且不重复写入。</li>
-<li><input type="checkbox" disabled>留存可复现的命令、环境、结果与已知限制。</li>
+<li><input type="checkbox" disabled checked>交付 所有读请求始终固定在可用快照。</li>
+<li><input type="checkbox" disabled checked>验收 分别在 Dense、Sparse、切换前后崩溃，重启无混代且不重复写入。</li>
+<li><input type="checkbox" disabled checked>留存可复现的命令、环境、结果与已知限制。</li>
 </ul>
 <p><strong>规格</strong>　<a href="#page26">12 · 持久化、发布与故障恢复</a></p>
 <p><strong>决策</strong>　<a href="#page6-r19">R19</a></p>
@@ -3084,6 +3084,7 @@ PYTHON
 <li>仅清理无活跃租约、无保留引用的构建。磁盘清理失败单列告警。普通 Trace 记录指纹与可用引用，不承诺永久保存历史全文和所有旧索引。</li>
 <li>重启时区分“提交前崩溃”和“提交后清理失败”。前者保留原指针并恢复草稿，后者保留新指针并重试清理。不得用日志时间戳推断活动代次。</li>
 </ol>
+<p><strong>本地保留窗口</strong>　为了让刚替换的引用仍可回读，保留每个集合的活动代次及其直接父代次。未提交草稿及其父代次继续保留。共享向量、切分产物和版本文件等最后一处引用释放后才回收。单写者在打开工作区或发布后尝试清理，工作区内有读者时推迟到下次清理。导入报告中的 <code>warnings</code> 出现 <code>CLEANUP_FAILED</code> 表示清理需重试，发布结果仍以 <code>status</code> 为准。</p>
 <p><strong>故障验收</strong>　在向量写入后、稀疏写入后、指针切换前后分别注入崩溃。每次重启可读到一份完整代次，两个入口查看的版本一致。重复恢复不新增重复向量。</p>
 <hr />
 <p><a href="#page0">返回总览</a> · <a href="#page6">决策记录</a> · <a href="#page4">验收矩阵</a></p>
@@ -3635,7 +3636,7 @@ print(json.dumps(observed, indent=2))
 <tr><td>M3-04</td><td>补齐 Embedding 和 Reranker 替换</td><td>M3</td><td>完整首版</td><td>模型</td><td>通过</td><td>6</td><td>M3-02 M2-04</td><td>M3-05</td><td>R08</td><td>docs/03-plugin-system.md docs/06-retrieval.md</td><td>接远端 Embedding 与 LLM 重排，校验输入 ID 和返回排列</td><td>两类组件各有两个真实实现可配置</td><td>切换向量空间产生重建提示，缺项、重复、伪造 ID 都有可观察的处理</td><td></td><td>docs/verification/M3-04.md</td></tr>
 <tr><td>M3-05</td><td>验证插件替换与真实连接</td><td>M3</td><td>完整首版</td><td>测试</td><td>进行中</td><td>9</td><td>M3-03 M3-04 M2-05</td><td>M5-01 M6-09</td><td>R06 R08 R48 R49</td><td>docs/03-plugin-system.md docs/13-testing.md</td><td>同一管线切换所有核心后端，记录四个生成 Provider 的实际结果</td><td>契约、替身、真实记录分别归档</td><td>无需改业务代码，未运行的 Live 项不得显示成功</td><td></td><td></td></tr>
 <tr><td>M3-06</td><td>实现文件与向量缓存</td><td>M3</td><td>完整首版</td><td>存储</td><td>通过</td><td>6</td><td>M1-05 M2-01</td><td>M3-07</td><td>R17</td><td>docs/05-ingestion.md docs/12-storage.md</td><td>记录处理指纹和内容指纹，分离计算缓存与来源</td><td>报告 skip、命中和重算数</td><td>相同文本在两份文档中只复用计算，引用仍区分，改模型强制向量重算</td><td></td><td>docs/verification/M3-06.md</td></tr>
-<tr><td>M3-07</td><td>实现代次发布与清理</td><td>M3</td><td>完整首版</td><td>存储</td><td>待开发</td><td>8</td><td>M2-03 M3-06</td><td>M3-08 M3-09</td><td>R19</td><td>docs/12-storage.md</td><td>增加草稿校验、租约、条件提交和旧索引清理</td><td>所有读请求始终固定在可用快照</td><td>分别在 Dense、Sparse、切换前后崩溃，重启无混代且不重复写入</td><td></td><td></td></tr>
+<tr><td>M3-07</td><td>实现代次发布与清理</td><td>M3</td><td>完整首版</td><td>存储</td><td>通过</td><td>8</td><td>M2-03 M3-06</td><td>M3-08 M3-09</td><td>R19</td><td>docs/12-storage.md</td><td>增加草稿校验、租约、条件提交和旧索引清理</td><td>所有读请求始终固定在可用快照</td><td>分别在 Dense、Sparse、切换前后崩溃，重启无混代且不重复写入</td><td></td><td>docs/verification/M3-07.md</td></tr>
 <tr><td>M3-08</td><td>实现目录同步与删除预览</td><td>M3</td><td>完整首版</td><td>应用</td><td>待开发</td><td>9</td><td>M3-07</td><td>M6-01 M6-03</td><td>R18</td><td>docs/05-ingestion.md docs/12-storage.md</td><td>区分 ingest 与 sync，添加 dry-run、删除和清理</td><td>仅同步来源内明确失效的内容</td><td>目录不可读或扫描中断无批量删除，成功同步后旧内容不在当前结果中</td><td></td><td></td></tr>
 <tr><td>M3-09</td><td>恢复检查点与草稿操作</td><td>M3</td><td>完整首版</td><td>应用</td><td>待开发</td><td>9</td><td>M3-07 M3-01</td><td>M4-02 M6-01 M6-03</td><td>R19</td><td>docs/05-ingestion.md docs/12-storage.md</td><td>支持文档级重试、取消、继续、手动发布成功部分和丢弃草稿</td><td>恢复命令与任务状态可查询</td><td>导入含损坏文件的一批文档，全成功自动发布，部分发布保留失败更新的旧版</td><td></td><td></td></tr>
 <tr><td>M4-01</td><td>持久化 Trace 与 Schema</td><td>M4</td><td>完整首版</td><td>观测</td><td>待开发</td><td>5</td><td>M0-04 M1-04</td><td>M4-02 M6-02</td><td>R37 R43</td><td>docs/10-observability.md docs/12-storage.md</td><td>提供 SQLite 分页、Schema 快照、JSONL 导出与过期清理</td><td>按 run、trace、状态和组件稳定查询</td><td>导出前检查敏感哨兵值，清理后旧 Trace 仍能显示允许的元数据</td><td></td><td></td></tr>

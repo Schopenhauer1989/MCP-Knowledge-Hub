@@ -62,6 +62,7 @@ class IngestReport(BaseModel):
     written: int = 0
     copied: int = 0
     skipped: int = 0
+    warnings: tuple[str, ...] = ()
 
     error: ContractError | None = None
 
@@ -73,7 +74,10 @@ def _failure(exc: Exception, stage: str, context: ExecutionContext) -> ContractE
         case ModelUnavailable():
             code, message = "MODEL_UNAVAILABLE", str(exc)
         case ParentConflict():
-            code, message = "PARENT_CONFLICT", "Active snapshot changed during ingest"
+            code, message = (
+                "PARENT_CONFLICT",
+                "Active snapshot changed, revalidate the draft",
+            )
         case NoTextLayer():
             code, message = "no_text_layer", "PDF has no extractable text layer"
         case UnicodeDecodeError():
@@ -339,6 +343,14 @@ class Ingestion:
         return len(retained)
 
     def run(self, source: Path, collection_id: str) -> IngestReport:
+        with self.workspace.lease():
+            report = self._run(source, collection_id)
+        if report.status == "published":
+            self.workspace.collect()
+        report.warnings = self.workspace.warnings
+        return report
+
+    def _run(self, source: Path, collection_id: str) -> IngestReport:
         report = IngestReport()
         manifest = self.workspace.manifest
 
@@ -423,11 +435,17 @@ class Ingestion:
                         lambda _: self._copy(current, index, batch_context, report),
                     )
                 stage = "publish"
-                report.tokenized = batch.run(
+                tokenizer = self.tokenizer
+                if tokenizer is not None:
+                    report.tokenized = batch.run(
+                        "sparse",
+                        lambda _: manifest.prepare_sparse(
+                            report.run_id, tokenizer, current
+                        ),
+                    )
+                batch.run(
                     stage,
-                    lambda _: manifest.publish(
-                        index, batch_context, self.tokenizer, current
-                    ),
+                    lambda _: manifest.publish(index, batch_context, tokenizer),
                 )
         except Exception as exc:
             batch = batch or start()

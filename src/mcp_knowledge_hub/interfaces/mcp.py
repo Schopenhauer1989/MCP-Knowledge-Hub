@@ -237,12 +237,19 @@ def create_server(
                 allowed = [
                     name for name in initial if allowed is None or name in allowed
                 ]
-            return execute(
-                request,
-                Catalog(workspace.manifest, allowed, cancel),
-                registry,
-                workspace,
-            )
+            with workspace.lease():
+                result = execute(
+                    request,
+                    Catalog(workspace.manifest, allowed, cancel),
+                    registry,
+                    workspace,
+                )
+                latest = current_policy(profile, config).retrieval.allowed_collections
+                if latest is not None and (
+                    allowed is None or not set(allowed).issubset(latest)
+                ):
+                    raise PermissionError
+                return result
 
         def finished(future: asyncio.Future):
             slots.release_on_behalf_of(cancel)

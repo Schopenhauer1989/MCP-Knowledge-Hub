@@ -363,35 +363,38 @@ class Registry(AbstractContextManager["Registry"]):
             )
         except ValueError:
             raise ConfigError("filters", "invalid search filters") from None
-        return search(
-            workspace,
-            self.embedding(),
-            text,
-            collection_id,
-            RetrievalPolicy(
-                routes,
-                retrieval.execution,
-                retrieval.min_successful_routes,
-                self._config.evaluation.strict_routes,
-            ),
-            tokenizer,
-            build_fusion(self._config),
-            self.reranker() if retrieval.reranker.enabled else None,
-            ContextBudget(
-                top_k=min(top_k or retrieval.context.top_k, retrieval.context.top_k),
-                max_tokens=min(
-                    max_tokens or retrieval.context.max_tokens,
-                    retrieval.context.max_tokens,
+        with workspace.lease():
+            return search(
+                workspace,
+                self.embedding(),
+                text,
+                collection_id,
+                RetrievalPolicy(
+                    routes,
+                    retrieval.execution,
+                    retrieval.min_successful_routes,
+                    self._config.evaluation.strict_routes,
                 ),
-            ),
-            retrieval.allowed_collections,
-            conditions,
-            Tracer(config_fingerprint=self._config.fingerprint)
-            if self._config.features.observability
-            else NoOpTracer(),
-            local_dispatcher(self._config.workspace, subscribers),
-            cancellation,
-        )
+                tokenizer,
+                build_fusion(self._config),
+                self.reranker() if retrieval.reranker.enabled else None,
+                ContextBudget(
+                    top_k=min(
+                        top_k or retrieval.context.top_k, retrieval.context.top_k
+                    ),
+                    max_tokens=min(
+                        max_tokens or retrieval.context.max_tokens,
+                        retrieval.context.max_tokens,
+                    ),
+                ),
+                retrieval.allowed_collections,
+                conditions,
+                Tracer(config_fingerprint=self._config.fingerprint)
+                if self._config.features.observability
+                else NoOpTracer(),
+                local_dispatcher(self._config.workspace, subscribers),
+                cancellation,
+            )
 
     def runner(self, *, input_fields: set[str]) -> StageRunner:
         available = input_fields.copy()
