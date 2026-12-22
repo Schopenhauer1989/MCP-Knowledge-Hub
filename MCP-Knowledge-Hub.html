@@ -75,6 +75,7 @@ li:has(>input[type=checkbox]){list-style:none}li>input[type=checkbox]{margin-rig
 <div class="group">里程碑验收</div>
 <a href="#page42">M3 验收 · 1fbd405fe5a7</a>
 <a href="#page43">M3 复审补充验证</a>
+<a href="#page44">M4 验收 · 91c25040655e</a>
 </nav><nav id="hits" hidden></nav></aside>
 <main><header><button id="menu">目录</button><span id="current">使用总览</span><a href="#page0">首页</a><a href="#page4">验收矩阵</a></header>
 <article id="page0" data-name="使用总览"><div class="eyebrow">阅读指南　 /　 README.md</div>
@@ -3903,7 +3904,56 @@ unshare -Urn env UV_OFFLINE=1 uv run --locked pytest -q -m 'not remote' tests/te
 <h3 id="page43-限制">限制</h3>
 <p>本地模型仅验证已缓存修订。未调用付费服务或外部端点，四个生成后端、远端 Embedding 与 LLM 重排的 Live 状态仍按 <a href="docs/verification/M3-05.md">M3-05</a> 单列。撤权不能收回已发出的请求。恢复测试覆盖进程中断，未模拟断电。</p>
 
-<footer><span>←　<a href="#page42">M3 验收 · 1fbd405fe5a7</a></span><span></span></footer></article>
+<footer><span>←　<a href="#page42">M3 验收 · 1fbd405fe5a7</a></span><span><a href="#page44">M4 验收 · 91c25040655e</a>　→</span></footer></article>
+<article id="page44" data-name="M4 验收 · 91c25040655e"><div class="eyebrow">里程碑验收　 /　 docs/verification/M4/91c25040655e08f8614b2eeedeab559e0ff5490a.md</div>
+<h1 id="page44-m4-验收记录">M4 验收记录</h1>
+<p>Verified-HEAD: 91c25040655e08f8614b2eeedeab559e0ff5490a</p>
+<p>验证开始于 2026-12-22T15:00:11+00:00。Linux 6.6.87.2-microsoft-standard-WSL2 x86_64，Python 3.13.14，uv 0.12.1 (x86_64-unknown-linux-gnu)。</p>
+<p>anyio 4.16.0，chromadb 1.5.9，httpx 0.29.0，httpx-sse 0.4.3，markdown-it-py 4.2.0，mcp 1.30.0，numpy 2.5.5，onnxruntime 1.32.0，portalocker 3.2.0，pydantic 2.14.4，pypdf 6.21.4，pyyaml 6.0.5，tokenizers 0.23.3，hub-stage-fixture 1.0.0，pyright 1.1.414，pytest 9.2.0，ruff 0.17.8，types-pyyaml 6.0.12.20261220。</p>
+<h2 id="page44-自动检查">自动检查</h2>
+<ul>
+<li><code>make check</code> 通过。718 passed, 1 skipped。jieba 0.42.1，sudachipy 0.7.0，sudachidict-core 20261015。</li>
+<li><code>make check-tokenizers</code> 通过。15 passed, 0 skipped。jieba 0.42.1，sudachipy 0.7.0，sudachidict-core 20261015。</li>
+<li><code>make check-embedding-offline</code> 通过。70 passed, 0 skipped。重排 <code>cross-encoder/ms-marco-MiniLM-L6-v2@233902d25c440f23af6f7d6e94d2946bac0bee0a batch_size=2 duration_ms=315.76 output=cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc,bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb,aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa</code>。</li>
+</ul>
+<h2 id="page44-集成验收">集成验收</h2>
+<p>本次验收覆盖以下工单及集成修复。</p>
+<ul>
+<li><a href="docs/verification/M4-01.md">M4-01</a></li>
+<li><a href="docs/verification/M4-02.md">M4-02</a></li>
+<li><a href="docs/verification/M4-03.md">M4-03</a></li>
+<li><a href="docs/verification/M4-04.md">M4-04</a></li>
+<li><a href="docs/verification/M4-05.md">M4-05</a></li>
+</ul>
+<p>发行条件另见<a href="#page4">验收矩阵</a>。</p>
+<h2 id="page44-m4-集成复审">M4 集成复审</h2>
+<p>2026-12-22（日本时间）。规格与工程规范复审覆盖 <code>c2d8d26..ea58645</code>，补充修复见 <code>git log --oneline ea58645..91c2504</code>。沿用五张工单已确认的公共测试边界和原验收记录。</p>
+<h3 id="page44-复现条件">复现条件</h3>
+<p>使用临时工作区、内存向量存储及本地 Chroma、固定向量、受控重排替身和合成数据。历史库启用 SQLite，分别覆盖有无 JSONL、关闭采集及保留期清理。可从仓库根目录复现。</p>
+<pre><code class="language-sh">uv run --locked python examples/check_fixture.py
+uv run --locked pytest -q -m &quot;not live&quot; tests/test_trace_history.py tests/test_trace_replay.py tests/test_tracing.py tests/test_recovery.py tests/test_dataset.py tests/test_evaluation.py tests/test_evaluate_cli.py tests/test_boundaries.py
+uv run --locked pytest -q -m &quot;not live&quot; tests/test_search.py::test_trace_show_follows_each_candidate_to_its_first_cutoff tests/test_search.py::test_trace_show_accounts_for_merged_and_clipped_evidence
+</code></pre>
+<p>初次联验发现诊断过滤直接依赖底层校验库，违反应用层导入边界。改用受控错误码后，在 <code>91c2504</code> 重跑上述命令，样例吻合，两组测试分别通过 115 项和 5 项。Ruff、Pyright 和手册一致性检查通过。</p>
+<h3 id="page44-复审发现和修复">复审发现和修复</h3>
+<ul>
+<li>展示提示曾放过带普通文字前缀的凭据。现丢弃危险提示并保留安全数值，使用公共脱敏断言检查 Trace 对象、CLI、日志与导出。</li>
+<li>清理期间并发写入曾令日志回退。CLI 清理检查工作区写锁，历史写锁覆盖 SQLite 更新至日志追加或替换。暂停替换时历史仍能查询，恢复后旧标识没有重现，原有 4 条和新增 4 条事件均保留。日志重写失败不回滚 SQLite 删除。</li>
+<li>临时历史库故障曾导致删除后无法补清。故障时文档仍成功发布删除，产生安全告警。恢复后在两种存储上分别经同步、重开工作区、历史清理重试，旧摄取版本标识从查询、日志和导出消失，Trace 发布终态保留。按删除时刻限制受影响的记录。</li>
+<li>同路径来源曾导致整批退出。现按精确版本直接评分，别名按路径和文本指纹匹配，仍有歧义时仅排除受影响的题目。同一行多条字段诊断全部保留，按行计数。比较可查两侧缺失和待核实原因，未知字段名和原值不进入报告。</li>
+<li>修改阶段 cutoff 后 Baseline 加载被拒绝。未声明的组件、构建、向量空间、稀疏索引和无对应配置变化的配置指纹差异列为不可比，未给出差值。声明启用重排时允许对应的组件变化。</li>
+<li>评分算法、Custom 适配器与批跑用例分别归入 core、plugins、application，装配层传入检索依赖并调用评分。复盘和评估共用阶段候选与可见块读取，比较与评分共用样本状态。Custom 和三种扩展替身分别核对字段、阶段、指标键值及只读输入。</li>
+</ul>
+<h3 id="page44-联验结果">联验结果</h3>
+<ul>
+<li><strong>AC12</strong>　混合摄取按批次查到 5 条 Trace。未变文档跳过，损坏和空文档分别在解析及切分失败，有效文档暂存并保留耗时、写入数和缓存命中。Dense 返回 A、B，BM25 返回 B、C。B 融合第 1，重排第 3，超过 Top-2，记录淘汰原因 <code>top_k</code>。截断复盘仅保留实际可见区间，删除后回读旧引用返回原文不可用。</li>
+<li><strong>AC13</strong>　微型样例依次为完整、部分、未命中、无答案。阈值 1，有效分母 3，Hit 为 2/3，三种正例分类各 1/3，Recall、覆盖率、MRR 均为 0.5，与 <code>expected.json</code> 一致。增加两条重复 ID 和一条过期指纹后总数 7，单列无效 2、过期 1，只有 4 个有效请求进入检索，未带入标注、参考答案或人工过滤条件。</li>
+<li><strong>AC14</strong>　固定四题和快照，仅启用重排。上下文证据 Hit 有效分母从 4 到 3，共同样本 3，两侧共同样本均为 2/3。逐题依次退化 100 个百分点、改善 100 个百分点、不变。新增 <code>RERANK_FAILED</code> 单列，未按零计。延迟差值用毫秒。退化题在基线交付 [0,5)，本轮融合第 1、重排第 2，受 Top-1 限制首次淘汰，上下文无可见引用。融合、重排、上下文 Hit 依次为 1、0、0。</li>
+</ul>
+<h3 id="page44-限制">限制</h3>
+<p>故障与并发验证使用本地受控注入。内存存储的跨重启补清依赖工作区仍能写入待清理记录。独立导出副本仍由导出者管理。未调用 Live 或付费服务，未验证真实 Ragas、DeepEval、云端模型质量及客户端发行条件。真实环境发行结论另按验收矩阵核对。</p>
+
+<footer><span>←　<a href="#page43">M3 复审补充验证</a></span><span></span></footer></article>
 </main>
 <script>
 const $=id=>document.getElementById(id),pages=[...document.querySelectorAll('article')],links=[...document.querySelectorAll('#links a')],idx=[],query=$('find');
