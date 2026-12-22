@@ -249,6 +249,10 @@ def build(root: Path, updates: dict[Path, str] | None = None) -> str:
             f"<footer><span>{back}</span><span>{forward}</span></footer></article>"
         )
     template = (root / TEMPLATE).read_text(encoding="utf-8")
+    if any(template.count(slot) != 1 for slot in ("{{navigation}}", "{{articles}}")):
+        raise ValueError(
+            f"{TEMPLATE} requires one navigation slot and one articles slot"
+        )
     return template.replace("{{navigation}}", "\n".join(navigation)).replace(
         "{{articles}}", "\n".join(articles)
     )
@@ -258,7 +262,5 @@ def checked_content(root: Path, files: dict[Path, str] | None = None) -> str:
     output = root / OUTPUT
     content = build(root, files)
     if not output.is_file() or output.read_bytes() != content.encode("utf-8"):
-        raise ValueError(
-            f"{OUTPUT} is missing or stale. Run make docs and commit the result."
-        )
+        raise ValueError(f"{OUTPUT} is missing or stale. Run make docs.")
     return content

@@ -208,9 +208,9 @@ def propose(
 def refresh_handbook(
     root: Path, files: dict[Path, str], changes: dict[Path, str]
 ) -> None:
-    if changes and (root / handbook.TEMPLATE).is_file():
-        output = root / handbook.OUTPUT
-        files[output] = handbook.checked_content(root, files)
+    output = root / handbook.OUTPUT
+    if changes and output.is_file() and (root / handbook.TEMPLATE).is_file():
+        files[output] = output.read_text(encoding="utf-8")
         updated = handbook.build(root, files | changes)
         if updated != files[output]:
             changes[output] = updated
@@ -253,7 +253,8 @@ def apply(
         check_tracker(root)
         if acceptance:
             task, head, proof = acceptance
-            commit_acceptance(root, task, head, written, proof)
+            tracked = [path for path in written if path != root / handbook.OUTPUT]
+            commit_acceptance(root, task, head, tracked, proof)
     except BaseException:
         for path in reversed(written):
             if not path.is_file() or path.read_bytes() != changes[path].encode("utf-8"):
@@ -342,6 +343,7 @@ def accept(root: Path, files: dict[Path, str], args: argparse.Namespace) -> None
         return
     apply(root, files, changes, acceptance=(args.task, head, proof))
     if prepared:
+        changes.pop(root / handbook.OUTPUT, None)
         prepared.recorded(head, changes, proof)
     print(f"{args.task} completed in {current_head(root)}")
 
