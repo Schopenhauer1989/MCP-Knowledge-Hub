@@ -5,10 +5,15 @@ import { Fields } from "./Fields"
 import { Notice, useResource, type Schema } from "./resource"
 
 type Event = Schema["TraceEvent"]
-const names: Record<string, string> = {
-  dense: "dense", bm25: "BM25", fusion: "融合", rerank: "重排", context: "上下文",
-}
+const names = new Map([
+  ["dense", "dense"], ["bm25", "BM25"], ["fusion", "融合"], ["rerank", "重排"], ["context", "上下文"],
+])
 const ms = (amount: number) => +amount.toFixed(3) + " ms"
+
+function microseconds(timestamp: string) {
+  const fraction = timestamp.match(/\.(\d+)/)?.[1] ?? ""
+  return Date.parse(timestamp) * 1000 + Number(fraction.padEnd(6, "0").slice(3, 6))
+}
 
 function Waterfall({ events }: { events: Event[] }) {
   const spans = new Map<string, { start?: Event, end?: Event }>()
@@ -26,10 +31,10 @@ function Waterfall({ events }: { events: Event[] }) {
     {!rows.length && <p>暂无事件</p>}
     {rows.map(({ start, end }) => {
       const row = end ?? start!
-      const offset = start && root?.start ? Date.parse(start.timestamp) - Date.parse(root.start.timestamp) : null
+      const offset = start && root?.start ? (microseconds(start.timestamp) - microseconds(root.start.timestamp)) / 1000 : null
       const elapsed = end?.duration_ms
       return <div className="span-row" key={row.span_id}>
-        <strong>{row.attempt != null && "第 " + row.attempt + " 轮 · "}{names[row.stage] ?? row.stage}</strong>
+        <strong>{row.attempt != null && "第 " + row.attempt + " 轮 · "}{names.get(row.stage) ?? row.stage}</strong>
         <span>{offset != null && "+" + ms(offset)}</span>
         <div className="timeline">
           {duration != null && duration > 0 && offset != null && elapsed != null &&
@@ -51,7 +56,7 @@ function Scores({ events }: { events: Event[] }) {
       const route = event.dense ?? event.bm25
       if (!route) return null
       return <div className="distribution" key={event.event_id}>
-        <strong>{names[event.stage]} · {route.candidate_count} 个候选</strong>
+        <strong>{names.get(event.stage)} · {route.candidate_count} 个候选</strong>
         <dl>
           <div><dt>最小</dt><dd>{route.minimum ?? "—"}</dd></div>
           <div><dt>P50</dt><dd>{route.median ?? "—"}</dd></div>
@@ -72,15 +77,16 @@ function Ranking({ rows }: { rows: Schema["Row"][] }) {
   const [selected, select] = useState<{ row: Schema["Row"], count: number }>()
   const stages = selected?.row.replay.stages
   const reference = stages?.dense?.reference ?? stages?.bm25?.reference
-  const columns = Object.keys(names).filter(key => rows.some(row => row.replay.stages[key]))
+  const columns = Array.from(names.keys()).filter(key => rows.some(row => row.replay.stages[key]))
   return <section className="card">
     <h2><ListOrdered />候选排名</h2>
     <div className="rank-table">
       <table>
-        <thead><tr><th>Chunk ID</th>{columns.map(stage => <th key={stage}>{names[stage]}</th>)}<th>首次淘汰</th></tr></thead>
-        <tbody>{rows.map(({ chunk_id, replay: { stages, first_drop } }) =>
-          <tr key={chunk_id} aria-selected={chunk_id === selected?.row.chunk_id}
-            onClick={() => select({ row: rows.find(row => row.chunk_id === chunk_id)!, count: (selected?.count ?? 0) + 1 })}>
+        <thead><tr><th>Chunk ID</th>{columns.map(stage => <th key={stage}>{names.get(stage)}</th>)}<th>首次淘汰</th></tr></thead>
+        <tbody>{rows.map(row => {
+          const { chunk_id, replay: { stages, first_drop } } = row
+          return <tr key={chunk_id} aria-selected={chunk_id === selected?.row.chunk_id}
+            onClick={() => select({ row, count: (selected?.count ?? 0) + 1 })}>
             <th scope="row"><button title={chunk_id}>{chunk_id.slice(0, 10)}</button></th>
             {columns.map(stage => {
               const position = stages[stage]
@@ -89,9 +95,9 @@ function Ranking({ rows }: { rows: Schema["Row"][] }) {
                 {position?.score != null && <> <small>{position.score}</small></>}
               </td>
             })}
-            <td>{first_drop && <span className="drop">{names[first_drop]} · {reason(stages[first_drop])}</span>}</td>
-          </tr>)}
-        </tbody>
+            <td>{first_drop && <span className="drop">{names.get(first_drop)} · {reason(stages[first_drop])}</span>}</td>
+          </tr>
+        })}</tbody>
       </table>
     </div>
     {selected && <>
@@ -102,7 +108,7 @@ function Ranking({ rows }: { rows: Schema["Row"][] }) {
 }
 
 function Attempts({ trace }: { trace: Schema["TraceDetail"] }) {
-  const ids = new Set(trace.events.filter(event => event.stage in names)
+  const ids = new Set(trace.events.filter(event => names.has(event.stage))
     .map(event => event.pipeline_trace_id ?? trace.trace_id))
   for (const row of trace.candidates) ids.add(row.replay.trace_id)
   return Array.from(ids, id => {

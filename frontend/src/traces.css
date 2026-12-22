@@ -1,4 +1,5 @@
-.query, .query-options { display: grid; gap: var(--gap); }
+.query, .query fieldset, .query-options { display: grid; gap: var(--gap); }
+.query fieldset { border: 0; margin: 0; padding: 0; min-width: 0; }
 .query { margin-bottom: var(--gap); }
 .query select, .query input:not([type="checkbox"]), .query textarea {
   display: block;

@@ -287,3 +287,28 @@ test("narrow views keep the page within the viewport even with long identifiers"
   await expect(page.getByText("match", { exact: true })).toBeVisible()
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(360)
 })
+
+test("sub-millisecond recall offsets stay distinct in short Traces", async ({ page }) => {
+  const events = [
+    ...span("root", 0, 1),
+    ...span("dense", 0, 1, { duration_ms: 0.5 }),
+  ]
+  events[0].timestamp = "2026-12-22T08:00:00.000000Z"
+  events[2].timestamp = "2026-12-22T08:00:00.000315Z"
+  events[3].timestamp = "2026-12-22T08:00:00.000815Z"
+  await page.route("**/api/v1/traces/root-search", route => route.fulfill({ json: {
+    trace_id, events: ordered(events), candidates: [],
+  } }))
+  await page.goto("/#/traces/root-search")
+  await expect(page.getByRole("region", { name: "时间瀑布" })).toContainText(/dense.*\+0.315 ms.*0.5 ms/)
+})
+
+test("a changed query cannot be mistaken for the previous root Trace", async ({ page }) => {
+  await page.route("**/api/v1/search", route => route.fulfill({ json: empty }))
+  await playground(page)
+  await page.getByLabel("查询内容").fill("match")
+  await page.getByRole("button", { name: "运行检索" }).click()
+  await expect(page.getByRole("link", { name: /root-search/ })).toBeVisible()
+  await page.getByLabel("集合").selectOption("beta")
+  await expect(page.getByRole("link", { name: /root-search/ })).toHaveCount(0)
+})

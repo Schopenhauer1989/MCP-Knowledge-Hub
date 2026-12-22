@@ -44,10 +44,14 @@ export function Playground() {
   const [pending, setPending] = useState(false)
   const [updated, setUpdated] = useState<Date>()
   const [error, setError] = useState<number>()
-  function switchMode(ask: boolean) {
+  function clearResult() {
     setResult(undefined)
-    setUpdated(undefined)
     setError(undefined)
+  }
+  function switchMode(ask: boolean) {
+    if (ask === asking) return
+    clearResult()
+    setUpdated(undefined)
     setAsking(ask)
   }
   async function run(event: SubmitEvent<HTMLFormElement>) {
@@ -61,9 +65,8 @@ export function Playground() {
     const request: Schema["SearchRequest"] | Schema["Ask"] = asking
       ? { ...options, question: value("query"), policy: "partial" }
       : { ...options, query: value("query"), top_k: Number(value("top_k")), rerank: form.has("rerank") }
-    setResult(undefined)
+    clearResult()
     setPending(true)
-    setError(undefined)
     try {
       const response = await fetch(asking ? "/api/v1/ask" : "/api/v1/search", {
         method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(request),
@@ -88,18 +91,22 @@ export function Playground() {
     <Notice resource={collections} />
     <Notice resource={features} />
     {collections.data?.length === 0 && <p>暂无集合</p>}
-    {!!collections.data?.length && <form className="card query" onSubmit={run}>
-      <label>查询内容<textarea name="query" required maxLength={8192} rows={3} /></label>
-      <div className="query-options">
-        <label>集合<select name="collection">{collections.data.map(({ collection }) =>
-          <option key={collection}>{collection}</option>)}</select></label>
-        {!asking && <><label>Top-K<input type="number" name="top_k" min={1} defaultValue={5} required /></label>
-        <label><input type="checkbox" name="rerank" disabled={!features.data?.rerank} /> 重排</label></>}
-      </div>
-      <details><summary>硬过滤</summary>
-        <div className="query-options">{Object.entries(filters).map(([key, label]) =>
-          <label key={key}>{label}<input name={key} /></label>)}</div>
-      </details>
+    {!!collections.data?.length && <form className="card query" onSubmit={run} onChange={clearResult}>
+      <fieldset disabled={pending}>
+        <label>查询内容<textarea name="query" required maxLength={8192} rows={3} /></label>
+        <div className="query-options">
+          <label>集合<select name="collection">{collections.data.map(({ collection }) =>
+            <option key={collection}>{collection}</option>)}</select></label>
+          {!asking && <>
+            <label>Top-K<input type="number" name="top_k" min={1} defaultValue={5} required /></label>
+            <label><input type="checkbox" name="rerank" disabled={!features.data?.rerank} /> 重排</label>
+          </>}
+        </div>
+        <details><summary>硬过滤</summary>
+          <div className="query-options">{Object.entries(filters).map(([key, label]) =>
+            <label key={key}>{label}<input name={key} /></label>)}</div>
+        </details>
+      </fieldset>
       <div className="row">
         <span>{features.data && !features.data.agent && "当前工作区未启用问答"}</span>
         <button disabled={pending}><Search /> {pending ? action + "中…" : "运行" + action}</button>
