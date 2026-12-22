@@ -1,7 +1,10 @@
 from datetime import UTC, datetime, timedelta
 
+import pytest
+
 from mcp_knowledge_hub.contracts import TraceEvent
 from mcp_knowledge_hub.observability import TraceHistory
+from tests.redaction import assert_redacted
 
 NOW = datetime(2026, 12, 20, tzinfo=UTC)
 
@@ -120,7 +123,7 @@ def test_historical_display_without_plugin_keeps_numeric_values_and_safe_hints(
         monkeypatch.setattr(sys, "argv", ["knowledge-hub", "trace", "show", key])
         assert main() == 0
         raw = capsys.readouterr().out
-        assert "body-sentinel" not in raw.lower() and "<script>" not in raw
+        assert_redacted(raw.lower(), sentinels=("body-sentinel", "<script>"))
         event = json.loads(raw)["events"][-2]
         assert event["component_version"] == "1.2"
         assert event["metrics"] == {"requests": 1}
@@ -130,7 +133,10 @@ def test_historical_display_without_plugin_keeps_numeric_values_and_safe_hints(
     assert not (tmp_path / "events.jsonl").exists()
 
 
-def test_log_history_and_explicit_export_exclude_credentials_and_bodies(tmp_path):
+@pytest.mark.parametrize("label", ["<b>PROMPT_SENTINEL</b>", "Key sk-SENTINEL"])
+def test_log_history_and_explicit_export_exclude_credentials_and_bodies(
+    tmp_path, label
+):
     import json
 
     from mcp_knowledge_hub.observability.events import local_dispatcher
@@ -148,7 +154,7 @@ def test_log_history_and_explicit_export_exclude_credentials_and_bodies(tmp_path
                             "known": {
                                 "unit": "secret_SENTINEL",
                                 "script": "BODY_SENTINEL",
-                                "label": "<b>PROMPT_SENTINEL</b>",
+                                "label": label,
                                 "title": "ANSWER_SENTINEL",
                             }
                         }
@@ -161,12 +167,12 @@ def test_log_history_and_explicit_export_exclude_credentials_and_bodies(tmp_path
     assert trace.status == "success"
     exported = tmp_path / "export.jsonl"
     assert history.export_jsonl(exported, trace_id="public") == 4
-    for raw in (
-        trace.model_dump_json(),
+    assert_redacted(
+        trace,
         (tmp_path / "events.jsonl").read_text(),
         exported.read_text(),
-    ):
-        assert "SENTINEL" not in raw
+        sentinels=("SENTINEL",),
+    )
     assert [
         json.loads(line)["metrics"] for line in exported.read_text().splitlines()
     ] == [{"known": 3}] * 4
@@ -203,19 +209,14 @@ def test_cleanup_expires_whole_traces_and_forgets_deleted_content_only(tmp_path)
     assert history.query(trace_id="current")[0].events == tuple(operation("current"))
     (old,) = history.query(trace_id="deleted")
     assert old.status == "success" and len(old.events) == 4
-    for raw in (
-        old.model_dump_json(exclude_none=True),
-        (tmp_path / "events.jsonl").read_text(),
-    ):
-        for sentinel in (
-            "expired",
-            "old-block",
-            "unique_metric",
-            "a" * 64,
-            "b" * 64,
-            "query_length",
-        ):
-            assert sentinel not in raw
+    log = (tmp_path / "events.jsonl").read_text()
+    assert_redacted(
+        old,
+        log,
+        sentinels=("expired", "old-block", "unique_metric", "a" * 64, "b" * 64),
+    )
+    assert "query_length" not in old.model_dump_json(exclude_none=True)
+    assert "query_length" not in log
 
 
 def test_deleting_document_clears_its_history_even_when_capture_is_now_disabled(
@@ -260,7 +261,7 @@ def test_trace_failure_during_deletion_is_diagnosed_without_changing_publication
         report = registry.ingestion(workspace).sync(root, "default", dry_run=False)
         assert report.status == "published"
         assert "trace cleanup failed" in caplog.text
-        assert "body-sentinel" not in caplog.text
+        assert_redacted(caplog.text, sentinels=("body-sentinel",))
 
 
 def test_local_export_and_cleanup_follow_configured_retention(

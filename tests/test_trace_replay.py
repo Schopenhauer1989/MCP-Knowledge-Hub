@@ -1,6 +1,7 @@
 from mcp_knowledge_hub.bootstrap import Registry
 from mcp_knowledge_hub.contracts import ContextItem, ContractError, QueryResult
 from mcp_knowledge_hub.observability import TraceHistory
+from tests.redaction import assert_redacted
 from tests.test_ingest_cache import profile
 
 
@@ -240,10 +241,7 @@ def test_trace_replays_only_the_visible_prefix_and_reauthorizes_readback(tmp_pat
         assert isinstance(gone, ContractError)
         assert (gone.code, gone.safe_message) == ("EVIDENCE_UNAVAILABLE", "原文不可用")
         assert history.query(trace_id=result.trace_id) == [trace]
-        assert (
-            "甲乙" not in trace.model_dump_json()
-            and "secret.txt" not in trace.model_dump_json()
-        )
+        assert_redacted(trace, sentinels=("甲乙", "secret.txt"))
 
 
 def test_local_debug_search_is_independently_authorized_and_expires(tmp_path):
@@ -287,9 +285,11 @@ def test_local_debug_search_is_independently_authorized_and_expires(tmp_path):
         history = TraceHistory(config.workspace)
         export = tmp_path / "trace.jsonl"
         history.export_jsonl(export)
-        payload = export.read_text()
-        for sentinel in ("private", "secret", "sk-example", "bearer"):
-            assert sentinel not in payload
+        assert_redacted(
+            export.read_text(),
+            *history.query(),
+            sentinels=("private", "secret", "sk-example", "bearer"),
+        )
 
 
 def test_legacy_history_does_not_invent_document_state(tmp_path):

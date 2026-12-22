@@ -7,7 +7,8 @@ from ..contracts.base import FrozenJson
 from ..contracts.execution import RERANK_ERRORS, EvidenceReference
 
 _CREDENTIAL = re.compile(
-    r"authorization|bearer|api[-_ ]?key|secret|password|token|^sk[-_]|^gh[pousr]_|^xox[a-z]-|^eyJ",
+    r"authorization|bearer|api[-_ ]?key|secret|password|token|"
+    r"(?<![a-z0-9])(?:sk[-_]|gh[pousr]_|xox[a-z]-|eyJ)",
     re.IGNORECASE,
 )
 _ERRORS = {
