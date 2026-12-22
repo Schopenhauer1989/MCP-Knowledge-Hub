@@ -242,9 +242,15 @@ def test_resume_crashed_job_twice_with_both_indexes(tmp_path, stage, kind):
     )
     assert child.returncode == 71, child.stderr
     run_id, generation = child.stdout.split()
-    for _ in range(2):
+    for attempt in range(2):
         with Registry(config) as registry, registry.workspace() as workspace:
             assert run_id in workspace.manifest.job_ids()
+            status = workspace.manifest.job(run_id).status
+            assert status == (
+                "published"
+                if attempt or (stage, kind) == ("publish", "success")
+                else "interrupted"
+            )
             recovered = registry.ingestion(workspace).resume(run_id)
             assert recovered.status == "published"
             assert recovered.generation == generation
@@ -385,3 +391,28 @@ def test_failed_discovery_and_unchanged_import_are_queryable(tmp_path):
         assert job.status == "published"
         assert job.documents[0].reason == "unchanged"
         assert registry.ingestion(workspace).resume(job.run_id) == job
+
+
+def test_retry_restored_baseline_invalidates_previous_approval(tmp_path):
+    config, report, ref = mixed(tmp_path)
+    with Registry(config) as registry, registry.workspace() as workspace:
+        jobs = registry.ingestion(workspace)
+        preview = jobs.preview(report.run_id)
+        previous = next(
+            d
+            for d in workspace.manifest.job(report.run_id).documents
+            if d.source_key == "prior.txt"
+        )
+        (tmp_path / "docs/prior.txt").write_text("baseline")
+        result = jobs.resume(report.run_id, retry=previous.document_id)
+        assert any(
+            d.source_key == "prior.txt" and d.status == "staged"
+            for d in result.documents
+        )
+        with pytest.raises(ValueError, match="confirmation"):
+            jobs.publish(report.run_id, preview.confirmation)
+        assert search(registry, workspace, "baseline").context == (ref,)
+        (tmp_path / "sibling.txt").write_text("sibling")
+        registry.ingest(workspace, tmp_path / "sibling.txt")
+        with pytest.raises(ValueError, match="snapshot changed"):
+            jobs.resume(report.run_id)

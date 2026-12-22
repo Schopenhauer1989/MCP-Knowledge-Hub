@@ -586,6 +586,92 @@ class Ingestion:
             self.workspace.collect()
         return manifest.job(run_id)
 
+    def _prepare(
+        self,
+        source: Path,
+        collection_id: str,
+        current: Snapshot | None,
+        report: IngestReport,
+        job: IngestJob | None,
+        scan: SyncScan | None,
+    ) -> tuple[Source, list[PlannedDocument], dict[str, JobDocument]]:
+        manifest = self.workspace.manifest
+        processing = (
+            self.encoder.space.id,
+            self.splitter.fingerprint,
+            self.tokenizer.fingerprint if self.tokenizer else None,
+        )
+        initial = job or IngestJob(
+            run_id=report.run_id,
+            trace_id=report.trace_id,
+            generation=report.generation,
+            collection_id=collection_id,
+            parent=current.build.generation if current else None,
+            processing=processing,
+            documents=(),
+        )
+        if scan:
+            loader, plan = scan.loader, scan.plan
+        else:
+            if not job:
+                manifest.begin_job(source, initial)
+            loader = self.open_source(
+                collection_id, source if source.is_dir() else source.parent
+            )
+            plan = list(self._plan(loader, source, current))
+        if job:
+            documents = {doc.document_id: doc for doc in job.documents}
+            if job.parent != (current.build.generation if current else None):
+                raise JobError("Active snapshot changed")
+            if job.processing != processing or not self._pinned:
+                raise JobError("Processing changed or revision unknown")
+            if documents.keys() != {item.document.id for item in plan}:
+                raise JobError("Source selection changed")
+            for position, item in enumerate(plan):
+                doc = documents[item.document.id]
+                if item.reason == "unchanged" and doc.reason is None:
+                    item = plan[position] = PlannedDocument(
+                        item.document, item.previous
+                    )
+                if item.reason != doc.reason:
+                    raise JobError("Source changed")
+                if doc.status == "staged":
+                    version = item.progress.version_id or loader.version_id(
+                        Path(doc.source_key)
+                    )
+                    if version != doc.version_id:
+                        raise JobError("Staged input changed")
+            manifest.resume_job(report.run_id, report.trace_id)
+        else:
+            if (
+                current
+                and not (scan and scan.removed)
+                and all(item.reason for item in plan)
+            ):
+                report.generation = current.build.generation
+            documents = {
+                item.document.id: JobDocument(
+                    attempts=0,
+                    trace_id=uuid4().hex,
+                    document_id=item.document.id,
+                    source_key=item.document.source_key,
+                    version_id=item.progress.version_id,
+                    status="skipped" if item.reason else "pending",
+                    reason=item.reason,
+                )
+                for item in plan
+            }
+            if not scan:
+                manifest.plan_job(
+                    initial.model_copy(
+                        update={
+                            "generation": report.generation,
+                            "documents": tuple(documents.values()),
+                        }
+                    )
+                )
+        return loader, plan, documents
+
     def _run(
         self,
         source: Path,
@@ -626,72 +712,9 @@ class Ingestion:
                 if not self._pinned or (current and not self._dense_compatible(current))
                 else None
             )
-            processing = (
-                self.encoder.space.id,
-                self.splitter.fingerprint,
-                self.tokenizer.fingerprint if self.tokenizer else None,
+            loader, plan, documents = self._prepare(
+                source, collection_id, current, report, job, scan
             )
-            initial = job or IngestJob(
-                run_id=report.run_id,
-                trace_id=report.trace_id,
-                generation=report.generation,
-                collection_id=collection_id,
-                parent=current.build.generation if current else None,
-                processing=processing,
-                documents=(),
-            )
-            if scan:
-                loader, plan = scan.loader, scan.plan
-            else:
-                if not job:
-                    manifest.begin_job(source, initial)
-                loader = self.open_source(
-                    collection_id, source if source.is_dir() else source.parent
-                )
-                plan = list(self._plan(loader, source, current))
-            if job:
-                documents = {doc.document_id: doc for doc in job.documents}
-                if job.parent != (current.build.generation if current else None):
-                    raise JobError("Active snapshot changed")
-                if job.processing != processing or not self._pinned:
-                    raise JobError("Processing changed or revision unknown")
-                if documents.keys() != {item.document.id for item in plan}:
-                    raise JobError("Source selection changed")
-                for item in plan:
-                    doc = documents[item.document.id]
-                    if item.reason != doc.reason:
-                        raise JobError("Source changed")
-                    if doc.status == "staged":
-                        version = item.progress.version_id or loader.version_id(
-                            Path(doc.source_key)
-                        )
-                        if version != doc.version_id:
-                            raise JobError("Staged input changed")
-                manifest.resume_job(report.run_id, report.trace_id)
-            else:
-                if current and not removed and all(item.reason for item in plan):
-                    report.generation = current.build.generation
-                documents = {
-                    item.document.id: JobDocument(
-                        attempts=0,
-                        trace_id=uuid4().hex,
-                        document_id=item.document.id,
-                        source_key=item.document.source_key,
-                        version_id=item.progress.version_id,
-                        status="skipped" if item.reason else "pending",
-                        reason=item.reason,
-                    )
-                    for item in plan
-                }
-                if not scan:
-                    manifest.plan_job(
-                        initial.model_copy(
-                            update={
-                                "generation": report.generation,
-                                "documents": tuple(documents.values()),
-                            }
-                        )
-                    )
             batch = start()
             batch_context = batch.context
             for item in plan:

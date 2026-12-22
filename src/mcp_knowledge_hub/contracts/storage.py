@@ -70,7 +70,13 @@ class IngestJob(Contract):
     parent: str | None
     processing: tuple[str, str, str | None]
     status: Literal[
-        "discarded", "running", "partial", "cancelled", "failed", "published"
+        "discarded",
+        "interrupted",
+        "running",
+        "partial",
+        "cancelled",
+        "failed",
+        "published",
     ] = "running"
     documents: tuple[JobDocument, ...]
     error: ContractError | None = None

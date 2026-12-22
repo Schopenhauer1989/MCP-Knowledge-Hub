@@ -70,6 +70,8 @@ class Manifest:
                 run_id TEXT PRIMARY KEY, source TEXT NOT NULL, plan TEXT NOT NULL,
                 status TEXT NOT NULL DEFAULT 'running', error TEXT
             );
+            UPDATE jobs SET status = 'interrupted' WHERE status = 'running'
+                AND run_id NOT IN (SELECT run_id FROM snapshots WHERE published_at IS NOT NULL);
             CREATE VIEW IF NOT EXISTS open_drafts AS
                 SELECT * FROM snapshots WHERE published_at IS NULL
                 AND run_id NOT IN (SELECT run_id FROM jobs WHERE status = 'discarded');
