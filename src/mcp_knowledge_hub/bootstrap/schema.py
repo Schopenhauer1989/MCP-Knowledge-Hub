@@ -60,6 +60,8 @@ class Component(Settings):
         if (
             url.scheme not in {"https", "http"}
             or not url.hostname
+            or url.port == 0
+            or url.netloc.endswith(":")
             or url.username is not None
             or url.query
             or url.fragment

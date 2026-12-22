@@ -20,6 +20,7 @@ from ..contracts import (
 )
 from ..contracts.embedding import ModelUnavailable
 from ..infrastructure.model_files import BGE_FILES
+from .http_errors import http_failure
 
 if TYPE_CHECKING:
     from onnxruntime import InferenceSession
@@ -191,22 +192,8 @@ class Embedding:
                                 space=self.space, values=tuple(v / norm for v in row)
                             )
                         )
-        except httpx.HTTPStatusError as exc:
-            if exc.response.status_code == 429:
-                return fail("RATE_LIMITED", "Embedding rate limited", retryable=True)
-            if exc.response.is_server_error:
-                return fail(
-                    "SERVICE_UNAVAILABLE",
-                    "Embedding service unavailable",
-                    retryable=True,
-                )
-            return fail("REQUEST_REJECTED", "Embedding request rejected")
-        except httpx.TimeoutException:
-            return fail("TIMEOUT", "Embedding timed out", retryable=True)
-        except httpx.HTTPError:
-            return fail(
-                "CONNECTION_FAILED", "Embedding connection failed", retryable=True
-            )
+        except (httpx.HTTPError, httpx.InvalidURL) as exc:
+            return http_failure(exc, stage, context.trace_id)
         except _InvalidOutput:
             return fail("INVALID_OUTPUT", "Invalid embedding shape or vector norm")
         except _TooLong:

@@ -288,6 +288,7 @@ def test_partial_stream_never_returns_success(alias, events):
         (503, "SERVICE_UNAVAILABLE", True),
         (401, "REQUEST_REJECTED", False),
         (httpx.ReadTimeout(SENTINEL), "TIMEOUT", True),
+        (httpx.InvalidURL(SENTINEL), "REQUEST_REJECTED", False),
         (httpx.ConnectError(SENTINEL), "CONNECTION_FAILED", True),
         (httpx.RemoteProtocolError(SENTINEL), "STREAM_INTERRUPTED", True),
     ],
@@ -592,3 +593,19 @@ def test_optional_skip_only_omits_unavailable_features(tools, caplog):
     assert "optional_capabilities.structured_output" in caplog.text
     assert ("optional_capabilities.tools" in caplog.text) is not tools
     assert_redacted(caplog.text, result)
+
+
+@pytest.mark.parametrize("port", ["bad", "65536", "0", ""])
+def test_invalid_provider_port_identifies_the_endpoint(port):
+    with pytest.raises(ConfigError) as error:
+        resolve_config(
+            PROFILES / "cloud.yaml",
+            environ={"HUB_CHAT_KEY": SENTINEL},
+            cli={
+                "providers": {
+                    "llm": {"chat": {"endpoint": f"https://chat.invalid:{port}/v1"}}
+                }
+            },
+        )
+    assert error.value.path == "providers.llm.chat.endpoint"
+    assert_redacted(error.value)

@@ -15,15 +15,12 @@ from ..contracts.generation import (
     ToolCall,
     Usage,
 )
+from .http_errors import http_failure
 
 _ERRORS = {
     "UNSUPPORTED_CAPABILITY": ("Generation capability unavailable", False),
     "MODEL_MISMATCH": ("Generation alias mismatch", False),
     "CANCELLED": ("Generation cancelled", False),
-    "RATE_LIMITED": ("Generation rate limited", True),
-    "SERVICE_UNAVAILABLE": ("Generation service unavailable", True),
-    "REQUEST_REJECTED": ("Generation request rejected", False),
-    "CONNECTION_FAILED": ("Generation connection failed", True),
     "TIMEOUT": ("Generation timed out", True),
     "STREAM_INTERRUPTED": ("Generation stream interrupted", True),
     "INVALID_RESPONSE": ("Invalid generation response", False),
@@ -193,25 +190,12 @@ async def _within_budget(
         if loop.time() >= deadline:
             return _error(request, "TIMEOUT")
         return task.result()
-    except httpx.HTTPStatusError as exc:
-        if exc.response.status_code == 429:
-            return _error(request, "RATE_LIMITED")
-        return _error(
-            request,
-            "SERVICE_UNAVAILABLE"
-            if exc.response.is_server_error
-            else "REQUEST_REJECTED",
-        )
-    except httpx.TimeoutException:
-        return _error(request, "TIMEOUT")
-    except httpx.ConnectError:
-        return _error(request, "CONNECTION_FAILED")
-    except httpx.HTTPError:
-        return _error(
-            request,
-            "STREAM_INTERRUPTED"
-            if request.generation_options.stream
-            else "CONNECTION_FAILED",
+    except (httpx.HTTPError, httpx.InvalidURL) as exc:
+        return http_failure(
+            exc,
+            "generation",
+            request.context.trace_id,
+            streaming=request.generation_options.stream,
         )
     except (ValueError, KeyError, TypeError, AttributeError, IndexError):
         return _error(
