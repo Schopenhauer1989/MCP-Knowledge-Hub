@@ -77,6 +77,7 @@ def run(jobs: Jobs, job: Job, request: EvaluationRequest):
         job.evaluated = count
         jobs.authorize(request.collection)
 
+    progress(0)
     with TemporaryDirectory() as directory:
         path = Path(directory) / "dataset.jsonl"
         path.write_text(request.dataset)
@@ -97,6 +98,7 @@ def run(jobs: Jobs, job: Job, request: EvaluationRequest):
             opened=jobs.workspace,
             progress=progress,
         )
+    progress(job.evaluated)
     if isinstance(report, ContractError):
         job.error_code = report.code
         job.status = "failed"

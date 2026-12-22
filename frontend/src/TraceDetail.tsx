@@ -107,8 +107,8 @@ function reason(position: Schema["Position"]) {
   return position.reason
 }
 
-function Ranking({ rows }: { rows: Schema["Row"][] }) {
-  const [selected, select] = useState<{ row: Schema["Row"]; count: number }>()
+function Ranking({ rows }: { rows: Schema["CandidateReplayRow"][] }) {
+  const [selected, select] = useState<{ row: Schema["CandidateReplayRow"]; count: number }>()
   const stages = selected?.row.replay.stages
   const reference = stages?.dense?.reference ?? stages?.bm25?.reference
   const columns = Array.from(names.keys()).filter((key) => rows.some((row) => row.replay.stages[key]))

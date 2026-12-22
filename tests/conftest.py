@@ -1,3 +1,4 @@
+import os
 import subprocess
 import sys
 from pathlib import Path
@@ -6,6 +7,14 @@ import pytest
 
 PROFILES = Path(__file__).resolve().parents[1] / "examples/config"
 LOCAL = pytest.param(PROFILES / "local.yaml", id="local", marks=pytest.mark.local_model)
+
+
+@pytest.fixture(autouse=True)
+def isolate_profiles(monkeypatch, request):
+    if not request.node.get_closest_marker("remote"):
+        for key in tuple(os.environ):
+            if key.startswith("MKH__"):
+                monkeypatch.delenv(key)
 
 
 @pytest.fixture(params=[LOCAL])

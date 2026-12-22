@@ -6,7 +6,7 @@ import "./style.css"
 import { Traces } from "./Traces"
 import { Playground } from "./Playground"
 import { TraceDetail } from "./TraceDetail"
-import { useEffect, useState } from "react"
+import { useMemo, useEffect, useState } from "react"
 import { createRoot } from "react-dom/client"
 import {
   ChartNoAxesCombined,
@@ -21,7 +21,7 @@ import {
 } from "lucide-react"
 import { Overview } from "./Overview"
 import { Components } from "./Components"
-import { Notice, useResource, type Schema } from "./resource"
+import { Connection, Notice, useResource, type Schema } from "./resource"
 
 const routes = [
   { path: "overview", label: "Overview", icon: LayoutDashboard, page: Overview },
@@ -35,13 +35,19 @@ const routes = [
 
 function Dashboard() {
   const session = useResource<Schema["Session"]>("/session")
+  const [disconnected, disconnect] = useState(false)
+  const connection = useMemo(
+    () => session.data && { workspace: session.data.workspace_id, disconnect: () => disconnect(true) },
+    [session.data],
+  )
   const [hash, setHash] = useState(location.hash)
   useEffect(() => {
     const navigate = () => setHash(location.hash)
     window.addEventListener("hashchange", navigate)
     return () => window.removeEventListener("hashchange", navigate)
   }, [])
-  if (!session.data) return <Notice resource={session} />
+  if (disconnected || session.error === 409) return <div role="alert">工作区或接口版本已改变，请刷新页面重新连接。</div>
+  if (!connection) return <Notice resource={session} />
   const [, section, id] = hash.split("/")
   const path = section || "overview"
   const route = routes.find((entry) => entry.path === path)
@@ -61,12 +67,14 @@ function Dashboard() {
         </nav>
         <div className="workspace">
           <Monitor />
-          {session.data.workspace_id}
+          {connection.workspace}
         </div>
       </aside>
-      <main>
-        {path === "traces" && id ? <TraceDetail key={id} id={id} /> : route ? <route.page /> : <h1>页面不存在</h1>}
-      </main>
+      <Connection value={connection}>
+        <main>
+          {path === "traces" && id ? <TraceDetail key={id} id={id} /> : route ? <route.page /> : <h1>页面不存在</h1>}
+        </main>
+      </Connection>
     </div>
   )
 }

@@ -1,8 +1,10 @@
+import { visibility } from "./visibility"
 import { expect, test } from "@playwright/test"
 import type { components } from "../src/api"
 
 type Overview = components["schemas"]["Overview"]
 const hour: Overview = {
+  incomplete: 0,
   count: 1728,
   success_rate: 0.95,
   p50_ms: 125,
@@ -23,7 +25,7 @@ const hour: Overview = {
 test.beforeEach(async ({ page }) => {
   await page.route("**/api/v1/session", (route) =>
     route.fulfill({
-      json: { workspace_id: "local-main", interface_version: "v1" },
+      json: { workspace_id: "local-main", interface_version: "1" },
     }),
   )
   await page.route("**/api/v1/components", (route) => route.fulfill({ json: [] }))
@@ -215,15 +217,10 @@ test("overview polling pauses while hidden and resumes in the selected window", 
   await expect(page.getByText("11", { exact: true })).toBeVisible()
   await page.clock.fastForward(10_000)
   await expect(page.getByText("22", { exact: true })).toBeVisible()
-  const visibility = (state: string) =>
-    page.evaluate((value) => {
-      Object.defineProperty(document, "visibilityState", { configurable: true, value })
-      document.dispatchEvent(new Event("visibilitychange"))
-    }, state)
-  await visibility("hidden")
+  await visibility(page, "hidden")
   await page.clock.fastForward(40_000)
   expect(requests).toBe(2)
-  await visibility("visible")
+  await visibility(page, "visible")
   await expect(page.getByText("33", { exact: true })).toBeVisible()
 })
 

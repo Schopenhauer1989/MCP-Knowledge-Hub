@@ -2,7 +2,7 @@ import { BookOpen, FileText } from "lucide-react"
 import { useEffect, useRef, useState } from "react"
 import { Confirmation } from "./Confirmation"
 import { Fields } from "./Fields"
-import { Notice, type Schema, useResource } from "./resource"
+import { useApi, Notice, type Schema, useResource } from "./resource"
 import "./documents.css"
 import { Upload } from "./Ingestion"
 
@@ -82,6 +82,7 @@ export function Documents() {
 
 function Reader({ item, refresh }: { item: Document; refresh: (success: boolean, message: string) => void }) {
   const [confirm, show] = useState(false)
+  const api = useApi()
   const [busy, setBusy] = useState(false)
   async function remove() {
     setBusy(true)
@@ -91,7 +92,7 @@ function Reader({ item, refresh }: { item: Document; refresh: (success: boolean,
         generation: item.generation,
         document_version_id: item.document_version_id,
       }
-      const response = await fetch("/api/v1/documents/" + encodeURIComponent(item.document_id), {
+      const response = await api("/documents/" + encodeURIComponent(item.document_id), {
         method: "DELETE",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify(body),

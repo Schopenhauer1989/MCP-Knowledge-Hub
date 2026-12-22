@@ -5,7 +5,14 @@ import { Notice, useResource, type Schema } from "./resource"
 type Item = Schema["Component"]
 
 function Status({ status }: { status: string }) {
-  const label = status === "enabled" ? "已启用" : status === "disabled" ? "已禁用" : "未安装或不可用"
+  const label =
+    status === "configured"
+      ? "已配置"
+      : status === "enabled"
+        ? "已启用"
+        : status === "disabled"
+          ? "已禁用"
+          : "未安装或不可用"
   return (
     <span className="badge" data-enabled={status === "enabled"}>
       {label}
@@ -56,7 +63,7 @@ export function Components({ compact = false }: { compact?: boolean }) {
             </div>
             <h2>
               {item.name}
-              <code>{item.version}</code>
+              <code>{item.version ?? "未知"}</code>
             </h2>
             <h3>能力</h3>
             {item.capabilities.map((name) => (

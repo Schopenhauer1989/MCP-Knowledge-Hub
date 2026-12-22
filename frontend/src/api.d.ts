@@ -425,6 +425,10 @@ export interface components {
             status: string;
             trace_id: string;
         };
+        CandidateReplayRow: {
+            chunk_id: string;
+            replay: components["schemas"]["CandidateReplay"];
+        };
         CaseResult: {
             agent_coverage?: components["schemas"]["AgentCoverage"] | null;
             annotation: string;
@@ -506,7 +510,7 @@ export interface components {
             };
             status: string;
             trace_id: string | null;
-            version: string;
+            version: string | null;
         };
         ContextHit: {
             chunk_ids: components["schemas"]["ChunkId"][];
@@ -643,6 +647,7 @@ export interface components {
             job_id: string;
             progress?: components["schemas"]["IngestProgress"] | null;
             status: "queued" | "running" | "succeeded" | "failed" | "cancelled";
+            superseded_by?: string | null;
         };
         JobDocument: {
             attempts: number;
@@ -692,6 +697,7 @@ export interface components {
         Overview: {
             count: number;
             failures: components["schemas"]["TraceSummary"][];
+            incomplete: number;
             p50_ms: number | null;
             p95_ms: number | null;
             p99_ms: number | null;
@@ -805,10 +811,6 @@ export interface components {
             median?: number | null;
             minimum?: number | null;
         };
-        Row: {
-            chunk_id: string;
-            replay: components["schemas"]["CandidateReplay"];
-        };
         SearchFilters: {
             chunk_id?: string | null;
             document_id?: string | null;
@@ -849,7 +851,7 @@ export interface components {
             job_id: string;
         };
         TraceDetail: {
-            candidates: components["schemas"]["Row"][];
+            candidates: components["schemas"]["CandidateReplayRow"][];
             events: components["schemas"]["TraceEvent"][];
             trace_id: string;
         };

@@ -1,7 +1,7 @@
 import "./traces.css"
 import { useState, type SubmitEvent } from "react"
 import { Search } from "lucide-react"
-import { Notice, useResource, type Schema } from "./resource"
+import { useApi, Notice, useResource, type Schema } from "./resource"
 
 const filters = {
   source_key: "来源键",
@@ -66,6 +66,7 @@ function Answer({ result }: { result: Schema["Answer"] }) {
 }
 
 export function Playground() {
+  const api = useApi()
   const collections = useResource<Schema["Collection"][]>("/collections")
   const features = useResource<Schema["Diagnostics"]>("/diagnostics")
   const [asking, setAsking] = useState(false)
@@ -102,7 +103,7 @@ export function Playground() {
     clearResult()
     setPending(true)
     try {
-      const response = await fetch(asking ? "/api/v1/ask" : "/api/v1/search", {
+      const response = await api(asking ? "/ask" : "/search", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify(request),

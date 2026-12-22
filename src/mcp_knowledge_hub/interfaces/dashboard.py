@@ -1,12 +1,11 @@
 from datetime import UTC, datetime, timedelta
 from math import ceil
-from threading import Event
 from typing import Annotated, Any
 
 from fastapi import HTTPException, Query
 from pydantic import BaseModel, PositiveInt
 
-from ..application.catalog import Catalog, Unavailable
+from ..bootstrap.schema import EmbeddingComponent, LLMComponent
 from ..contracts.answer import Citation
 from ..contracts.execution import ContractError, Trace, TraceEvent
 from ..contracts.query import QueryResult, SearchFilters
@@ -15,13 +14,13 @@ from ..observability.events import read_trace
 from ..observability.redaction import identifier, safe_version
 from ..observability.replay import CandidateReplay, replay
 from .jobs import Jobs, Management
-from .mcp import Ask, Input, QueryText, execute
+from .mcp import Ask, Input, QueryText, delivery_error, execute
 
 
 class Component(BaseModel):
     name: str
     category: str
-    version: str
+    version: str | None
     capabilities: list[str]
     status: str
     parameters: dict[str, Any]
@@ -41,6 +40,7 @@ class TraceSummary(BaseModel):
 
 class Overview(BaseModel):
     count: int
+    incomplete: int
     success_rate: float | None
     p50_ms: float | None
     p95_ms: float | None
@@ -48,7 +48,7 @@ class Overview(BaseModel):
     failures: list[TraceSummary]
 
 
-class Row(BaseModel):
+class CandidateReplayRow(BaseModel):
     chunk_id: str
     replay: CandidateReplay
 
@@ -56,7 +56,7 @@ class Row(BaseModel):
 class TraceDetail(BaseModel):
     trace_id: str
     events: tuple[TraceEvent, ...]
-    candidates: list[Row]
+    candidates: list[CandidateReplayRow]
 
 
 class SearchRequest(Input):
@@ -96,7 +96,9 @@ def detail(trace: Trace):
             chunk for event in events for chunk in (event.references or {})
         )
         part = Trace(trace_id=key, status=trace.status, events=tuple(events))
-        candidates.extend(Row(chunk_id=id, replay=replay(part, id)) for id in ids)
+        candidates.extend(
+            CandidateReplayRow(chunk_id=id, replay=replay(part, id)) for id in ids
+        )
     return TraceDetail(
         trace_id=trace.trace_id, events=trace.events, candidates=candidates
     )
@@ -104,14 +106,25 @@ def detail(trace: Trace):
 
 def components(jobs: Jobs):
     config = jobs.config
-    for category, info in config.summary["components"].items():
+    for category, component in config.components.items():
+        model = config.models[component.model_ref] if component.model_ref else None
+        parameters: dict[str, Any] = {"provider": identifier(component.provider)}
+        if isinstance(component, EmbeddingComponent) and component.dimension:
+            parameters["dimension"] = component.dimension
+        capabilities = []
+        if isinstance(component, LLMComponent):
+            capabilities = [
+                key
+                for key, supported in component.capabilities.model_dump().items()
+                if supported
+            ]
         yield Component(
-            name=identifier(info["alias"]),
+            name=identifier(getattr(config.active, category)),
             category=category,
-            version=safe_version(info.get("revision", "1")),
-            capabilities=[info["provider"]],
-            status="enabled",
-            parameters={"provider": info["provider"]},
+            version=safe_version(model.revision) if model else None,
+            capabilities=capabilities,
+            status="configured",
+            parameters=parameters,
             display_schema={},
             metrics={},
             trace_id=None,
@@ -170,9 +183,13 @@ def routes(app: Management):
                 trace_id=r.trace_id,
                 stage=r.events[0].stage,
                 timestamp=r.events[0].timestamp,
-                duration_ms=r.events[-1].duration_ms,
+                duration_ms=None
+                if r.status == "incomplete"
+                else r.events[-1].duration_ms,
                 status=r.status,
-                error_code=r.events[-1].error.code if r.events[-1].error else None,
+                error_code=r.events[-1].error.code
+                if r.status != "incomplete" and r.events[-1].error
+                else None,
             )
             for r in records
             if r.events
@@ -181,25 +198,30 @@ def routes(app: Management):
     @app.get("/api/v1/overview")
     def overview(minutes: Window = 60) -> Overview:
         records = [r for r in traces(minutes) if r.stage in ("root", "agent")]
-        durations = sorted(r.duration_ms for r in records if r.duration_ms is not None)
+        completed = [r for r in records if r.status != "incomplete"]
+        durations = sorted(
+            r.duration_ms for r in completed if r.duration_ms is not None
+        )
 
         def percentile(n: int):
             return durations[ceil(len(durations) * n / 100) - 1] if durations else None
 
         return Overview(
             count=len(records),
-            success_rate=sum(r.status == "success" for r in records) / len(records)
-            if records
+            incomplete=len(records) - len(completed),
+            success_rate=sum(r.status == "success" for r in completed) / len(completed)
+            if completed
             else None,
             p50_ms=percentile(50),
             p95_ms=percentile(95),
             p99_ms=percentile(99),
-            failures=[r for r in records if r.status != "success"][:10],
+            failures=[r for r in completed if r.status != "success"][:10],
         )
 
     @app.post("/api/v1/search")
     def search(request: SearchRequest) -> QueryResult | RequestFailure:
-        app.jobs.authorize(request.collection)
+        catalog = app.jobs.catalog()
+        catalog.authorize(request.collection)
         with app.jobs.workspace.lease():
             result = app.jobs.registry.search(
                 app.jobs.workspace,
@@ -213,11 +235,16 @@ def routes(app: Management):
             )
             if isinstance(result, ContractError):
                 return RequestFailure.model_validate(result.model_dump())
-            app.jobs.authorize(request.collection)
-            if app.jobs.workspace.manifest.any_revoked(
-                {item.document_version_id for item in result.context}
-            ):
-                raise Unavailable
+            error = delivery_error(
+                app.jobs.config,
+                catalog,
+                app.jobs.authorized,
+                request.collection,
+                result.trace_id,
+                {item.document_version_id for item in result.context},
+            )
+            if error:
+                return RequestFailure.model_validate(error.model_dump())
             return result
 
     @app.post("/api/v1/ask")
@@ -225,17 +252,13 @@ def routes(app: Management):
         if not app.jobs.config.features.agent:
             raise PermissionError
 
-        def authorized(key: str):
-            app.jobs.authorize(key)
-            return True
-
         with app.jobs.workspace.lease():
             data = execute(
                 request,
-                Catalog(app.jobs.workspace.manifest, app.jobs.allowed(), Event()),
+                app.jobs.catalog(),
                 app.jobs.registry,
                 app.jobs.workspace,
-                authorized,
+                app.jobs.authorized,
                 app.jobs.config,
             )
             return (

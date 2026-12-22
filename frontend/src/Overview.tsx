@@ -41,6 +41,7 @@ function Report({ minutes }: { minutes: number }) {
             请求量
           </span>
           <strong>{empty ? "不可用" : data.count.toLocaleString("en")}</strong>
+          {data.incomplete > 0 && <small>未完成 {data.incomplete} 次，不计入成功率和耗时</small>}
         </div>
         <div className="card">
           <span>
