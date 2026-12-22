@@ -31,8 +31,8 @@ from ..contracts.generation import (
 from ..contracts.query import QueryResult
 from ..observability.events import EventDispatcher
 from .tools import (
-    READ_LIMIT,
     SCHEMAS,
+    Arguments,
     BaseTool,
     GetChunk,
     ListCollections,
@@ -92,34 +92,15 @@ class Agent[T]:
         )
 
         async def drive():
-            with run.span("agent", AgentReason.ERROR):
-                first = await run.search(request.question)
-                result = await self.strategy(run, first)
-                if isinstance(result, ContractError):
-                    raise Stopped(AgentReason.MODEL_FAILED)
-                run.check()
-                return result
+            first = await run.search(request.question)
+            result = await self.strategy(run, first)
+            if isinstance(result, ContractError):
+                raise Stopped.from_error(result, AgentReason.MODEL_FAILED)
+            return result
 
-        task = asyncio.create_task(drive())
         try:
-            while not task.done():
-                remaining = run.deadline - monotonic()
-                if remaining <= 0 or context.cancellation.is_set():
-                    run.interrupt = (
-                        AgentReason.TIMEOUT if remaining <= 0 else AgentReason.CANCELLED
-                    )
-                    context.cancellation.set()
-                    task.cancel()
-                    break
-                await asyncio.wait({task}, timeout=min(remaining, 0.01))
-            return await task
-        except asyncio.CancelledError:
-            context.cancellation.set()
-            task.cancel()
-            await asyncio.gather(task, return_exceptions=True)
-            if run.interrupt is None:
-                raise
-            return _failure(context, run.interrupt)
+            with run.span("agent", AgentReason.ERROR):
+                return await run.wait(drive())
         except Stopped as exc:
             return _failure(context, exc.code)
 
@@ -137,6 +118,16 @@ def _failure(context: ExecutionContext, code: AgentReason):
 class Stopped(Exception):
     def __init__(self, code: AgentReason):
         self.code = code
+
+    @classmethod
+    def from_error(cls, error: ContractError, fallback: AgentReason):
+        if error.code in (
+            AgentReason.CANCELLED,
+            AgentReason.TIMEOUT,
+            AgentReason.ACCESS_DENIED,
+        ):
+            return cls(AgentReason(error.code))
+        return cls(fallback)
 
 
 @dataclass
@@ -161,6 +152,24 @@ class AgentRun:
     text_chars: int = 0
     chunks: set[str] = field(default_factory=set)
     versions: set[str] = field(default_factory=set)
+
+    async def wait[T](self, operation: Awaitable[T]) -> T:
+        task = asyncio.ensure_future(operation)
+        try:
+            while not task.done():
+                remaining = self.deadline - monotonic()
+                if remaining <= 0 or self.context.cancellation.is_set():
+                    self.interrupt = (
+                        AgentReason.TIMEOUT if remaining <= 0 else AgentReason.CANCELLED
+                    )
+                    raise Stopped(self.interrupt)
+                await asyncio.wait({task}, timeout=min(remaining, 0.01))
+            return task.result()
+        finally:
+            if not task.done():
+                self.context.cancellation.set()
+                task.cancel()
+                await asyncio.gather(task, return_exceptions=True)
 
     def check(self):
         if self.interrupt is not None:
@@ -238,7 +247,7 @@ class AgentRun:
     ) -> BaseLLM:
         return _Model(self, llm or self.llm, stage)
 
-    async def search(self, query: str):
+    async def search(self, query: str) -> QueryResult:
         result = await self.execute(
             ToolCall(
                 id="search",
@@ -252,7 +261,8 @@ class AgentRun:
             raise Stopped(AgentReason.TOOL_FAILED)
         return result
 
-    async def execute(self, call: ToolCall):
+    async def execute(self, call: ToolCall) -> ToolResult:
+        self.check()
         if call.name not in SCHEMAS or call.name not in self.tools:
             raise Stopped(AgentReason.TOOL_DENIED)
         try:
@@ -267,14 +277,10 @@ class AgentRun:
         if isinstance(args, ReadDocument):
             if args.document_version_id not in self.versions:
                 raise Stopped(AgentReason.ACCESS_DENIED)
-            if args.end - args.start > READ_LIMIT:
-                raise Stopped(AgentReason.INVALID_ARGUMENT)
         if self.tool_count >= self.limits.tools:
             raise Stopped(AgentReason.TOOL_LIMIT)
-        if isinstance(args, Search):
-            if self.searches >= self.limits.searches:
-                raise Stopped(AgentReason.SEARCH_LIMIT)
-            self.searches += 1
+        if isinstance(args, Search) and self.searches >= self.limits.searches:
+            raise Stopped(AgentReason.SEARCH_LIMIT)
         remaining = self.limits.text_chars - self.text_chars
         size = (
             args.max_chars
@@ -285,14 +291,22 @@ class AgentRun:
         )
         if remaining <= 0 or size > remaining:
             raise Stopped(AgentReason.TEXT_LIMIT)
+        if isinstance(args, Search):
+            self.searches += 1
         self.tool_count += 1
         with self.span(call.name, AgentReason.TOOL_FAILED, len(call.arguments)):
             result = await self.tools[call.name].execute(args, self.context)
             return self._accept(args, result, collection, size)
 
-    def _accept(self, args, result, collection, size):
+    def _accept(
+        self,
+        args: Arguments,
+        result: ToolResult | ContractError,
+        collection: str,
+        size: int,
+    ) -> ToolResult:
         if isinstance(result, ContractError):
-            raise Stopped(AgentReason.TOOL_FAILED)
+            raise Stopped.from_error(result, AgentReason.TOOL_FAILED)
         if isinstance(args, Search) and isinstance(result, QueryResult):
             for item in result.context:
                 if item.collection_id != collection:
@@ -377,13 +391,7 @@ class _Model:
         return self.llm.capabilities()
 
     async def generate(self, request: GenerationRequest):
-        with self.run.span(self.stage, AgentReason.MODEL_FAILED):
-            result = await self._generate(request)
-            if isinstance(result, ContractError):
-                raise Stopped(AgentReason.MODEL_FAILED)
-            return result
-
-    async def _generate(self, request: GenerationRequest):
+        self.run.check()
         run = self.run
         if run.rounds >= run.limits.rounds:
             raise Stopped(AgentReason.ROUND_LIMIT)
@@ -400,25 +408,28 @@ class _Model:
         run.rounds += 1
         reserved = prompt_bytes + max_tokens
         run.tokens += reserved
-        result = await self.llm.generate(
-            request.model_copy(
-                update={
-                    "generation_options": options.model_copy(
-                        update={"max_tokens": max_tokens}
-                    ),
-                    "timeout_ms": min(
-                        request.timeout_ms,
-                        max(1, int((run.deadline - monotonic()) * 1000)),
-                    ),
-                    "context": run.context,
-                }
+        with run.span(self.stage, AgentReason.MODEL_FAILED):
+            result = await self.llm.generate(
+                request.model_copy(
+                    update={
+                        "generation_options": options.model_copy(
+                            update={"max_tokens": max_tokens}
+                        ),
+                        "timeout_ms": min(
+                            request.timeout_ms,
+                            max(1, int((run.deadline - monotonic()) * 1000)),
+                        ),
+                        "context": run.context,
+                    }
+                )
             )
-        )
-        if not isinstance(result, ContractError) and (usage := result.usage):
-            cost = max(
-                usage.input_tokens + usage.output_tokens, usage.total_tokens or 0
-            )
-            run.tokens += cost - reserved
-            if run.tokens > run.limits.tokens:
-                raise Stopped(AgentReason.TOKEN_LIMIT)
-        return result
+            if isinstance(result, ContractError):
+                raise Stopped.from_error(result, AgentReason.MODEL_FAILED)
+            if usage := result.usage:
+                cost = max(
+                    usage.input_tokens + usage.output_tokens, usage.total_tokens or 0
+                )
+                run.tokens += cost - reserved
+                if run.tokens > run.limits.tokens:
+                    raise Stopped(AgentReason.TOKEN_LIMIT)
+            return result

@@ -15,6 +15,7 @@ from mcp_knowledge_hub.agent.tools import (
     ListCollections,
     ReadDocument,
     Search,
+    ToolResult,
 )
 from mcp_knowledge_hub.contracts.documents import SourceRange
 from mcp_knowledge_hub.contracts.execution import ContractError, ExecutionContext
@@ -27,7 +28,7 @@ from mcp_knowledge_hub.contracts.generation import (
     ToolCall,
     Usage,
 )
-from mcp_knowledge_hub.contracts.query import ContextItem, QueryResult
+from mcp_knowledge_hub.contracts.query import Candidate, ContextItem, QueryResult
 from mcp_knowledge_hub.observability.events import EventDispatcher
 
 
@@ -57,7 +58,9 @@ class Knowledge:
     def __init__(self):
         self.calls = []
 
-    async def execute(self, args, context: ExecutionContext):
+    async def execute(
+        self, args, context: ExecutionContext
+    ) -> ToolResult | ContractError:
         self.calls.append(args)
         if isinstance(args, ListCollections):
             return ("docs",)
@@ -69,7 +72,14 @@ class Knowledge:
             trace_id="hidden trace",
             snapshot_id="s",
             status="success",
-            candidates=(),
+            candidates=(
+                Candidate(
+                    chunk_id="hidden candidate",
+                    route_ranks={"dense": 1},
+                    scores={"dense": 1.0},
+                    stage_rank=1,
+                ),
+            ),
             warnings=("hidden warning",),
             context=(
                 ContextItem(
@@ -147,6 +157,7 @@ def test_requested_reads_use_local_hooks_and_summary_only():
         Search,
         GetChunk,
         ReadDocument,
+        ToolResult,
     ]
     messages = str(model.requests[1].messages)
     assert "Ile" in messages and "Seine" in messages and "docs" in messages
@@ -268,6 +279,7 @@ async def assess_then_answer(run: AgentRun, first: QueryResult):
     ],
 )
 def test_assessment_and_output_share_the_same_model_budget(limits, expected, count):
+    events = []
     model = Model(
         reply().model_copy(update={"usage": Usage(input_tokens=480, output_tokens=8)}),
         reply(),
@@ -275,7 +287,7 @@ def test_assessment_and_output_share_the_same_model_budget(limits, expected, cou
     agent = Agent(
         model,
         {"search_knowledge": Knowledge()},
-        EventDispatcher(lambda _: None),
+        EventDispatcher(events.append),
         {"docs"}.__contains__,
         assess_then_answer,
         limits,
@@ -288,6 +300,16 @@ def test_assessment_and_output_share_the_same_model_budget(limits, expected, cou
     )
     assert isinstance(result, ContractError) and result.code == expected
     assert len(model.requests) == count
+    assert (
+        len(
+            [
+                e
+                for e in events
+                if e.stage in ("assess", "generate") and e.kind == "start"
+            ]
+        )
+        == count
+    )
     assert all(r.generation_options.max_tokens < limits.tokens for r in model.requests)
 
 
@@ -387,3 +409,110 @@ def test_stop_during_an_await_leaves_paired_events_and_no_followup(stage, action
         assert context.cancellation.is_set()
 
     asyncio.run(scenario())
+
+
+def test_local_tools_read_a_published_version_without_transport(tmp_path):
+    from mcp_knowledge_hub.agent.tools import LocalTools
+    from mcp_knowledge_hub.bootstrap import Registry
+    from tests.test_ingest_cache import profile
+
+    async def scenario():
+        context = ExecutionContext(trace_id="local")
+        source = tmp_path / "place.txt"
+        source.write_text("Paris by the Seine")
+        with Registry(profile(tmp_path)) as registry, registry.workspace() as workspace:
+            registry.ingest(workspace, source, "docs")
+
+            def search(args: Search, context: ExecutionContext):
+                return registry.search(
+                    workspace,
+                    args.query,
+                    args.collection_id,
+                    cancellation=context.cancellation,
+                )
+
+            tools = LocalTools(workspace, ["docs"], search)
+            assert await tools.execute(ListCollections(), context) == ("docs",)
+            result = await tools.execute(
+                Search(collection_id="docs", query="Paris"), context
+            )
+            assert isinstance(result, QueryResult)
+            (item,) = result.context
+            chunk = GetChunk(
+                collection_id="docs", chunk_id=item.chunk_ids[0], max_chars=5
+            )
+            assert await tools.execute(chunk, context) == "Paris"
+            read = ReadDocument(
+                collection_id="docs",
+                document_version_id=item.document_version_id,
+                start=13,
+                end=18,
+            )
+            assert await tools.execute(read, context) == "Seine"
+
+    asyncio.run(scenario())
+
+
+def test_pre_cancelled_request_still_has_a_terminal_event():
+    model, knowledge = Model(reply()), Knowledge()
+    events = []
+    context = ExecutionContext(trace_id="r")
+    context.cancellation.set()
+    agent = Agent(
+        model,
+        {"search_knowledge": knowledge},
+        EventDispatcher(events.append),
+        {"docs"}.__contains__,
+        tool_loop,
+    )
+    result = asyncio.run(
+        agent.run(AgentRequest(question="q", collection_id="docs"), context)
+    )
+    assert isinstance(result, ContractError) and result.code == "CANCELLED"
+    assert not model.requests and not knowledge.calls
+    assert [(e.stage, e.kind) for e in events] == [
+        ("agent", "start"),
+        ("agent", "cancelled"),
+    ]
+
+
+@pytest.mark.parametrize("stage,code", [("search", "CANCELLED"), ("model", "TIMEOUT")])
+def test_returned_provider_stops_keep_their_public_reason(stage, code):
+    events = []
+    failure = ContractError(
+        code=code,
+        trace_id="hidden",
+        stage="hidden",
+        safe_message="hidden",
+        retryable=False,
+    )
+
+    class StopTool(Knowledge):
+        async def execute(self, args, context):
+            return (
+                failure if stage == "search" else await super().execute(args, context)
+            )
+
+    class StopModel:
+        def capabilities(self):
+            return Capabilities(tools=True)
+
+        async def generate(self, request):
+            return failure
+
+    agent = Agent(
+        StopModel(),
+        {"search_knowledge": StopTool()},
+        EventDispatcher(events.append),
+        {"docs"}.__contains__,
+        tool_loop,
+    )
+    result = asyncio.run(
+        agent.run(
+            AgentRequest(question="q", collection_id="docs"),
+            ExecutionContext(trace_id="r"),
+        )
+    )
+    assert isinstance(result, ContractError) and result.code == code
+    assert [e.kind for e in events[-2:]] == [code.lower()] * 2
+    assert "hidden" not in str((events, result))

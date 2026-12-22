@@ -1,12 +1,16 @@
-from typing import Protocol
+import asyncio
+from collections.abc import Callable
+from dataclasses import dataclass
+from typing import Protocol, Self
 
-from pydantic import Field
+from pydantic import Field, model_validator
 
-from ..application.catalog import READ_LIMIT
+from ..application.catalog import READ_LIMIT, Catalog, Unavailable
 from ..contracts.base import Contract
 from ..contracts.documents import TextRange
 from ..contracts.execution import ContractError, ExecutionContext
 from ..contracts.query import QueryResult
+from ..infrastructure.workspace import Workspace
 
 
 class Search(Contract):
@@ -23,6 +27,12 @@ class GetChunk(Contract):
 class ReadDocument(TextRange):
     collection_id: str = Field(pattern=r"\S")
     document_version_id: str = Field(pattern=r"\S")
+
+    @model_validator(mode="after")
+    def bounded(self) -> Self:
+        if self.end - self.start > READ_LIMIT:
+            raise ValueError("Document read exceeds limit")
+        return self
 
 
 class ListCollections(Contract):
@@ -44,3 +54,33 @@ class BaseTool(Protocol):
     async def execute(
         self, args: Arguments, context: ExecutionContext
     ) -> ToolResult | ContractError: ...
+
+
+@dataclass(frozen=True)
+class LocalTools:
+    workspace: Workspace
+    allowed: list[str] | None
+    search: Callable[[Search, ExecutionContext], QueryResult | ContractError]
+
+    async def execute(
+        self, args: Arguments, context: ExecutionContext
+    ) -> ToolResult | ContractError:
+        return await asyncio.to_thread(self._read, args, context)
+
+    def _read(self, args: Arguments, context: ExecutionContext):
+        catalog = Catalog(self.workspace.manifest, self.allowed, context.cancellation)
+        if isinstance(args, Search):
+            catalog.authorize(args.collection_id)
+            return self.search(args, context)
+        with self.workspace.lease():
+            if isinstance(args, ListCollections):
+                return tuple(catalog.collections())
+            if isinstance(args, GetChunk):
+                _, items = catalog.window(args.collection_id, args.chunk_id, 0)
+                return items[0].text[: args.max_chars]
+            for member in catalog.members(args.collection_id):
+                if member.chunk_set.document_version_id == args.document_version_id:
+                    text = catalog.version(member).normalized_text
+                    args.check_bounds(text)
+                    return text[args.start : args.end]
+            raise Unavailable
