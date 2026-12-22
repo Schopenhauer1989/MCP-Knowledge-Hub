@@ -63,6 +63,10 @@ class Workspace:
                 index_ref=uuid4().hex,
             )
             with self._manifest:
+                if self._manifest.execute(
+                    "SELECT 1 FROM dense_aliases WHERE generation = ?", (generation,)
+                ).fetchone():
+                    raise ValueError("Index generation already exists")
                 try:
                     self._manifest.execute(
                         "INSERT INTO dense_builds VALUES (?, ?, ?, ?, ?)",

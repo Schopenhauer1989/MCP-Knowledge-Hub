@@ -1,6 +1,6 @@
 import json
 from collections.abc import Callable, Iterable, Sequence
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from hashlib import sha256
 from pathlib import Path
 from shutil import copyfile
@@ -116,13 +116,15 @@ class SparseIndexes:
                     copyfile(self._directory / old, self._directory / new)
             else:
                 self._memory[new] = self._memory[old]
-            built = self.open(collection_id, previous.build.generation, tokenizer)
+            tokenized = 0
         else:
-            built = self.build(collection_id, generation, chunks, tokenizer, previous)
+            tokenized = self.build(
+                collection_id, generation, chunks, tokenizer, previous
+            ).tokenized
         index = self._read(collection_id, generation, tokenizer)
         if index.chunk_ids != set(ids):
             raise ValueError("Sparse chunk ID mismatch")
-        return built
+        return replace(index, tokenized=tokenized)
 
     def open(
         self, collection_id: str, generation: str, tokenizer: Tokenizer

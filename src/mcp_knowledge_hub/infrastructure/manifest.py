@@ -1,5 +1,6 @@
 import sqlite3
 from hashlib import sha256
+from itertools import batched
 from pathlib import Path
 from tempfile import NamedTemporaryFile
 
@@ -82,17 +83,19 @@ class Manifest:
             )
 
     def cached_vectors(self, keys: set[str]) -> dict[str, EmbeddingVector]:
+        hits: dict[str, EmbeddingVector] = {}
         with self._writer.access():
-            return {
-                key: EmbeddingVector.model_validate_json(row[0])
-                for key in keys
-                if (
-                    row := self._db.execute(
-                        "SELECT vector FROM embedding_cache WHERE fingerprint = ?",
-                        (key,),
-                    ).fetchone()
+            for batch in batched(keys, 512, strict=False):
+                placeholders = ", ".join("?" for _ in batch)
+                rows = self._db.execute(
+                    f"SELECT fingerprint, vector FROM embedding_cache WHERE fingerprint IN ({placeholders})",
+                    batch,
                 )
-            }
+                hits.update(
+                    (key, EmbeddingVector.model_validate_json(data))
+                    for key, data in rows
+                )
+        return hits
 
     def cache_vectors(self, vectors: dict[str, EmbeddingVector]) -> None:
         with self._writer.access(), self._db:
