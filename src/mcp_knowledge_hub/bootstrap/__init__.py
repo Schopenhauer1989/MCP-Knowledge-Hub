@@ -13,6 +13,9 @@ from .sources import ENV_PREFIX, load_layers
 from .sources import ConfigError as ConfigError
 
 if TYPE_CHECKING:
+    import httpx
+
+    from ..contracts.generation import BaseLLM
     from ..plugins.tokenization import MixedTokenizer
 
 
@@ -68,6 +71,12 @@ def _validate_references(config: Config) -> None:
                 raise ConfigError(
                     f"providers.{category}.{name}.model_ref", "unknown model"
                 )
+    for alias, instance in config.providers.llm.items():
+        if (instance.provider == "azure_openai") != bool(instance.deployment):
+            raise ConfigError(
+                f"providers.llm.{alias}.deployment",
+                "set deployment only for Azure OpenAI",
+            )
     for name, model in config.models.items():
         if model.revision.lower() == "latest":
             raise ConfigError(f"models.{name}.revision", "pin a model revision")
@@ -117,8 +126,15 @@ def _check_components(config: Config, env: Mapping[str, str]) -> None:
             raise ConfigError(
                 f"{path}.endpoint", "local component cannot use a remote endpoint"
             )
-        if key and not env.get(key, "").strip():
-            raise ConfigError(f"{path}.api_key_env", f"missing credential in {key}")
+        if key:
+            _credential(env, key, path)
+
+
+def _credential(env: Mapping[str, str], key: str, path: str) -> str:
+    value = env.get(key, "").strip()
+    if not value:
+        raise ConfigError(f"{path}.api_key_env", f"missing credential in {key}")
+    return value
 
 
 def build_splitter(config: Config, counter: TokenCounter) -> Splitter:
@@ -152,3 +168,40 @@ def build_tokenizer(config: Config) -> "MixedTokenizer":
 def build_fusion(config: Config) -> ReciprocalRankFusion:
     settings = config.retrieval.fusion
     return ReciprocalRankFusion(settings.rank_constant, settings.top_k)
+
+
+def build_llm(
+    config: Config,
+    *,
+    environ: Mapping[str, str] | None = None,
+    transport: "httpx.AsyncBaseTransport | None" = None,
+) -> "BaseLLM":
+    from ..plugins.chat import ChatCompletions
+
+    alias = config.active.llm
+    if not config.features.generation or not alias:
+        raise ConfigError(
+            "features.generation", "enable generation and select an instance"
+        )
+    component = config.providers.llm[alias]
+    path = f"providers.llm.{alias}"
+    env = os.environ if environ is None else environ
+    if component.provider not in {"openai", "azure_openai"}:
+        raise ConfigError(f"{path}.provider", "unknown generation provider")
+    assert component.model_ref and component.endpoint and component.api_key_env
+    key = _credential(env, component.api_key_env, path)
+    if component.provider == "azure_openai":
+        assert component.deployment
+        model = component.deployment
+        headers = {"api-key": key}
+    else:
+        model = config.models[component.model_ref].name
+        headers = {"Authorization": f"Bearer {key}"}
+    return ChatCompletions(
+        capabilities=component.capabilities,
+        alias=alias,
+        endpoint=component.endpoint,
+        model=model,
+        headers=headers,
+        transport=transport,
+    )

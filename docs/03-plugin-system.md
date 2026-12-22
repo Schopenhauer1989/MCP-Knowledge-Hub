@@ -45,6 +45,12 @@ PYTHON
 | BaseAgent / BaseTool | run(request, context)、execute(args, context) | 轻量运行时、本地检索工具 |
 | BaseTracer / BaseTraceExporter | span、export | Default / NoOp，SQLite 与可选 JSONL |
 
+## 生成适配器
+
+[cloud 样例](../examples/config/cloud.yaml)的 `endpoint` 指向 Chat Completions 的 API 基址。OpenAI 使用模型清单的 `name`，Azure OpenAI v1 使用实例的 `deployment`。样例的地址与名称仅用于断网测试。把 `capabilities` 按实际模型填写，未声明的流、工具和结构化输出默认关闭。
+
+调用 `await build_llm(config).generate(request)` 时，传入[生成请求](../src/mcp_knowledge_hub/contracts/generation.py)的 `model_alias` 必须与 `active.llm` 一致，`timeout_ms` 为本次调用剩余预算。启用流时，适配器在收到结束原因和流终止标志后返回汇总结果。可通过 `request.context.cancellation.set()` 中止等待。替身调用见[断网 HTTP 用例](../tests/test_chat.py)。
+
 ## 调用契约
 
 公共请求携带类型化参数、执行上下文和取消信号。领域接口返回类型化 DTO，禁止向上传递 SDK 原始对象。统一错误含 `code, stage, retryable, safe_message, trace_id`。网络调用由适配器翻译错误，调度器拥有总超时和重试预算，防止多层重试相乘。

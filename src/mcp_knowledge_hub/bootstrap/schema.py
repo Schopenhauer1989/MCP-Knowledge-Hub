@@ -13,6 +13,7 @@ from pydantic import (
     field_validator,
 )
 
+from ..contracts.generation import Capabilities
 from .sources import ConfigError
 
 
@@ -70,10 +71,15 @@ class Component(Settings):
         return self.provider in {"openai", "azure_openai", "deepseek", "remote", "llm"}
 
 
+class LLMComponent(Component):
+    capabilities: Capabilities = Capabilities()
+    deployment: str | None = Field(default=None, exclude_if=lambda value: value is None)
+
+
 class Providers(Settings):
     embedding: dict[str, Component]
     vector_store: dict[str, Component]
-    llm: dict[str, Component] = {}
+    llm: dict[str, LLMComponent] = {}
     reranker: dict[str, Component] = {}
 
 

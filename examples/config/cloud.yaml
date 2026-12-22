@@ -18,9 +18,17 @@ providers:
   llm:
     chat:
       provider: openai
+      capabilities: {tools: true, streaming: true, structured_output: true}
       model_ref: answer
       endpoint: https://chat.example.invalid/v1
       api_key_env: HUB_CHAT_KEY
+    azure:
+      provider: azure_openai
+      model_ref: answer
+      deployment: east
+      capabilities: {tools: true, streaming: true}
+      endpoint: https://azure.example.invalid/openai/v1
+      api_key_env: AZURE_KEY
   reranker:
     judge:
       provider: llm
