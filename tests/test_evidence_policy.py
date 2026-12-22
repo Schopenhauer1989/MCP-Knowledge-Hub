@@ -268,3 +268,55 @@ def test_terminal_failure_preserves_only_diagnostic_identifier(stage):
     assert not result.degraded
     assert not result.evidence_ids and not result.missing_aspects
     assert "SENTINEL" not in result.model_dump_json()
+
+
+def test_only_absent_constraints_are_proposed_for_a_followup():
+    model = Model()
+    result = asyncio.run(
+        assess_evidence(
+            "2025年《报价单》里的“苹果”价格？",
+            (item("a", "2025年蓝莓五元"),),
+            assessor=LLMAssessor(model.generate),
+        )
+    )
+    assert not model.requests
+    assert result.status == "insufficient"
+    assert result.missing_aspects == ("苹果",)
+    assert result.suggested_query == "苹果"
+
+
+def test_conflict_does_not_erase_another_missing_object():
+    model = Model(
+        json.dumps(
+            {
+                "sufficient": False,
+                "missing_aspects": [],
+                "suggested_query": None,
+                "evidence_ids": [],
+                "conflicting_ids": ["a", "b"],
+            }
+        )
+    )
+    result = asyncio.run(
+        assess_evidence(
+            "“苹果”和“蓝莓”各多少钱？",
+            (item("a", "苹果五元"), item("b", "苹果六元")),
+            assessor=LLMAssessor(model.generate),
+        )
+    )
+    assert result.status == "conflicting"
+    assert result.missing_aspects == ("蓝莓",)
+    assert result.suggested_query is None
+
+
+def test_explicit_year_includes_dates_inside_that_year():
+    model = Model(judgment("a"))
+    result = asyncio.run(
+        assess_evidence(
+            "2025年苹果价格？",
+            (item("a", "2025-01-01 苹果五元"),),
+            assessor=LLMAssessor(model.generate),
+        )
+    )
+    assert result.status == "complete"
+    assert result.evidence_ids == ("a",)
