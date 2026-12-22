@@ -1,3 +1,4 @@
+from enum import StrEnum
 from threading import Event
 from typing import Annotated, Literal, Self
 
@@ -132,7 +133,41 @@ class PipelineLink(Contract):
     variant_id: str = Field(min_length=1)
 
 
+class AgentReason(StrEnum):
+    COMPLETE = "COMPLETE"
+    PARTIAL = "PARTIAL"
+    CONFLICTING = "CONFLICTING"
+    INSUFFICIENT = "INSUFFICIENT"
+    NO_NEW_EVIDENCE = "NO_NEW_EVIDENCE"
+    REPEATED_QUERY = "REPEATED_QUERY"
+    ERROR = "ERROR"
+    REPLAY = "REPLAY"
+    ACCESS_DENIED = "ACCESS_DENIED"
+    TOOL_DENIED = "TOOL_DENIED"
+    INVALID_ARGUMENT = "INVALID_ARGUMENT"
+    TOOL_LIMIT = "TOOL_LIMIT"
+    SEARCH_LIMIT = "SEARCH_LIMIT"
+    TEXT_LIMIT = "TEXT_LIMIT"
+    ROUND_LIMIT = "ROUND_LIMIT"
+    TOKEN_LIMIT = "TOKEN_LIMIT"
+    CANCELLED = "CANCELLED"
+    TIMEOUT = "TIMEOUT"
+    TOOL_FAILED = "TOOL_FAILED"
+    MODEL_FAILED = "MODEL_FAILED"
+
+
+class AgentProgress(Contract):
+    reason: AgentReason | None = None
+    searches: NonNegativeInt
+    tools: NonNegativeInt
+    rounds: NonNegativeInt
+    tokens: NonNegativeInt
+    text_chars: NonNegativeInt
+    argument_chars: NonNegativeInt | None = None
+
+
 class TraceEvent(Contract):
+    agent: AgentProgress | None = None
     pipeline_trace_id: str | None = None
     parent_run_id: str | None = None
     attempt: int | None = Field(default=None, gt=0)

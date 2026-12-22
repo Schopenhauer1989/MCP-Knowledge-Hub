@@ -145,6 +145,7 @@ def safe_event(event: TraceEvent) -> TraceEvent:
         context=context,
         rerank=rerank,
         ingest=event.ingest,
+        agent=event.agent,
         config_fingerprint=event.config_fingerprint,
         component_id=identifier(event.component_id) if event.component_id else None,
         top_k=event.top_k,
