@@ -261,6 +261,34 @@ def test_first_search_and_replays_do_not_grant_fresh_tool_or_text_budget(
     assert len(knowledge.calls) == count and len(model.requests) == 1
 
 
+def test_rebuilding_agent_does_not_reset_execution_budget():
+    model, knowledge = Model(reply(MORE), reply(), reply(MORE), reply()), Knowledge()
+    events = []
+    dispatcher = EventDispatcher(events.append)
+    request = AgentRequest(question="capital?", collection_id="docs")
+    context = ExecutionContext(trace_id="root", run_id="run")
+
+    def invoke(execution):
+        agent = Agent(
+            model,
+            dict.fromkeys(TOOLS, knowledge),
+            dispatcher,
+            {"docs"}.__contains__,
+            tool_loop,
+        )
+        return asyncio.run(agent.run(request, execution))
+
+    assert invoke(context) == reply()
+    for replay in (
+        context,
+        ExecutionContext.model_validate_json(context.model_dump_json()),
+    ):
+        error = invoke(replay)
+        assert isinstance(error, ContractError) and error.code == "REPLAY"
+    assert len(knowledge.calls) == len(model.requests) == 2
+    assert [e.kind for e in events if e.stage == "agent"] == ["start", "success"]
+
+
 async def assess_then_answer(run: AgentRun, first: QueryResult):
     request = GenerationRequest(
         messages=(Message(role="user", content=first.context[0].text),),

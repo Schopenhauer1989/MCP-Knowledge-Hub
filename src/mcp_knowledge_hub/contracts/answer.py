@@ -7,6 +7,8 @@ from .execution import EvidenceReference
 from .generation import Usage
 from .query import ContextItem
 
+type AnswerPolicy = Literal["partial", "strict"]
+
 
 class Citation(EvidenceReference):
     collection_id: str

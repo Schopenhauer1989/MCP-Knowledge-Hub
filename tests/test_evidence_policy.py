@@ -349,12 +349,19 @@ def test_price_immediately_after_year_does_not_hide_the_date():
     assert result.evidence_ids == ("a",)
 
 
-def test_wrong_year_for_each_explicitly_dated_object_rules_out_both_hits():
-    model = Model(judgment("a", "b"))
+@pytest.mark.parametrize(
+    "evidence",
+    [
+        (item("a", "2026年苹果五元"), item("b", "2025年蓝莓六元")),
+        (item("a", "2026年苹果五元。2025年蓝莓六元。"),),
+    ],
+)
+def test_wrong_year_for_each_explicitly_dated_object_rules_out_both_hits(evidence):
+    model = Model(judgment(*(e.evidence_id for e in evidence)))
     result = asyncio.run(
         assess_evidence(
             "2025年“苹果”和2026年“蓝莓”各多少钱？",
-            (item("a", "2026年苹果五元"), item("b", "2025年蓝莓六元")),
+            evidence,
             assessor=LLMAssessor(model.generate),
         )
     )

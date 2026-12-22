@@ -185,7 +185,20 @@ class AgentProgress(AgentDecision):
     argument_chars: NonNegativeInt | None = None
 
 
+class Usage(Contract):
+    input_tokens: NonNegativeInt
+    output_tokens: NonNegativeInt
+    total_tokens: NonNegativeInt | None = None
+
+
+class AnswerProgress(Contract):
+    status: Literal["complete", "insufficient", "error"]
+    usage: Usage | None = None
+    citations: tuple[ReferenceId, ...] = ()
+
+
 class TraceEvent(Contract):
+    answer: AnswerProgress | None = None
     agent: AgentProgress | None = None
     pipeline_trace_id: str | None = None
     parent_run_id: str | None = None

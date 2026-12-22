@@ -1,4 +1,4 @@
-from typing import Self
+from typing import Annotated, Self
 
 from pydantic import (
     Field,
@@ -10,6 +10,8 @@ from pydantic import (
 
 from .base import Contract, FrozenJson, FrozenMap
 from .documents import DocumentVersion, Excerpt
+
+QueryText = Annotated[str, Field(max_length=8192, pattern=r"\S")]
 
 
 class SearchFilters(Contract):

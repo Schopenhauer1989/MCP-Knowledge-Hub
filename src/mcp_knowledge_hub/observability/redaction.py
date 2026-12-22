@@ -6,9 +6,11 @@ from ..contracts import ContractError, TraceEvent
 from ..contracts.base import FrozenJson
 from ..contracts.execution import RERANK_ERRORS, EvidenceReference
 
-_CREDENTIAL = re.compile(
-    r"authorization|bearer|api[-_ ]?key|secret|password|token|"
-    r"(?<![a-z0-9])(?:sk[-_]|gh[pousr]_|xox[a-z]-|eyJ)",
+_CREDENTIAL_LABEL = r"authorization|bearer|api[-_ ]?key|secret|password|token"
+_KEY_PREFIX = r"(?<![a-z0-9])(?:sk[-_]|gh[pousr]_|xox[a-z]-|eyJ)"
+_CREDENTIAL = re.compile(rf"{_CREDENTIAL_LABEL}|{_KEY_PREFIX}", re.IGNORECASE)
+_CREDENTIAL_VALUE = re.compile(
+    rf"{_KEY_PREFIX}|bearer\s+\S|(?:{_CREDENTIAL_LABEL})[\s'\"]*[:=_-]\s*\S",
     re.IGNORECASE,
 )
 _ERRORS = {
@@ -39,6 +41,10 @@ def safe_version(value: str) -> str:
 
 def redact_credentials(text: str) -> str:
     return "[redacted]" if _CREDENTIAL.search(text) else text
+
+
+def redact_credential_values(text: str) -> str:
+    return "[redacted]" if _CREDENTIAL_VALUE.search(text) else text
 
 
 def query_preview(text: str) -> str | None:
@@ -150,6 +156,7 @@ def safe_event(event: TraceEvent) -> TraceEvent:
         rerank=rerank,
         ingest=event.ingest,
         agent=event.agent,
+        answer=event.answer,
         config_fingerprint=event.config_fingerprint,
         component_id=identifier(event.component_id) if event.component_id else None,
         top_k=event.top_k,

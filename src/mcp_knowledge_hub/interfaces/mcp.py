@@ -16,12 +16,14 @@ from ..application.catalog import READ_LIMIT, Catalog, Unavailable, filename
 from ..bootstrap import Registry
 from ..bootstrap.schema import Config
 from ..contracts import ContractError
+from ..contracts.answer import AnswerPolicy
 from ..contracts.documents import TextRange
-from ..contracts.query import ContextItem, SearchFilters
+from ..contracts.query import ContextItem, QueryText, SearchFilters
 from ..contracts.storage import SnapshotMember
 from ..core.evidence import clip_item
 from ..infrastructure.workspace import Workspace
-from ..observability.redaction import redact_credentials
+from ..observability.events import local_dispatcher
+from ..observability.redaction import redact_credential_values, redact_credentials
 from .stdio import current_policy
 
 
@@ -44,14 +46,14 @@ class Metadata(Input):
 
 
 class Ask(Input):
-    policy: Literal["partial", "strict"] = "partial"
-    question: Annotated[str, Field(max_length=8192, pattern=r"\S")]
+    policy: AnswerPolicy = "partial"
+    question: QueryText
     collection: str
     filters: SearchFilters | None = None
 
 
 class Search(Input):
-    query: Annotated[str, Field(max_length=8192, pattern=r"\S")]
+    query: QueryText
     collection: str
     top_k: PositiveInt | None = None
     max_tokens: PositiveInt | None = None
@@ -115,6 +117,7 @@ def execute(
     registry: Registry,
     workspace: Workspace,
     authorized: Callable[[str], bool],
+    config: Config,
 ):
     if isinstance(request, Ask):
         catalog.authorize(request.collection)
@@ -129,27 +132,56 @@ def execute(
             if request.filters
             else None,
         )
-        if isinstance(result, ContractError):
-            return {
-                "code": result.code,
-                "status": "error",
-                "trace_id": result.trace_id,
-                "retryable": result.retryable,
+        if not isinstance(result, ContractError):
+            try:
+                citations = [
+                    {
+                        **cite.model_dump(mode="json"),
+                        "document_id": catalog.source(cite.evidence_id).document.id,
+                    }
+                    for cite in result.citations
+                ]
+            except (KeyError, Unavailable, PermissionError):
+                citations = None
+            versions = {
+                item.document_version_id
+                for search in result.retrievals
+                for item in search.context
             }
-        return {
-            "trace_id": result.trace_id,
-            "answer": result.answer,
-            "status": result.decision.status,
-            "missing_aspects": [
-                redact_credentials(gap) for gap in result.decision.missing_aspects
-            ],
-            "citations": [
-                {
-                    **cite.model_dump(mode="json"),
-                    "document_id": catalog.source(cite.evidence_id).document.id,
+            if not authorized(request.collection):
+                code = "ACCESS_DENIED"
+            elif citations is None or catalog.manifest.any_revoked(versions):
+                code = "EVIDENCE_UNAVAILABLE"
+            else:
+                return {
+                    "trace_id": result.trace_id,
+                    "answer": redact_credential_values(result.answer)
+                    if result.answer
+                    else None,
+                    "status": result.decision.status,
+                    "degraded": result.decision.degraded,
+                    "missing_aspects": [
+                        redact_credentials(gap)
+                        for gap in result.decision.missing_aspects
+                    ],
+                    "citations": citations,
                 }
-                for cite in result.citations
-            ],
+            result = ContractError(
+                stage="agent",
+                trace_id=result.trace_id,
+                code=code,
+                retryable=False,
+                safe_message="Agent answer unavailable",
+            )
+            if config.features.observability:
+                local_dispatcher(
+                    config.workspace, (), jsonl=config.observability.log_jsonl
+                ).record_delivery_failure(result)
+        return {
+            "code": result.code,
+            "status": "error",
+            "trace_id": result.trace_id,
+            "retryable": result.retryable,
         }
     if isinstance(request, Search):
         catalog.authorize(request.collection)
@@ -304,14 +336,9 @@ def create_server(
                     registry,
                     workspace,
                     authorized,
+                    config,
                 )
                 if isinstance(request, Ask):
-                    if not authorized(request.collection):
-                        return {
-                            "code": "ACCESS_DENIED",
-                            "status": "error",
-                            "trace_id": result["trace_id"],
-                        }
                     return result
                 latest = current_policy(profile, config).retrieval.allowed_collections
                 if latest is not None and (

@@ -1,10 +1,11 @@
 from dataclasses import dataclass
 from hashlib import sha256
 from threading import Lock
-from typing import Literal
+
+from pydantic import TypeAdapter
 
 from mcp_knowledge_hub.application.answer import generate_answer
-from mcp_knowledge_hub.contracts.answer import Citation
+from mcp_knowledge_hub.contracts.answer import AnswerPolicy, Citation
 from mcp_knowledge_hub.contracts.execution import (
     AgentDecision,
     AgentReason,
@@ -16,11 +17,13 @@ from mcp_knowledge_hub.contracts.generation import (
     GenerationRequest,
     Message,
 )
-from mcp_knowledge_hub.contracts.query import QueryResult
+from mcp_knowledge_hub.contracts.query import QueryResult, QueryText
 from mcp_knowledge_hub.observability.events import EventDispatcher
 
 from .policy import Assessment, LLMAssessor, assess_evidence
 from .runtime import AgentRun
+
+QUERY = TypeAdapter(QueryText)
 
 
 class AgentTrace:
@@ -35,7 +38,7 @@ class AgentTrace:
 
     def __call__(self, event: TraceEvent):
         with self.lock:
-            if self.closed:
+            if self.closed and event.stage != "agent":
                 return
             self.seq += 1
             if event.stage == "search_knowledge":
@@ -70,9 +73,7 @@ def _normalize(text: str):
     return " ".join(text.casefold().split())
 
 
-async def answer(
-    run: AgentRun, first: QueryResult, *, policy: Literal["partial", "strict"]
-):
+async def answer(run: AgentRun, first: QueryResult, *, policy: AnswerPolicy):
     request = run.request
 
     async def judge(messages: tuple[Message, ...]):
@@ -102,7 +103,7 @@ async def answer(
             query = decision.suggested_query
             run.decision = AgentDecision(
                 status=decision.status,
-                degraded=decision.degraded,
+                degraded=run.decision.degraded or decision.degraded,
                 gaps=tuple(
                     sha256(gap.encode()).hexdigest() for gap in decision.missing_aspects
                 ),
@@ -113,9 +114,12 @@ async def answer(
         if _normalize(query) == _normalize(request.question):
             stop = AgentReason.REPEATED_QUERY
             break
+        try:
+            QUERY.validate_python(query)
+        except ValueError:
+            break
         if (
-            len(query) > 8192
-            or run.tool_count >= run.limits.tools
+            run.tool_count >= run.limits.tools
             or run.text_chars >= run.limits.text_chars
         ):
             break
@@ -152,6 +156,7 @@ async def answer(
         text = result.answer
         citations = result.citations
     run.citations = tuple(c.evidence_id for c in citations)
+    decision = decision.model_copy(update={"degraded": run.decision.degraded})
     return AgentAnswer(
         run.context.trace_id, decision, text, citations, tuple(retrievals)
     )

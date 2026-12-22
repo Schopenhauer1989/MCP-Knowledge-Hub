@@ -32,18 +32,16 @@ class AgentRetrieval:
     trace_id: str
     retrievals: tuple[QueryResult, ...]
     answer: str | None
+    degraded: bool
+    strict_routes: bool
 
     @property
     def status(self):
-        return (
-            "degraded"
-            if any(r.status == "degraded" for r in self.retrievals)
-            else "success"
-        )
+        return "degraded" if self.degraded else "success"
 
     @property
     def evaluation_eligible(self):
-        return all(r.evaluation_eligible for r in self.retrievals)
+        return not (self.strict_routes and self.degraded)
 
     @property
     def tokens_used(self):

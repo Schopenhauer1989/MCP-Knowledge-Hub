@@ -7,6 +7,7 @@ from threading import Lock
 from uuid import uuid4
 
 from ..contracts import ContractError, Trace, TraceEvent
+from ..contracts.execution import AgentReason, AnswerProgress
 from .history import TraceHistory
 from .redaction import identifier, safe_event
 
@@ -55,7 +56,12 @@ class EventDispatcher:
         self._append_outcome(trace_ids, "ingest", "published", None)
 
     def record_delivery_failure(self, error: ContractError) -> None:
-        self._append_outcome({error.trace_id}, "root", "failed", error)
+        self._append_outcome(
+            {error.trace_id},
+            "agent" if error.stage == "agent" else "root",
+            "failed",
+            error,
+        )
 
     def _append_outcome(
         self, trace_ids: set[str], stage: str, kind: str, error: ContractError | None
@@ -73,11 +79,24 @@ class EventDispatcher:
                 progress = root.ingest
                 if progress and kind == "published":
                     progress = progress.model_copy(update={"status": "published"})
+                agent = root.agent
+                if error and agent:
+                    agent = agent.model_copy(
+                        update={
+                            "status": "error",
+                            "reason": AgentReason(error.code),
+                            "citations": (),
+                        }
+                    )
                 self.publish(
                     root.model_copy(
                         update={
                             "kind": kind,
                             "ingest": progress,
+                            "agent": agent,
+                            "answer": AnswerProgress(status="error")
+                            if error and root.answer
+                            else root.answer,
                             "event_id": uuid4().hex,
                             "seq": last[root.trace_id] + 1,
                             "timestamp": datetime.now(UTC),

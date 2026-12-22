@@ -114,6 +114,13 @@ def test_basic_rag_cites_only_visible_merged_text(indexed, usage):
     assert "辛壬癸" not in str(body) and "子丑寅" not in str(body)
     (cite,) = result.citations
     assert cite.model_dump(mode="json") == citation(visible)
+    root = events[-1]
+    assert root.stage == "root" and root.answer.status == "complete"
+    assert (
+        root.answer.citations == (cite.evidence_id,)
+        and root.answer.usage == result.usage
+    )
+    assert_redacted(events, sentinels=(result.answer, item.text))
     assert read_evidence(workspace, cite.evidence_id, ["default"]) == item
     assert cite.source_ranges[0].end == 7 and cite.title in {"a.txt", "b.txt"}
     assert result.model_dump(mode="json")["usage"] == (
@@ -180,14 +187,21 @@ def test_no_evidence_stops_before_generation(indexed):
     with Registry(
         config, environ=ENV, generation_transport=httpx.MockTransport(post)
     ) as registry:
+        events = []
         result = registry.ask(
-            workspace, QUESTION, "default", filters={"source_key": "missing.txt"}
+            workspace,
+            QUESTION,
+            "default",
+            (events.append,),
+            filters={"source_key": "missing.txt"},
         )
     assert not requests
     assert not isinstance(result, ContractError)
     assert result.status == "insufficient" and result.trace_id
     assert result.answer is None and result.usage is None
     assert result.citations == result.evidence == ()
+    assert events[-1].answer.status == "insufficient"
+    assert events[-1].answer.usage is None and not events[-1].answer.citations
 
 
 @pytest.mark.parametrize(
@@ -215,6 +229,7 @@ def test_failed_generation_reports_a_safe_diagnostic_on_the_root_trace(
     assert_redacted(result, *events)
     assert any(e.stage == "generation" and e.kind == "failed" for e in events)
     assert events[-1].stage == "root" and events[-1].kind == "failed"
+    assert events[-1].answer.status == "error" and not events[-1].answer.citations
 
 
 def test_disabled_generation_requires_no_answer_credentials_or_calls(indexed, tmp_path):

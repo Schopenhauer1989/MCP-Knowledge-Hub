@@ -1,9 +1,10 @@
 from typing import Literal, Protocol
 
-from pydantic import ConfigDict, Field, NonNegativeInt, PositiveInt
+from pydantic import ConfigDict, Field, PositiveInt
 
 from .base import Contract, FrozenJson, FrozenMap
 from .execution import ContractError, ExecutionContext
+from .execution import Usage as Usage
 
 
 class Message(Contract):
@@ -34,12 +35,6 @@ class ToolCall(Contract):
     id: str = Field(min_length=1)
     name: str = Field(min_length=1)
     arguments: str
-
-
-class Usage(Contract):
-    input_tokens: NonNegativeInt
-    output_tokens: NonNegativeInt
-    total_tokens: NonNegativeInt | None = None
 
 
 class GenerationRequest(Contract):

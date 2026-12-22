@@ -10,6 +10,7 @@ from time import monotonic
 from types import MappingProxyType
 from typing import Literal, Never, Protocol
 from uuid import uuid4
+from weakref import WeakValueDictionary
 
 from pydantic import Field, PositiveInt
 
@@ -37,10 +38,6 @@ from .tools import (
     SCHEMAS,
     Arguments,
     BaseTool,
-    GetChunk,
-    ListCollections,
-    ReadDocument,
-    Search,
     ToolResult,
 )
 
@@ -66,6 +63,12 @@ class BaseAgent[T](Protocol):
     ) -> T | ContractError: ...
 
 
+_active_claims: WeakValueDictionary[tuple[str, str | int], Event] = (
+    WeakValueDictionary()
+)
+_claim_lock = Lock()
+
+
 @dataclass(frozen=True)
 class Agent[T]:
     llm: BaseLLM
@@ -80,10 +83,15 @@ class Agent[T]:
     async def run(
         self, request: AgentRequest, context: ExecutionContext
     ) -> T | ContractError:
-        if not self._claimed.acquire(blocking=False):
-            return _failure(context, AgentReason.REPLAY)
-        if not context.run_id:
-            context = context.model_copy(update={"run_id": uuid4().hex})
+        identity = context.trace_id, context.run_id or id(context.cancellation)
+        with _claim_lock:
+            if identity in _active_claims or not self._claimed.acquire(blocking=False):
+                return _failure(context, AgentReason.REPLAY)
+            _active_claims[identity] = context.cancellation
+            if not context.run_id:
+                run_id = uuid4().hex
+                context = context.model_copy(update={"run_id": run_id})
+                _active_claims[context.trace_id, run_id] = context.cancellation
         run = AgentRun(
             request,
             context,
@@ -247,6 +255,9 @@ class AgentRun:
             self.check()
             yield
             self.check()
+            emit("success", self.stop_reason if root else None)
+            if root:
+                self.check()
         except (asyncio.CancelledError, concurrent.futures.CancelledError):
             reason = self.interrupt or AgentReason.CANCELLED
             self.context.cancellation.set()
@@ -267,8 +278,6 @@ class AgentRun:
         except Exception:
             emit("failed", failure)
             self.stop(failure)
-        else:
-            emit("success", self.stop_reason if root else None)
 
     def model(
         self,
@@ -300,29 +309,17 @@ class AgentRun:
         except ValueError:
             self.stop(AgentReason.INVALID_ARGUMENT)
         collection = self.request.collection_id
-        if not isinstance(args, ListCollections) and args.collection_id != collection:
+        if not args.permitted(collection, self.chunks, self.versions):
             self.stop(AgentReason.ACCESS_DENIED)
-        if isinstance(args, GetChunk) and args.chunk_id not in self.chunks:
-            self.stop(AgentReason.ACCESS_DENIED)
-        if isinstance(args, ReadDocument):
-            if args.document_version_id not in self.versions:
-                self.stop(AgentReason.ACCESS_DENIED)
         if self.tool_count >= self.limits.tools:
             self.stop(AgentReason.TOOL_LIMIT)
-        if isinstance(args, Search) and self.searches >= self.limits.searches:
+        if self.searches + args.search_cost > self.limits.searches:
             self.stop(AgentReason.SEARCH_LIMIT)
         remaining = self.limits.text_chars - self.text_chars
-        size = (
-            args.max_chars
-            if isinstance(args, GetChunk)
-            else args.end - args.start
-            if isinstance(args, ReadDocument)
-            else remaining
-        )
+        size = args.text_limit(remaining)
         if remaining <= 0 or size > remaining:
             self.stop(AgentReason.TEXT_LIMIT)
-        if isinstance(args, Search):
-            self.searches += 1
+        self.searches += args.search_cost
         self.tool_count += 1
         with self.span(call.name, AgentReason.TOOL_FAILED, len(call.arguments)):
             result = await self.tools[call.name].execute(args, self.context)
@@ -337,19 +334,21 @@ class AgentRun:
     ) -> ToolResult:
         if isinstance(result, ContractError):
             raise Stopped.from_error(result, AgentReason.TOOL_FAILED)
-        if isinstance(args, Search) and isinstance(result, QueryResult):
+        if not isinstance(result, args.result_type):
+            self.stop(AgentReason.TOOL_FAILED)
+        if isinstance(result, QueryResult):
+            if result.status == "degraded":
+                self.decision = self.decision.model_copy(update={"degraded": True})
             for item in result.context:
                 if item.collection_id != collection:
                     self.stop(AgentReason.ACCESS_DENIED)
                 self.chunks.update(item.chunk_ids)
                 self.versions.add(item.document_version_id)
                 self.text_chars += len(item.text)
-        elif isinstance(args, ListCollections) and isinstance(result, tuple):
+        elif isinstance(result, tuple):
             result = tuple(c for c in result if self.allowed(c))
             self.text_chars += sum(map(len, result))
-        elif not isinstance(result, str) or isinstance(args, (ListCollections, Search)):
-            self.stop(AgentReason.TOOL_FAILED)
-        if isinstance(result, str):
+        else:
             if len(result) > size:
                 self.stop(AgentReason.TEXT_LIMIT)
             self.text_chars += len(result)

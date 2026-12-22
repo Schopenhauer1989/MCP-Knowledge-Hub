@@ -347,6 +347,33 @@ def test_snapshot_changes_between_searches(tmp_path, chat, delete):
                 )
 
 
+def test_supplement_keeps_original_filters_when_caller_mutates_input(tmp_path, chat):
+    calls, handler, answer = chat
+    filters = {"source_key": "one.txt"}
+
+    def assess(prompt):
+        if len(calls) == 1:
+            filters.clear()
+            return gap(prompt, "Osaka")
+        return answer(prompt)
+
+    handler.respond = staticmethod(assess)
+    folder = tmp_path / "docs"
+    folder.mkdir()
+    (folder / "one.txt").write_text("Tokyo")
+    (folder / "two.txt").write_text("Osaka")
+    with (
+        Registry(memory_config(tmp_path)) as registry,
+        registry.workspace() as workspace,
+    ):
+        registry.ingest(workspace, folder, "demo")
+        result = registry.ask_agent(workspace, "Tokyo", "demo", filters=filters)
+        assert not isinstance(result, ContractError)
+        assert len(result.retrievals) == 2 and not filters
+        assert {item.text for r in result.retrievals for item in r.context} == {"Tokyo"}
+        assert all(e["text"] == "Tokyo" for p in calls for e in p["evidence"])
+
+
 def test_evaluate_uses_visible_union_for_agent_coverage(tmp_path, chat):
 
     calls, handler, answer = chat
@@ -369,6 +396,8 @@ def test_evaluate_uses_visible_union_for_agent_coverage(tmp_path, chat):
     )
 
     def judge(prompt):
+        if prompt["question"] == "malformed":
+            return {"error": SENTINEL}
         if (
             len(prompt["evidence"]) == 1
             and "source_ranges" not in prompt["evidence"][0]
@@ -398,6 +427,7 @@ def test_evaluate_uses_visible_union_for_agent_coverage(tmp_path, chat):
             "user_filters": {"source_key": "absent"},
         }
     )
+    rows.append({"id": "invalid", "query": "malformed", "answerable": False})
     (tmp_path / "cases.jsonl").write_text(
         "".join(json.dumps(row) + "\n" for row in rows)
     )
@@ -418,7 +448,9 @@ def test_evaluate_uses_visible_union_for_agent_coverage(tmp_path, chat):
     )
     assert report["snapshot_id"] == generation
     assert_redacted(report, calls)
-    assert len(calls) == 5
+    assert len(calls) == 6
+    assert report["cases"]["invalid"]["status"] == "degraded"
+    assert report["quality_exclusions"]["invalid"] == "strict_routes"
     assert report["metrics"]["custom.answer.abstention_rate"]["case_values"] == {
         "unanswerable": 1
     }
@@ -508,6 +540,30 @@ def test_stdio_ask_requires_explicit_permission(tmp_path, chat):
     assert not chat[0]
 
 
+def test_stdio_redacts_credential_echo_even_with_valid_citations(tmp_path, chat):
+    calls, handler, answer = chat
+    publish(tmp_path, first="private-body")
+
+    def echo(prompt):
+        response = answer(prompt)
+        if "answer" in response:
+            response["answer"] = prompt["question"]
+        return response
+
+    handler.respond = staticmethod(echo)
+    with stdio(tmp_path) as client:
+        result = client.call("ask_knowledge", question=SENTINEL, collection="demo")
+        assert len(calls) == 2 and result["citations"]
+        assert result["answer"] == "[redacted]"
+        plain = "Tokenizer 使用 512 Token"
+        assert (
+            client.call("ask_knowledge", question=plain, collection="demo")["answer"]
+            == plain
+        )
+    trace = read_trace(str(tmp_path / "data"), result["trace_id"])
+    assert_redacted(result, trace, (tmp_path / "data/events.jsonl").read_text())
+
+
 def test_stdio_hides_secrets_in_failed_and_unanswered_calls(tmp_path, chat):
 
     calls, handler, _ = chat
@@ -519,6 +575,7 @@ def test_stdio_hides_secrets_in_failed_and_unanswered_calls(tmp_path, chat):
         client.call("ask_knowledge", **args, filters={"source_key": SENTINEL})
         result = client.call("ask_knowledge", **args)
         assert result["status"] == "insufficient"
+        assert result["degraded"] is True
         assert len(calls) == 1
         handler.respond = staticmethod(
             lambda p: (
@@ -544,6 +601,42 @@ def test_stdio_hides_secrets_in_failed_and_unanswered_calls(tmp_path, chat):
         (tmp_path / "data/events.jsonl").read_text(),
         sentinels=(SENTINEL, "private-body", "Assess support", "Answer the question"),
     )
+
+
+@pytest.mark.parametrize("revoke", ["collection", "version"])
+def test_revocation_at_root_success_blocks_delivery_and_appends_failure(
+    tmp_path, chat, revoke
+):
+    config = memory_config(tmp_path)
+    folder = tmp_path / "docs"
+    folder.mkdir()
+    path = folder / "one.txt"
+    path.write_text("Tokyo")
+    allowed = {"demo"}
+    with Registry(config) as registry, registry.workspace() as workspace:
+        registry.ingest(workspace, folder, "demo")
+
+        def on_success(event):
+            if event.stage == "agent" and event.kind == "success":
+                if revoke == "collection":
+                    allowed.clear()
+                else:
+                    path.unlink()
+                    registry.ingestion(workspace).sync(folder, "demo", dry_run=False)
+
+        result = registry.ask_agent(
+            workspace, "Tokyo", "demo", (on_success,), authorized=allowed.__contains__
+        )
+        assert isinstance(result, ContractError)
+        assert result.code == (
+            "ACCESS_DENIED" if revoke == "collection" else "EVIDENCE_UNAVAILABLE"
+        )
+        trace = read_trace(config.workspace, result.trace_id)
+        assert trace.status == "failed"
+        success, failure = trace.events[-2:]
+        assert success.kind == "success" and success.span_id == failure.span_id
+        assert failure.agent
+        assert failure.agent.reason == result.code and not failure.agent.citations
 
 
 def test_subscriber_failure_does_not_change_answer_or_export_content(

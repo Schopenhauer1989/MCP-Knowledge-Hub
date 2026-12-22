@@ -2,10 +2,11 @@ import json
 import re
 from collections.abc import Awaitable, Callable
 from dataclasses import dataclass
-from typing import Annotated, Literal
+from typing import Annotated
 
 from pydantic import Field
 
+from mcp_knowledge_hub.contracts.answer import AnswerPolicy
 from mcp_knowledge_hub.contracts.base import Contract
 from mcp_knowledge_hub.contracts.execution import AnswerStatus, ContractError
 from mcp_knowledge_hub.contracts.generation import Message
@@ -113,15 +114,16 @@ class _Constraint:
     def matches(self, item: ContextItem) -> bool:
         if self.title is not None:
             return item.title == self.title
-        if (
-            self.subject
-            and self.subject not in item.title
-            and self.subject not in item.text
-        ):
-            return False
-        return not self.period or any(
-            _date_parts(date)[: len(self.period)] == self.period
-            for date in _DATE.findall(f"{item.title} {item.text}")
+        return any(
+            (not self.subject or self.subject in clause)
+            and (
+                not self.period
+                or any(
+                    _date_parts(date)[: len(self.period)] == self.period
+                    for date in _DATE.findall(clause)
+                )
+            )
+            for clause in (item.title, *re.split(r"[。！？；，,;!?\n]|\.\s", item.text))
         )
 
 
@@ -150,7 +152,7 @@ async def assess_evidence(
     evidence: tuple[ContextItem, ...] | ContractError,
     *,
     assessor: LLMAssessor,
-    policy: Literal["partial", "strict"] = "partial",
+    policy: AnswerPolicy = "partial",
 ) -> Assessment:
     if isinstance(evidence, ContractError):
         return Assessment.failure(evidence)

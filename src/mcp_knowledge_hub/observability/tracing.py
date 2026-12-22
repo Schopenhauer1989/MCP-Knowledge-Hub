@@ -23,8 +23,10 @@ from ..contracts import (
     StageData,
     TraceEvent,
 )
+from ..contracts.answer import AnswerResult, InsufficientEvidence
 from ..contracts.base import FrozenJson, FrozenMap
 from ..contracts.execution import (
+    AnswerProgress,
     ContextProgress,
     EvidenceReference,
     FilterSources,
@@ -98,6 +100,7 @@ class _Execution:
         bm25: RouteProgress | None = None,
         fusion: tuple[FusionHit, ...] | None = None,
         rerank: RerankProgress | None = None,
+        answer: AnswerProgress | None = None,
         context: ContextProgress | None = None,
         ingest: IngestProgress | None = None,
         display_schema: FrozenMap[FrozenJson] | None = None,
@@ -114,6 +117,7 @@ class _Execution:
                 bm25=bm25,
                 fusion=fusion,
                 rerank=rerank,
+                answer=answer,
                 context=context,
                 ingest=ingest,
                 display_schema=display_schema,
@@ -283,8 +287,11 @@ class Span:
         error = None
         child = Span(self._execution, child_id)
         output = None
+        answer = None
         try:
             result = operation(child)
+            if isinstance(result, (AnswerResult, InsufficientEvidence)):
+                answer = result
             if isinstance(result, StageData):
                 output = result
             if isinstance(result, ContractError):
@@ -325,6 +332,15 @@ class Span:
                     bm25=child._route if stage == "bm25" else None,
                     fusion=child._fusion,
                     rerank=child._rerank,
+                    answer=AnswerProgress(
+                        status=answer.status,
+                        usage=answer.usage,
+                        citations=tuple(c.evidence_id for c in answer.citations),
+                    )
+                    if answer
+                    else AnswerProgress(status="error")
+                    if error and error.stage == "generation"
+                    else None,
                     context=child._context,
                     display_schema=display_schema,
                     output=output,

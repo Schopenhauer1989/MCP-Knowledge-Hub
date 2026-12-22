@@ -85,7 +85,13 @@ def benchmark(
             answer = registry.ask_agent(workspace, text, collection_id, **kwargs)
             if isinstance(answer, ContractError):
                 return answer
-            return AgentRetrieval(answer.trace_id, answer.retrievals, answer.answer)
+            return AgentRetrieval(
+                answer.trace_id,
+                answer.retrievals,
+                answer.answer,
+                answer.decision.degraded,
+                config.evaluation.strict_routes,
+            )
 
         result = run_cases(
             dataset,
