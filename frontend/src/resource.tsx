@@ -1,6 +1,8 @@
+import type { InterfaceVersion } from "./api"
 import { useEffect, useState } from "react"
 import type { components } from "./api"
 
+const version: InterfaceVersion = "1"
 export type Schema = components["schemas"]
 
 interface Sample<T> {
@@ -23,7 +25,7 @@ export function useResource<T>(path: string, interval = 0, terminal?: (data: T) 
       pending = true
       try {
         const response = await fetch("/api/v1" + path, {
-          headers: path === "/session" ? { "X-Hub-Session": "1" } : {},
+          headers: { "X-Interface-Version": version, ...(path === "/session" ? { "X-Hub-Session": "1" } : {}) },
           signal: controller.signal,
         })
         if (!response.ok) throw response
