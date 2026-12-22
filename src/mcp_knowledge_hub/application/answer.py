@@ -1,6 +1,7 @@
+import asyncio
 import json
 
-from ..contracts.answer import AnswerResult, CitedAnswer
+from ..contracts.answer import AnswerResult, CitedAnswer, InsufficientEvidence
 from ..contracts.execution import ContractError, ExecutionContext
 from ..contracts.generation import (
     BaseLLM,
@@ -8,7 +9,36 @@ from ..contracts.generation import (
     GenerationRequest,
     Message,
 )
-from ..contracts.query import ContextItem
+from ..contracts.query import ContextItem, QueryResult
+from ..observability import Span
+
+
+def basic_rag(
+    result: QueryResult,
+    context: ExecutionContext,
+    root: Span,
+    *,
+    llm: BaseLLM,
+    model_alias: str,
+    question: str,
+) -> AnswerResult | InsufficientEvidence | ContractError:
+    if not result.context:
+        return InsufficientEvidence(trace_id=result.trace_id)
+
+    def generate(_: Span):
+        return asyncio.run(
+            generate_answer(
+                llm,
+                model_alias,
+                question,
+                result.context,
+                context,
+                timeout_ms=60_000,
+                max_tokens=4096,
+            )
+        )
+
+    return root.run("generation", generate)
 
 
 async def generate_answer(
@@ -49,7 +79,16 @@ async def generate_answer(
         context=context,
         timeout_ms=timeout_ms,
     )
-    result = await llm.generate(request)
+    try:
+        result = await llm.generate(request)
+    except Exception:
+        return ContractError(
+            trace_id=context.trace_id,
+            code="GENERATION_FAILED",
+            stage="generation",
+            retryable=False,
+            safe_message="Answer generation failed",
+        )
     if isinstance(result, ContractError):
         return result
     try:

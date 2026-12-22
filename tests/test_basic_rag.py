@@ -8,6 +8,8 @@ from mcp_knowledge_hub.application.retrieval import read_evidence
 from mcp_knowledge_hub.bootstrap import Registry, resolve_config
 from mcp_knowledge_hub.contracts import ContractError, QueryResult
 
+from .redaction import SENTINEL, assert_redacted
+
 EXAMPLES = Path(__file__).resolve().parents[1] / "examples"
 ENV = {"HUB_CHAT_KEY": "example-chat-key"}
 QUESTION = "甲乙"
@@ -60,12 +62,14 @@ def citation(item):
     }
 
 
-def reply(cite, usage=None):
-    content = json.dumps({"answer": "甲乙之后是🙂", "citations": [cite]})
+def reply(cite, usage=None, *, content=None, finish_reason="stop"):
+    content = content or json.dumps({"answer": "甲乙之后是🙂", "citations": [cite]})
     return httpx.Response(
         200,
         json={
-            "choices": [{"message": {"content": content}, "finish_reason": "stop"}],
+            "choices": [
+                {"message": {"content": content}, "finish_reason": finish_reason}
+            ],
             **({"usage": usage} if usage else {}),
         },
     )
@@ -147,26 +151,10 @@ def test_answer_rejects_unseen_or_unverifiable_citations(indexed, fault):
             del cite["source_ranges"]
         elif fault == "evidence_id":
             cite[fault] = "f" * 64 + ":" + "e" * 64
-        elif fault in {"malformed", "interrupted"}:
-            return httpx.Response(
-                200,
-                json={
-                    "choices": [
-                        {
-                            "message": {
-                                "content": "unverified answer"
-                                if fault == "malformed"
-                                else reply(cite).json()["choices"][0]["message"][
-                                    "content"
-                                ]
-                            },
-                            "finish_reason": "stop"
-                            if fault == "malformed"
-                            else "length",
-                        }
-                    ]
-                },
-            )
+        elif fault == "malformed":
+            return reply(cite, content="unverified answer")
+        elif fault == "interrupted":
+            return reply(cite, finish_reason="length")
         else:
             cite[fault] = "f" * 64
         return reply(cite)
@@ -202,21 +190,29 @@ def test_no_evidence_stops_before_generation(indexed):
     assert result.citations == result.evidence == ()
 
 
-def test_failed_generation_reports_a_safe_diagnostic_on_the_root_trace(indexed):
+@pytest.mark.parametrize(
+    ("fault", "code"),
+    [(503, "SERVICE_UNAVAILABLE"), ("exception", "GENERATION_FAILED")],
+)
+def test_failed_generation_reports_a_safe_diagnostic_on_the_root_trace(
+    indexed, fault, code
+):
     config, workspace = indexed
     events = []
 
     def post(request):
-        return httpx.Response(503, text="private provider diagnostic")
+        if fault == "exception":
+            raise RuntimeError(SENTINEL)
+        return httpx.Response(503, text=SENTINEL)
 
     with Registry(
         config, environ=ENV, generation_transport=httpx.MockTransport(post)
     ) as registry:
         result = registry.ask(workspace, QUESTION, "default", (events.append,))
-    assert isinstance(result, ContractError) and result.code == "SERVICE_UNAVAILABLE"
-    assert result.stage == "generation" and result.retryable
+    assert isinstance(result, ContractError) and result.code == code
+    assert result.stage == "generation"
     assert result.trace_id and {e.trace_id for e in events} == {result.trace_id}
-    assert "private provider diagnostic" not in result.model_dump_json()
+    assert_redacted(result, *events)
     assert any(e.stage == "generation" and e.kind == "failed" for e in events)
     assert events[-1].stage == "root" and events[-1].kind == "failed"
 

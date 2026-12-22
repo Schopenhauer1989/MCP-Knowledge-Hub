@@ -368,10 +368,7 @@ class Registry(AbstractContextManager["Registry"]):
         *,
         filters: dict[str, str] | None = None,
     ):
-        import asyncio
-
-        from ..application.answer import generate_answer
-        from ..contracts.answer import InsufficientEvidence
+        from ..application.answer import basic_rag
         from . import build_llm
 
         llm = build_llm(
@@ -380,32 +377,16 @@ class Registry(AbstractContextManager["Registry"]):
         alias = self._config.active.llm
         assert alias
 
-        def answer(result: QueryResult, context: ExecutionContext, root: Span):
-            if not result.context:
-                return InsufficientEvidence(trace_id=result.trace_id)
-            return root.run(
-                "generation",
-                lambda _: asyncio.run(
-                    generate_answer(
-                        llm,
-                        alias,
-                        text,
-                        result.context,
-                        context,
-                        timeout_ms=60000,
-                        max_tokens=4096,
-                    )
-                ),
-            )
-
-        return self._retrieve(
+        result = self._retrieve(
             workspace,
             text,
             collection_id,
             subscribers,
             filters=filters,
-            finalize=answer,
+            finalize=partial(basic_rag, llm=llm, model_alias=alias, question=text),
         )
+        assert not isinstance(result, QueryResult)
+        return result
 
     def search(
         self,
@@ -434,17 +415,17 @@ class Registry(AbstractContextManager["Registry"]):
             pipeline=pipeline,
             pinned=pinned,
             debug=debug,
-            finalize=lambda result, _context, _root: result,
+            finalize=None,
         )
 
-    def _retrieve[T](
+    def _retrieve[T = QueryResult](
         self,
         workspace: Workspace,
         text: str,
         collection_id: str,
         subscribers: tuple[Subscriber, ...] = (),
         *,
-        finalize: Callable[[QueryResult, ExecutionContext, Span], T],
+        finalize: Callable[[QueryResult, ExecutionContext, Span], T] | None,
         filters: dict[str, str] | None = None,
         top_k: int | None = None,
         max_tokens: int | None = None,
