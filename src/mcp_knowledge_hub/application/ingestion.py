@@ -831,8 +831,8 @@ class Ingestion:
                     stage = "copy"
                     rebuilt = batch.run(
                         stage,
-                        lambda _: self._copy(
-                            current, index, batch, report, removed, encoding
+                        lambda _, trace=batch: self._copy(
+                            current, index, trace, report, removed, encoding
                         ),
                     )
                 manifest.inherit(report.run_id, removed, rebuilt)

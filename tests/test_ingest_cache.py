@@ -189,7 +189,8 @@ def test_unknown_revision_shares_computation_only_inside_one_run(tmp_path: Path)
     source.mkdir()
     (source / "one.txt").write_text("shared")
     (source / "two.md").write_text("shared")
-    for _ in range(2):
+
+    def concurrent_imports():
         with Unpinned(config) as registry, registry.workspace() as workspace:
             nested = []
 
@@ -205,6 +206,9 @@ def test_unknown_revision_shares_computation_only_inside_one_run(tmp_path: Path)
             assert len(nested) == 1 and nested[0].encoded == 1
             assert report.status == "published" and report.written == 2
             assert report.encoded == report.cache_hits == 1
+
+    for _ in range(2):
+        concurrent_imports()
 
 
 def test_tokenizer_change_keeps_dense_and_publishes_new_sparse_results(tmp_path: Path):
@@ -241,6 +245,7 @@ def test_rebuild_resplits_retained_versions_for_new_encoder_budget(
     tmp_path, local_model
 ):
     import json
+
     import httpx
 
     from .test_remote_retrieval import ENV, remote

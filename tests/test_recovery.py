@@ -1,6 +1,5 @@
 import json
 import subprocess
-import sys
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 from threading import Event
@@ -116,16 +115,7 @@ def crash_ingest(stage, kind):
         registry.ingest(workspace, Path("notes.txt"), subscribers=(stop,))
 
 
-@pytest.mark.parametrize(
-    ("stage", "kind"),
-    [
-        ("upsert", "success"),
-        ("sparse", "success"),
-        ("publish", "start"),
-        ("publish", "success"),
-    ],
-)
-def test_crash_recovers_committed_manifest_twice(tmp_path, stage, kind):
+def test_crash_recovers_committed_manifest_twice(tmp_path, crash_import):
     profile(tmp_path)
     file = tmp_path / "config.yaml"
     data = yaml.safe_load(file.read_text())
@@ -140,22 +130,7 @@ def test_crash_recovers_committed_manifest_twice(tmp_path, stage, kind):
         old = registry.ingest(workspace, path)
         assert old.status == "published"
     path.write_text("replacement")
-    child = subprocess.run(
-        [
-            sys.executable,
-            "-c",
-            "import sys; sys.path.insert(0, sys.argv[1]); from tests.test_recovery import crash_ingest; crash_ingest(*sys.argv[2:])",
-            str(Path(__file__).resolve().parents[1]),
-            stage,
-            kind,
-        ],
-        cwd=tmp_path,
-        text=True,
-        capture_output=True,
-        timeout=30,
-    )
-    assert child.returncode == 71, child.stderr
-    run, generation = child.stdout.split()
+    run, generation, stage, kind = crash_import()
     committed = (stage, kind) == ("publish", "success")
     expected = generation if committed else old.generation
     text = "replacement" if committed else "baseline"

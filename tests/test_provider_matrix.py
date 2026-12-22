@@ -24,34 +24,34 @@ QUERY = "Tokyo"
 
 
 @pytest.mark.parametrize(
-    ("embedding", "store", "route", "reranker"),
+    ("store", "route"), [("memory", "dense"), ("memory", "bm25"), ("embedded", "dense")]
+)
+def test_retrieval_contract(tmp_path, store, route):
+    check_retrieval(tmp_path, PROFILE, "api", store, route, "judge")
+
+
+@pytest.mark.parametrize(
+    ("store", "route", "reranker"),
     [
-        ("api", "memory", "dense", "judge"),
-        ("api", "memory", "bm25", "judge"),
-        ("api", "embedded", "dense", "judge"),
-        pytest.param(
-            "local_index", "memory", "dense", "judge", marks=pytest.mark.local_model
-        ),
-        pytest.param(
-            "local_index", "memory", "dense", "cpu", marks=pytest.mark.local_model
-        ),
-        pytest.param(
-            "local_index", "embedded", "dense", "cpu", marks=pytest.mark.local_model
-        ),
-        pytest.param(
-            "local_index", "memory", "bm25", "cpu", marks=pytest.mark.local_model
-        ),
+        ("memory", "dense", "judge"),
+        ("memory", "dense", "cpu"),
+        ("embedded", "dense", "cpu"),
+        ("memory", "bm25", "cpu"),
     ],
 )
-def test_retrieval_contract(tmp_path, embedding, store, route, reranker):
+def test_local_retrieval_contract(tmp_path, local_model, store, route, reranker):
+    check_retrieval(tmp_path, local_model, "bge_local", store, route, reranker)
+
+
+def check_retrieval(tmp_path, profile, embedding, store, route, reranker):
     env = ENV | JUDGE_ENV
     source = tmp_path / "corpus"
     source.mkdir()
     for i, text in enumerate(DOCS):
         (source / f"{i}.md").write_text(text)
     config = resolve_config(
-        PROFILE,
-        modules=[EXAMPLES / "rerank.yaml"],
+        profile,
+        modules=[PROFILE, EXAMPLES / "rerank.yaml"],
         environ=env,
         cli={
             "workspace": str(tmp_path / "workspace"),

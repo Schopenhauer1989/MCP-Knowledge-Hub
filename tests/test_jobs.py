@@ -142,7 +142,8 @@ def test_confirmed_partial_publish_retains_prior_and_excludes_new_failure(tmp_pa
         trace = read_trace(config.workspace, published.trace_id)
         assert trace.status == "published"
         assert any(event.kind == "failed" for event in trace.events)
-        assert trace.events[-1].ingest.version_id == published.version_id
+        outcome = trace.events[-1].ingest
+        assert outcome and outcome.version_id == published.version_id
         assert {d.source_key: d.status for d in result.documents} == {
             "prior.txt": "failed",
             "new.pdf": "failed",
@@ -214,40 +215,14 @@ def test_job_bounds_transient_retries_and_preserves_nonretryable_error(
         assert doc.attempts == len(responses)
 
 
-@pytest.mark.parametrize(
-    ("stage", "kind"),
-    [
-        ("upsert", "success"),
-        ("sparse", "success"),
-        ("publish", "start"),
-        ("publish", "success"),
-    ],
-)
-def test_resume_crashed_job_twice_with_both_indexes(tmp_path, stage, kind):
-    import subprocess
-
+def test_resume_crashed_job_twice_with_both_indexes(tmp_path, crash_import):
     config = profile(tmp_path)
     source = tmp_path / "notes.txt"
     source.write_text("baseline")
     with Registry(config) as registry, registry.workspace() as workspace:
         registry.ingest(workspace, source)
     source.write_text("replacement")
-    child = subprocess.run(
-        [
-            sys.executable,
-            "-c",
-            "import sys; sys.path.insert(0, sys.argv[1]); from tests.test_recovery import crash_ingest; crash_ingest(*sys.argv[2:])",
-            str(Path(__file__).resolve().parents[1]),
-            stage,
-            kind,
-        ],
-        cwd=tmp_path,
-        text=True,
-        capture_output=True,
-        timeout=30,
-    )
-    assert child.returncode == 71, child.stderr
-    run_id, generation = child.stdout.split()
+    run_id, generation, stage, kind = crash_import()
     for attempt in range(2):
         with Registry(config) as registry, registry.workspace() as workspace:
             assert run_id in workspace.manifest.job_ids()

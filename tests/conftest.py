@@ -1,3 +1,5 @@
+import subprocess
+import sys
 from pathlib import Path
 
 import pytest
@@ -102,3 +104,36 @@ def ac03_markdown() -> str:
         "````md\r\n# code\r\n```\r\n````\r\n"
         "after\r\n### Deep\r\n## Next\r\n# End\r\n"
     )
+
+
+@pytest.fixture(
+    params=[
+        ("upsert", "success"),
+        ("sparse", "success"),
+        ("publish", "start"),
+        ("publish", "success"),
+    ]
+)
+def crash_import(request, tmp_path):
+    stage, kind = request.param
+
+    def launch():
+        child = subprocess.run(
+            [
+                sys.executable,
+                "-c",
+                "import sys; sys.path.insert(0, sys.argv[1]); from tests.test_recovery import crash_ingest; crash_ingest(*sys.argv[2:])",
+                str(Path(__file__).resolve().parents[1]),
+                stage,
+                kind,
+            ],
+            cwd=tmp_path,
+            text=True,
+            capture_output=True,
+            timeout=30,
+        )
+        assert child.returncode == 71, child.stderr
+        run, generation = child.stdout.split()
+        return run, generation, stage, kind
+
+    return launch
