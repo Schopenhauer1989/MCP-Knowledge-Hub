@@ -19,7 +19,7 @@ M2-06,接入 Stdio 与共享核心,M2,首批试用,接口,通过,9,M2-05,M2-07 M
 M2-07,用 Codex 完成双文档查证,M2,首批试用,集成,通过,10,M2-06,M6-06,R30 R54 R56,docs/08-mcp-server.md docs/15-external-skill.md docs/16-development-roadmap.md,在干净工作区用 Codex 经 Stdio 运行无指南试用场景,Codex 实测记录和可复现的失败清单,项目端关闭生成、重排与 Agent，列集合、查询、回读、核对 Trace 和越权拒绝，未执行项注明待测,,docs/verification/M2-07.md
 M3-01,扩展 PDF 与 HTML 摄取,M3,完整首版,摄取,通过,5,M1-02,M3-09,R02,docs/04-data-models.md docs/05-ingestion.md,提取文本 PDF 页码和 HTML 标题块，屏蔽脚本及外部资源,四类文档都可进入同一流水线,文本 PDF 引用页码正确，图像 PDF 明确提示无文本，HTML 脚本不执行,,docs/verification/M3-01.md
 M3-02,适配 OpenAI 与 Azure OpenAI,M3,完整首版,模型,通过,4,M0-03,M3-04 M5-03,R05,docs/02-configuration.md docs/03-plugin-system.md,封装身份验证、endpoint、deployment、流事件与错误,两个配置别名可在同一上层调用间切换,脱敏 Fixture 验证部署映射、流中断和错误类型，另跑真实服务清单,,docs/verification/M3-02.md
-M3-03,适配 DeepSeek 与 Ollama,M3,完整首版,模型,待开发,4,M0-03,M3-05,R05,docs/02-configuration.md docs/03-plugin-system.md,复用兼容协议，隔离本地端点与能力声明,生成结果满足统一 DTO 和 usage 语义,不支持能力明确处理，未给 usage 不填零，断连可取消,,
+M3-03,适配 DeepSeek 与 Ollama,M3,完整首版,模型,通过,4,M0-03,M3-05,R05,docs/02-configuration.md docs/03-plugin-system.md,复用兼容协议，隔离本地端点与能力声明,生成结果满足统一 DTO 和 usage 语义,不支持能力明确处理，未给 usage 不填零，断连可取消,,docs/verification/M3-03.md
 M3-04,补齐 Embedding 和 Reranker 替换,M3,完整首版,模型,待开发,6,M3-02 M2-04,M3-05,R08,docs/03-plugin-system.md docs/06-retrieval.md,接远端 Embedding 与 LLM 重排，校验输入 ID 和返回排列,两类组件各有两个真实实现可配置,切换向量空间产生重建提示，缺项、重复、伪造 ID 都有可观察的处理,,
 M3-05,验证插件替换与真实连接,M3,完整首版,测试,待开发,9,M3-03 M3-04 M2-05,M5-01 M6-09,R06 R08 R48 R49,docs/03-plugin-system.md docs/13-testing.md,同一管线切换所有核心后端，记录四个生成 Provider 的实际结果,契约、替身、真实记录分别归档,无需改业务代码，未运行的 Live 项不得显示成功,,
 M3-06,实现文件与向量缓存,M3,完整首版,存储,通过,6,M1-05 M2-01,M3-07,R17,docs/05-ingestion.md docs/12-storage.md,记录处理指纹和内容指纹，分离计算缓存与来源,报告 skip、命中和重算数,相同文本在两份文档中只复用计算，引用仍区分，改模型强制向量重算,,docs/verification/M3-06.md

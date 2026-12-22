@@ -4,7 +4,7 @@ import json
 import httpx
 import pytest
 
-from mcp_knowledge_hub.bootstrap import build_llm, resolve_config
+from mcp_knowledge_hub.bootstrap import ConfigError, build_llm, resolve_config
 from mcp_knowledge_hub.contracts import ContractError, ExecutionContext
 from mcp_knowledge_hub.contracts.generation import (
     GenerationOptions,
@@ -16,16 +16,17 @@ from mcp_knowledge_hub.contracts.generation import (
 from .conftest import PROFILES
 from .redaction import SENTINEL, GuardedEnvironment, assert_redacted
 
+CREDENTIALS = {"chat": "HUB_CHAT_KEY", "azure": "AZURE_KEY", "deepseek": "DEEPSEEK_KEY"}
+ALIASES = (*CREDENTIALS, "ollama")
+
 
 def provider(alias, handler):
-    active, inactive = (
-        ("HUB_CHAT_KEY", "AZURE_KEY")
-        if alias == "chat"
-        else ("AZURE_KEY", "HUB_CHAT_KEY")
-    )
-    env = GuardedEnvironment({active: SENTINEL}, inactive={inactive})
+    active = {CREDENTIALS[alias]: SENTINEL} if alias in CREDENTIALS else {}
+    env = GuardedEnvironment(active, inactive=set(CREDENTIALS.values()) - active.keys())
     config = resolve_config(
-        PROFILES / "cloud.yaml", environ=env, cli={"active": {"llm": alias}}
+        PROFILES / "cloud.yaml",
+        environ=env,
+        cli={"active": {"llm": alias}, "allow_network": bool(active)},
     )
     return build_llm(config, environ=env, transport=httpx.MockTransport(handler))
 
@@ -41,38 +42,60 @@ def prompt(alias="chat", **kwargs):
 
 
 @pytest.mark.parametrize(
-    ("alias", "url", "model", "key"),
+    ("alias", "url", "model", "key", "token_field"),
     [
         (
             "chat",
             "https://chat.example.invalid/v1/chat/completions",
             "chat-model",
             "authorization",
+            "max_completion_tokens",
         ),
         (
             "azure",
             "https://azure.example.invalid/openai/v1/chat/completions",
             "east",
             "api-key",
+            "max_completion_tokens",
+        ),
+        (
+            "deepseek",
+            "https://deepseek.example.invalid/v1/chat/completions",
+            "deepseek-model",
+            "authorization",
+            "max_tokens",
+        ),
+        (
+            "ollama",
+            "http://127.0.0.1:11434/v1/chat/completions",
+            "local-model:fixture",
+            None,
+            "max_tokens",
         ),
     ],
 )
-def test_alias_selects_one_target_and_returns_generation_result(alias, url, model, key):
+def test_alias_selects_one_target_and_returns_generation_result(
+    alias, url, model, key, token_field
+):
     calls = []
 
     def reply(request):
         calls.append(str(request.url))
         assert request.method == "POST"
-        assert (
-            request.headers[key]
-            == ("Bearer " if key == "authorization" else "") + SENTINEL
-        )
-        assert {"authorization", "api-key"} & request.headers.keys() == {key}
+        keys = {"authorization", "api-key"} & request.headers.keys()
+        if key:
+            assert keys == {key}
+            assert (
+                request.headers[key]
+                == ("Bearer " if key == "authorization" else "") + SENTINEL
+            )
+        else:
+            assert not keys
         assert json.loads(request.content) == {
             "model": model,
             "messages": [{"role": "user", "content": "你好"}],
             "temperature": 0,
-            "max_completion_tokens": 16,
+            token_field: 16,
             "stream": False,
         }
         return httpx.Response(
@@ -185,7 +208,7 @@ def delta(content=None, calls=None, finish=None):
     }
 
 
-@pytest.mark.parametrize("alias", ["chat", "azure"])
+@pytest.mark.parametrize("alias", ALIASES)
 def test_stream_reassembles_text_tool_arguments_and_final_usage(alias):
     def reply(request):
         body = json.loads(request.content)
@@ -247,7 +270,7 @@ def assert_error(result, code, retryable):
         [delta("partial"), {"error": {"message": SENTINEL}}, "[DONE]"],
     ],
 )
-@pytest.mark.parametrize("alias", ["chat", "azure"])
+@pytest.mark.parametrize("alias", ALIASES)
 def test_partial_stream_never_returns_success(alias, events):
     result = asyncio.run(
         provider(alias, lambda _: stream_response(*events)).generate(
@@ -257,7 +280,7 @@ def test_partial_stream_never_returns_success(alias, events):
     assert_error(result, "STREAM_INTERRUPTED", True)
 
 
-@pytest.mark.parametrize("alias", ["chat", "azure"])
+@pytest.mark.parametrize("alias", ALIASES)
 @pytest.mark.parametrize(
     ("fault", "code", "retryable"),
     [
@@ -281,9 +304,11 @@ def test_provider_errors_are_safe_and_never_retried(alias, fault, code, retryabl
     result = asyncio.run(provider(alias, reply).generate(prompt(alias, stream=True)))
     assert_error(result, code, retryable)
     assert len(calls) == 1
+    if alias == "ollama":
+        assert calls[0].host == "127.0.0.1"
 
 
-@pytest.mark.parametrize("alias", ["chat", "azure"])
+@pytest.mark.parametrize("alias", ALIASES)
 @pytest.mark.parametrize("cancel", [True, False])
 def test_total_budget_and_signal_interrupt_stalled_stream(alias, cancel):
     query = prompt(alias, stream=True).model_copy(
@@ -363,8 +388,6 @@ def test_structured_output_only_sent_when_declared():
     ("alias", "deployment"), [("azure", None), ("chat", "azure-only")]
 )
 def test_deployment_is_required_only_on_azure(alias, deployment):
-    from mcp_knowledge_hub.bootstrap import ConfigError
-
     with pytest.raises(ConfigError) as error:
         resolve_config(
             PROFILES / "cloud.yaml",
@@ -394,8 +417,6 @@ def test_untrusted_success_headers_cannot_echo_credentials():
 
 
 def test_build_requires_selected_credential_even_after_config_resolution():
-    from mcp_knowledge_hub.bootstrap import ConfigError
-
     config = resolve_config(PROFILES / "cloud.yaml", environ={"HUB_CHAT_KEY": SENTINEL})
     with pytest.raises(ConfigError) as missing:
         build_llm(config, environ={})
@@ -431,3 +452,143 @@ def test_azure_terminal_chunk_may_omit_delta_content_and_usage():
     assert (
         result.text == "ok" and result.finish_reason == "stop" and result.usage is None
     )
+
+
+@pytest.mark.parametrize(
+    "field,value",
+    [
+        ("endpoint", "https://cloud.example.invalid/v1"),
+        ("endpoint", "http://127.0.0.1.example.invalid/v1"),
+        ("endpoint", "http://[::1].example.invalid/v1"),
+        ("endpoint", "http://127.0.0.1:99999/v1"),
+        ("endpoint", None),
+        ("api_key_env", "HUB_CHAT_KEY"),
+    ],
+)
+def test_ollama_rejects_nonlocal_or_credentialed_configuration(field, value):
+    with pytest.raises(ConfigError) as error:
+        resolve_config(
+            PROFILES / "cloud.yaml",
+            environ={"HUB_CHAT_KEY": SENTINEL},
+            cli={
+                "active": {"llm": "ollama"},
+                "providers": {"llm": {"ollama": {field: value}}},
+            },
+        )
+    assert error.value.path == f"providers.llm.ollama.{field}"
+    assert_redacted(error.value)
+
+
+def test_required_capabilities_are_checked_per_selected_model_before_dispatch():
+    settings = {"required_capabilities": ["tools"]}
+    cli = {
+        "active": {"llm": "ollama"},
+        "models": {"small": {"name": "small", "revision": "fixture-v1"}},
+        "providers": {
+            "llm": {
+                "ollama": settings,
+                "small": {
+                    **settings,
+                    "provider": "ollama",
+                    "model_ref": "small",
+                    "endpoint": "http://localhost:11434/v1",
+                    "capabilities": {"streaming": True},
+                },
+            }
+        },
+    }
+    config = resolve_config(PROFILES / "cloud.yaml", environ={}, cli=cli)
+    assert build_llm(config, environ={}).capabilities().tools
+    cli["active"] = {"llm": "small"}
+    with pytest.raises(ConfigError) as error:
+        resolve_config(PROFILES / "cloud.yaml", environ={}, cli=cli)
+    assert error.value.path == "providers.llm.small.required_capabilities.0"
+    assert "tools" in str(error.value)
+
+
+@pytest.mark.parametrize("policy", [None, "fail", "skip"])
+def test_missing_streaming_requires_explicit_visible_downgrade(policy, caplog):
+    instance = {"capabilities": {"streaming": False}}
+    if policy:
+        instance["optional_capabilities"] = {"streaming": policy}
+    cli = {"active": {"llm": "ollama"}, "providers": {"llm": {"ollama": instance}}}
+    field = "providers.llm.ollama.optional_capabilities.streaming"
+    if policy == "fail":
+        with pytest.raises(ConfigError) as error:
+            resolve_config(PROFILES / "cloud.yaml", environ={}, cli=cli)
+        assert error.value.path == field
+        return
+
+    def reply(request):
+        assert policy == "skip"
+        body = json.loads(request.content)
+        assert not body["stream"] and "stream_options" not in body
+        return httpx.Response(
+            200,
+            json={"choices": [{"message": {"content": "ok"}, "finish_reason": "stop"}]},
+        )
+
+    config = resolve_config(PROFILES / "cloud.yaml", environ={}, cli=cli)
+    llm = build_llm(config, environ={}, transport=httpx.MockTransport(reply))
+    assert not llm.capabilities().streaming
+    query = prompt("ollama", stream=True)
+    result = asyncio.run(llm.generate(query))
+    if policy == "skip":
+        assert field in caplog.text and "unsupported" in caplog.text
+        assert isinstance(result, GenerationResult) and result.text == "ok"
+        assert query.generation_options.stream
+    else:
+        assert_error(result, "UNSUPPORTED_CAPABILITY", False)
+
+
+@pytest.mark.parametrize("tools", [False, True])
+def test_optional_skip_only_omits_unavailable_features(tools, caplog):
+    config = resolve_config(
+        PROFILES / "cloud.yaml",
+        environ={"DEEPSEEK_KEY": SENTINEL},
+        cli={
+            "active": {"llm": "deepseek"},
+            "providers": {
+                "llm": {
+                    "deepseek": {
+                        "capabilities": {"tools": tools},
+                        "optional_capabilities": {
+                            "tools": "skip",
+                            "structured_output": "skip",
+                        },
+                    }
+                }
+            },
+        },
+    )
+
+    def reply(request):
+        body = json.loads(request.content)
+        assert ("tools" in body) is tools
+        assert "response_format" not in body
+        return httpx.Response(
+            200,
+            json={"choices": [{"message": {"content": "ok"}, "finish_reason": "stop"}]},
+        )
+
+    llm = build_llm(
+        config, environ={"DEEPSEEK_KEY": SENTINEL}, transport=httpx.MockTransport(reply)
+    )
+    query = GenerationRequest.model_validate(
+        {
+            **prompt("deepseek").model_dump(),
+            "output_schema": {"type": "object"},
+            "tool_specs": [
+                {
+                    "name": "lookup",
+                    "description": "search",
+                    "parameters": {"type": "object"},
+                }
+            ],
+        }
+    )
+    result = asyncio.run(llm.generate(query))
+    assert isinstance(result, GenerationResult) and result.text == "ok"
+    assert "optional_capabilities.structured_output" in caplog.text
+    assert ("optional_capabilities.tools" in caplog.text) is not tools
+    assert_redacted(caplog.text, result)

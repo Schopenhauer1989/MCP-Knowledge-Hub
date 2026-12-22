@@ -10,6 +10,8 @@ active:
 models:
   bge: {name: bge-local, revision: fixture-v1}
   answer: {name: chat-model, revision: fixture-v2}
+  deepseek: {name: deepseek-model, revision: fixture-v1}
+  ollama: {name: local-model:fixture, revision: fixture-v1}
 providers:
   embedding:
     local_index: {provider: local, model_ref: bge}
@@ -29,6 +31,17 @@ providers:
       capabilities: {tools: true, streaming: true}
       endpoint: https://azure.example.invalid/openai/v1
       api_key_env: AZURE_KEY
+    deepseek:
+      provider: deepseek
+      model_ref: deepseek
+      capabilities: {tools: true, streaming: true}
+      endpoint: https://deepseek.example.invalid/v1
+      api_key_env: DEEPSEEK_KEY
+    ollama:
+      provider: ollama
+      model_ref: ollama
+      capabilities: {tools: true, streaming: true}
+      endpoint: http://127.0.0.1:11434/v1
   reranker:
     judge:
       provider: llm
