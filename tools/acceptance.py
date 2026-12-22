@@ -3,6 +3,8 @@ import hashlib
 import json
 import os
 import shlex
+import subprocess
+import sys
 from pathlib import Path
 
 from .issue_tracker import COMMIT_LIST
@@ -81,6 +83,35 @@ def write_handoff(root: Path, directory: Path, ticket: str, head: str) -> Path:
     return path
 
 
+def preflight_install(root: Path, commits: str, head: str) -> None:
+    for commit in commits.split(","):
+        paths = git(
+            root,
+            "diff-tree",
+            "--root",
+            "-r",
+            "-m",
+            "--no-commit-id",
+            "--name-only",
+            "--no-renames",
+            commit.strip(),
+            "--",
+            "pyproject.toml",
+            "uv.lock",
+            "src",
+            "agent",
+        )
+        if paths:
+            result = subprocess.run(
+                ["make", "check-base-install"], cwd=root, stdout=sys.stderr
+            )
+            if result.returncode:
+                raise ValueError("make check-base-install failed before handoff")
+            if clean_head(root) != head:
+                raise ValueError("HEAD changed during install preflight")
+            return
+
+
 def prepare_hooks(
     root: Path,
     args: argparse.Namespace,
@@ -93,6 +124,8 @@ def prepare_hooks(
     if directory.is_relative_to(root):
         raise ValueError("prepare worktree scripts outside the checkout")
     targets = check_targets(args.checks)
+    if evidence is not None:
+        preflight_install(root, args.commits, head)
     directory.mkdir(mode=0o700, parents=True)
     manual = directory / "observations.md"
     manual.write_text(observations + "\n", encoding="utf-8")

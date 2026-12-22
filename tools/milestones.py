@@ -5,6 +5,7 @@ from pathlib import Path
 
 from .verification import (
     CI_EXTRA_CHECKS,
+    OPTIONAL_INSTALL,
     check_label,
     git,
     manual_section,
@@ -14,6 +15,11 @@ from .verification import (
 
 EVIDENCE = Path("docs/verification")
 MATRIX = Path("planning/acceptance-criteria.md")
+PRE_OPTIONAL_INSTALL = {
+    EVIDENCE / "M3/1fbd405fe5a74de046553a9546ca92f94563d4d7.md",
+    EVIDENCE / "M4/91c25040655e08f8614b2eeedeab559e0ff5490a.md",
+    EVIDENCE / "M5/168e85417cb1d267b8b92b85a1c9d285659376d4.md",
+}
 
 
 def records(root: Path, additions: Iterable[Path] = ()) -> list[Path]:
@@ -42,7 +48,9 @@ def validate_report(path: Path, text: str) -> None:
         not text.startswith(report_title(path.parent.name) + "\n")
         or verified_heads(text) != [path.stem]
         or not all(
-            check_label(target) in text for target in ("check", *CI_EXTRA_CHECKS)
+            check_label(target) in text
+            for target in ("check", *CI_EXTRA_CHECKS)
+            if target != OPTIONAL_INSTALL or path not in PRE_OPTIONAL_INSTALL
         )
     ):
         raise ValueError(

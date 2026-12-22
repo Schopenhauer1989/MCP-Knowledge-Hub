@@ -24,6 +24,8 @@ jobs:
       - run: uv sync --locked
       - run: make check
         shell: bash tools/ci-offline.sh {0}
+      - run: make check-optional-install
+        shell: bash tools/ci-offline.sh {0}
       - run: uv sync --locked --extra zh --extra ja
       - run: make check-tokenizers
         shell: bash tools/ci-offline.sh {0}

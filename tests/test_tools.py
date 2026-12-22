@@ -301,6 +301,16 @@ def test_completion_requires_current_verification_in_checkout(tmp_path: Path):
     assert "0 files updated" in progress(tmp_path, "completed").stdout
 
 
+def ci_targets():
+    workflow = Path(__file__).resolve().parents[1] / ".github/workflows/check.yml"
+    steps = yaml.safe_load(workflow.read_text())["jobs"]["check"]["steps"]
+    return [
+        step["run"].split()[1]
+        for step in steps
+        if step.get("run", "").startswith("make check")
+    ]
+
+
 @pytest.fixture
 def verification_repo(tmp_path: Path):
     sample_tracker(tmp_path, checklist=" ")
@@ -312,7 +322,8 @@ def verification_repo(tmp_path: Path):
     )
     (tmp_path / ".gitignore").write_text("__pycache__/\n.pytest_cache/\n")
     (tmp_path / "Makefile").write_text(
-        "check check-tokenizers check-embedding-offline:\n"
+        "check-base-install:\n\t@echo preflight\n"
+        f"{' '.join(ci_targets())}:\n"
         '\t@echo "unstructured PRIVATE-CONTENT"\n'
         f'\t@"{sys.executable}" -m pytest -q --junitxml="$(JUNIT_XML)" test_example.py\n'
     )
@@ -334,20 +345,13 @@ def verification_repo(tmp_path: Path):
 def test_verify_all_matches_ci_once_even_with_explicit_checks(
     tmp_path, verification_repo, options
 ):
-    workflow = Path(__file__).resolve().parents[1] / ".github/workflows/check.yml"
-    steps = yaml.safe_load(workflow.read_text())["jobs"]["check"]["steps"]
-    targets = [
-        step["run"].split()[1]
-        for step in steps
-        if step.get("run", "").startswith("make check")
-    ]
     result = progress(tmp_path, "verify", *options)
     assert result.returncode == 0, result.stderr
     assert [
         line.split("`")[1]
         for line in result.stdout.splitlines()
         if line.startswith("- `make ")
-    ] == [f"make {target}" for target in targets]
+    ] == [f"make {target}" for target in ci_targets()]
     assert progress(tmp_path, "list", "--all").returncode != 0
 
 
@@ -705,6 +709,36 @@ def prepared_checks(tmp_path, verification_repo, tmp_path_factory):
     return git, hooks, hook_runner(tmp_path, hooks)
 
 
+@pytest.mark.parametrize(
+    "changed",
+    ["pyproject.toml", "uv.lock", "src/app.py", "agent/plugin.py", "notes.md"],
+)
+def test_prepare_checks_install_changes_before_writing_handoff(
+    tmp_path, tmp_path_factory, verification_repo, changed
+):
+    git = verification_repo
+    path = tmp_path / changed
+    path.parent.mkdir(parents=True, exist_ok=True)
+    with path.open("a") as stream:
+        stream.write("\n")
+    with (tmp_path / "Makefile").open("a") as stream:
+        stream.write("check-base-install: fail-install\nfail-install:\n\t@false\n")
+    git("add", ".")
+    git("commit", "-qm", "candidate")
+    candidate = git("rev-parse", "--short", "HEAD")
+    args = list(acceptance_args(tmp_path, git))
+    pos = args.index("--commits") + 1
+    args[pos] = f"{candidate},{args[pos]}"
+    hooks = tmp_path_factory.mktemp("prepare") / "handoff"
+    result = progress(tmp_path, *args, "--prepare", str(hooks))
+    if changed == "notes.md":
+        assert result.returncode == 0 and (hooks / "handoff.json").is_file()
+    else:
+        assert result.returncode != 0 and "check-base-install" in result.stderr
+        assert not hooks.exists()
+    assert git("status", "--porcelain") == ""
+
+
 def test_prepare_emits_bound_handoff(tmp_path, prepared_checks):
     git, hooks, run = prepared_checks
     path = hooks / "handoff.json"
@@ -860,7 +894,7 @@ def test_milestone_handoff_binds_review_and_checks_the_recorded_commit(
     assert run("record.sh").returncode != 0
     checked = run("check.sh")
     assert checked.returncode == 0, checked.stderr
-    assert checked.stderr.count("unstructured") == 3
+    assert checked.stderr.count("unstructured") == len(ci_targets())
     assert run("record.sh", MKH_TEST_ENV="changed").returncode != 0
     assert git("rev-parse", "HEAD") == head
     recorded = run("record.sh")
@@ -927,7 +961,7 @@ def test_milestone_accept_records_integrated_commit_and_distinct_release_gap(
     proof = (tmp_path / path).read_text()
     assert f"Verified-HEAD: {head}" in proof
     assert "M0-review.md" in proof and "M0-02.md" in proof
-    assert proof.count("`make ") == 3
+    assert proof.count("`make ") == len(ci_targets())
     assert "待填写" not in proof and "PRIVATE-CONTENT" not in proof
     report = run_tool(tmp_path, "progress", "M0", "summary")
     assert path in report.stdout and "Live 未验证" in report.stdout
@@ -937,6 +971,8 @@ def test_milestone_accept_records_integrated_commit_and_distinct_release_gap(
     assert path in html and "独立复查结果" in html
 
     evidence = tmp_path / path
+    evidence.write_text(proof.replace("make check-optional-install", "removed"))
+    assert run_tool(tmp_path, "progress", "M0", "summary").returncode != 0
     evidence.write_text(
         proof.replace(f"Verified-HEAD: {head}", "Verified-HEAD: altered")
     )
@@ -993,8 +1029,8 @@ def test_full_checks_isolate_network_and_summarize_diagnostics(
     result = run_tool(tmp_path, "progress", "M0-02", "verify", "--all")
     assert result.returncode == 0, result.stderr
     report = result.stdout
-    assert report.count("仅回环") == 2
-    assert report.count("耗时") == 3 and report.count("最慢") == 3
+    assert report.count("仅回环") == 3
+    assert report.count("耗时") == report.count("最慢") == len(ci_targets())
     assert "test_loopback" in report and "跳过原因" in report
     assert "临时目录可用" in report and str(tmp_path) not in report
     assert "PRIVATE-CONTENT" not in report
@@ -1025,7 +1061,7 @@ def test_review_check_can_be_reused_from_another_worktree_on_the_same_commit(
     head = git("rev-parse", "HEAD")
     verified = run_tool(review, "progress", "M0", "verify", "--all")
     assert verified.returncode == 0, verified.stderr
-    assert verified.stderr.count("unstructured") == 3
+    assert verified.stderr.count("unstructured") == len(ci_targets())
     assert f"Verified-HEAD: {head}" in verified.stdout
     git("worktree", "remove", str(review))
     accepted = run_tool(tmp_path, "progress", "M0", "accept", "--all")

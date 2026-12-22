@@ -11,7 +11,9 @@ from .check_diagnostics import OFFLINE_CHECK as OFFLINE_CHECK
 from .check_diagnostics import run_check
 from .issue_tracker import tracker_text
 
-CI_EXTRA_CHECKS = ("check-tokenizers", OFFLINE_CHECK)
+OPTIONAL_INSTALL = "check-optional-install"
+LOOPBACK_CHECKS = ("check", OPTIONAL_INSTALL, "check-tokenizers")
+CI_EXTRA_CHECKS = (*LOOPBACK_CHECKS[1:], OFFLINE_CHECK)
 
 
 def git(root: Path, *args: str) -> str:
@@ -116,7 +118,7 @@ def verify_observations(
     with TemporaryDirectory() as directory:
         for target in targets:
             report = Path(directory) / f"{target}.xml"
-            isolated = full_ci and target in ("check", "check-tokenizers")
+            isolated = full_ci and target in LOOPBACK_CHECKS
             details = run_check(
                 root, target, report, isolated=isolated, head=head, git_dir=git_dir
             )

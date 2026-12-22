@@ -6,10 +6,10 @@ import pytest
 import yaml
 
 
-def test_ci_uses_isolated_runner_for_ordinary_tests_and_tokenizers():
+def test_ci_runs_local_suites_with_loopback_only():
     workflow = Path(__file__).resolve().parents[1] / ".github/workflows/check.yml"
     steps = yaml.safe_load(workflow.read_text())["jobs"]["check"]["steps"]
-    for target in ("check", "check-tokenizers"):
+    for target in ("check", "check-optional-install", "check-tokenizers"):
         (step,) = [step for step in steps if step.get("run") == f"make {target}"]
         assert step.get("shell") == "bash tools/ci-offline.sh {0}"
 

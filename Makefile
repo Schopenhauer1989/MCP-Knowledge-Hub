@@ -2,7 +2,7 @@ unexport VIRTUAL_ENV VIRTUAL_ENV_PROMPT
 
 junit = $(if $(JUNIT_XML),--junitxml="$(JUNIT_XML)")
 
-.PHONY: check docs check-docs check-tokenizers check-embedding-offline
+.PHONY: check docs check-docs check-base-install check-optional-install check-tokenizers check-embedding-offline
 check: check-docs
 	uv run --locked ruff check .
 	uv run --locked ruff format --check .
@@ -15,6 +15,12 @@ docs:
 
 check-docs:
 	uv run --locked python -m tools.handbook --check-sources
+
+check-base-install:
+	uv run --locked pytest $(junit) -q tests/test_cli.py::test_init_and_doctor_outside_checkout
+
+check-optional-install:
+	uv run --locked bash tools/check-optional-install.sh $(junit)
 
 check-tokenizers:
 	uv run --locked --extra zh --extra ja pytest $(junit) -q --require-tokenizers tests/test_sparse.py

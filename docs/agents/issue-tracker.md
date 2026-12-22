@@ -52,7 +52,7 @@ uv run --locked python -m tools.progress TASK accept \
 
 `accept` runs `make check`, ties the evidence to the checked HEAD and commits only the tracker changes and new `docs/verification/TASK.md`. Use `--dry-run` to run the checks and preview the diff without recording it. For CI coverage, use `--all` with [cached models](../14-deployment.md#本地向量模型). For individual suites, use `--offline` for local models and AC04 or repeat `--check` for Make targets with JUnit output. Each target runs once. Suites can overlap.
 
-**Under a worktree lock**, add `--prepare DIR` to the acceptance command in the task checkout. Choose a new directory outside both checkouts. This copies the observations and prepares scripts without running checks or committing. For a task created with the worktree helper, hand the merger the printed `handoff.json` path. From the original integration checkout run
+**Under a worktree lock**, add `--prepare DIR` to the acceptance command in the task checkout. Choose a new directory outside both checkouts. For tickets whose reviewed commits touch the runtime packages, dependency declarations or lock file, preparation runs `make check-base-install` first. A failure leaves the handoff directory uncreated. Full verification and recording still run under the lock. For a task created with the worktree helper, hand the merger the printed `handoff.json` path. From the original integration checkout run
 
 ```sh
 python3 /path/to/worktree.py finish --handoff DIR/handoff.json
