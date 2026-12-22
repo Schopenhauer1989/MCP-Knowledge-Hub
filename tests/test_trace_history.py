@@ -244,13 +244,15 @@ def test_deleting_document_clears_its_history_even_when_capture_is_now_disabled(
 
 
 @pytest.mark.parametrize("recover", ["cleanup", "reopen", "sync"])
+@pytest.mark.parametrize("provider", ["memory", "chroma"])
 def test_trace_failure_during_deletion_is_diagnosed_without_changing_publication(
-    tmp_path, caplog, recover
+    tmp_path, caplog, recover, provider
 ):
     from mcp_knowledge_hub.bootstrap import Registry
     from tests.test_ingest_cache import profile
 
     config = profile(tmp_path)
+    config.providers.vector_store[config.active.vector_store].provider = provider
     root = tmp_path / "source"
     root.mkdir()
     source = root / "only.txt"

@@ -243,8 +243,11 @@ class TraceHistory:
         if retention_days < 1:
             raise ValueError("Expected positive retention days")
         cutoff = _utc((now or datetime.now(UTC)) - timedelta(days=retention_days))
-        pending = pending_trace_cleanup(self._path.parent)
-        with self._writer(), self._connect() as db:
+        with (
+            self._writer(),
+            pending_trace_cleanup(self._path.parent) as pending,
+            self._connect() as db,
+        ):
             db.execute("BEGIN IMMEDIATE")
             self._forget(db, pending)
             db.execute(

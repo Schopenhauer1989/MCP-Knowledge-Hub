@@ -30,11 +30,12 @@ class Workspace:
         forget: Callable[[dict[str, str]], None] | None,
     ):
         self._forget = forget
+        self._root = root
         self._writer = writer
         self._client = client
         self._memory: dict[str, MemoryIndex] = {}
         self._manifest = manifest
-        self.manifest = Manifest(manifest, writer, root)
+        self.manifest = Manifest(manifest, writer, root if client is not None else None)
         self.sparse = self.manifest.sparse
         manifest.execute("""
             CREATE TABLE IF NOT EXISTS dense_builds (
@@ -54,9 +55,9 @@ class Workspace:
         return self._writer.read()
 
     def collect(self) -> None:
-        if self._forget:
+        if self._forget and self._root:
             try:
-                self.manifest.clean_traces(self._forget)
+                self.manifest.clean_traces(self._root, self._forget)
             except Exception:
                 with suppress(Exception):
                     logging.getLogger(__name__).warning("trace cleanup failed")
@@ -236,6 +237,4 @@ def open_workspace(
             )
         writer = Writer()
         stack.callback(writer.close)
-        yield Workspace(
-            manifest, client, writer, root if client is not None else None, forget
-        )
+        yield Workspace(manifest, client, writer, root, forget)
