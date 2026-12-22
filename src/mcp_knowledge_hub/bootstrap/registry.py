@@ -327,9 +327,9 @@ class Registry(AbstractContextManager["Registry"]):
                 "ingestion.publish", "ingest requires auto_on_all_success"
             )
         encoder = self.embedding()
-        dispatcher = None
-        if config.features.observability:
-            dispatcher = local_dispatcher(config.workspace, subscribers)
+        dispatcher = local_dispatcher(
+            config.workspace, subscribers, jsonl=config.observability.log_jsonl
+        )
         return Ingestion(
             workspace,
             encoder,
@@ -339,10 +339,11 @@ class Registry(AbstractContextManager["Registry"]):
                 revocation_count=workspace.manifest.revocation_count,
             ),
             build_splitter(config, encoder),
-            dispatcher,
+            dispatcher if config.features.observability else None,
             config.fingerprint,
             tokenizer,
             frozenset(config.ingestion.cache),
+            dispatcher.forget_documents,
         )
 
     def search(
@@ -400,7 +401,11 @@ class Registry(AbstractContextManager["Registry"]):
                 Tracer(config_fingerprint=self._config.fingerprint)
                 if self._config.features.observability
                 else NoOpTracer(),
-                local_dispatcher(self._config.workspace, subscribers),
+                local_dispatcher(
+                    self._config.workspace,
+                    subscribers,
+                    jsonl=self._config.observability.log_jsonl,
+                ),
                 cancellation,
             )
 

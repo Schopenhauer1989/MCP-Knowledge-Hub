@@ -207,6 +207,10 @@ class Observability(Settings):
     retention_days: PositiveInt = 30
     export_jsonl: bool = False
 
+    @property
+    def log_jsonl(self) -> bool:
+        return self.export_jsonl or self.backend == "jsonl"
+
 
 class Runtime(Settings):
     started_at: str | None = None

@@ -201,6 +201,7 @@ class Ingestion:
     fingerprint: str
     tokenizer: Tokenizer | None
     cache: frozenset[str]
+    forget_documents: Callable[[frozenset[str]], None]
 
     @property
     def _pinned(self) -> bool:
@@ -311,6 +312,8 @@ class Ingestion:
                 source, collection_id, scan=scan, report=IngestReport()
             )
         self._finish(publication)
+        if not publication.error and scan.removed:
+            self.forget_documents(scan.removed)
         report.status = "failed" if publication.error else "published"
         report.error = publication.error
         report.publication = publication
