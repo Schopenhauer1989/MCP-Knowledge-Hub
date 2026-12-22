@@ -69,7 +69,7 @@ YAML
 
 `ingest PATH [--collection default]` 可选单个文件或递归目录。目录扫描跳过符号链接和不支持的格式。文件以所在目录为来源根，目录以自身为根，来源根和相对路径共同确定文档身份。导入时请保持来源根一致。未选中的文档保留在新代次中。可选单路 Dense 或[本地混合检索](06-retrieval.md#本地混合检索)，仅在全部成功时自动发布。
 
-返回的 `loaded` 按文档计，`split`、`encoded` 和 `written` 分别按本次切分、编码和写入的 Chunk 计，`copied` 单列从父代次复制的向量。用 `run_id` 在工作区 `events.jsonl` 中查找每份文档的 `trace_id`。仅 `published` 表示新代次上线，失败保留草稿和检查点，之前的发布继续可读。
+返回的 `loaded` 按文档计，`split`、`encoded` 和 `written` 分别按本次切分、编码和写入的 Chunk 计，`copied` 单列从父代次复制的向量。用 `knowledge-hub job status RUN` 查看文档检查点。导入失败时，之前的发布继续可读。详见[恢复与部分发布命令](05-ingestion.md#失败与恢复)。
 
 ## 搜索和回读原文
 

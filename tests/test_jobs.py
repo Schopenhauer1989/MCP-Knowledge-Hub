@@ -365,3 +365,23 @@ def test_job_tracks_failed_input_version_without_tracing_and_rejects_processing_
     with Registry(config) as registry, registry.workspace() as workspace:
         with pytest.raises(ValueError, match="Processing changed"):
             registry.ingestion(workspace).resume(report.run_id)
+
+
+def test_failed_discovery_and_unchanged_import_are_queryable(tmp_path):
+    config = profile(tmp_path)
+    source = tmp_path / "docs" / "notes.txt"
+    with Registry(config) as registry, registry.workspace() as workspace:
+        failed = registry.ingest(workspace, source)
+        source.parent.mkdir()
+        source.write_text("repaired")
+        prior = registry.ingest(workspace, source)
+        repeated = registry.ingest(workspace, source)
+        assert prior.generation == repeated.generation
+    with Registry(config) as registry, registry.workspace() as workspace:
+        status = workspace.manifest.job(failed.run_id)
+        assert status.status == "failed"
+        assert status.error and status.error.code == "FILE_NOT_FOUND"
+        job = workspace.manifest.job(repeated.run_id)
+        assert job.status == "published"
+        assert job.documents[0].reason == "unchanged"
+        assert registry.ingestion(workspace).resume(job.run_id) == job

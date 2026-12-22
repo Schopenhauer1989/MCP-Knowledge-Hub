@@ -105,6 +105,13 @@ class Manifest:
                 (job.run_id, str(source.absolute()), job.model_dump_json()),
             )
 
+    def plan_job(self, job: IngestJob) -> None:
+        with self._writer.access(), self._db:
+            self._db.execute(
+                "UPDATE jobs SET plan = ? WHERE run_id = ?",
+                (job.model_dump_json(), job.run_id),
+            )
+
     def cancel_job(self, run_id: str, *, discard: bool = False) -> IngestJob:
         with self._writer.access(), self._db:
             job = self.job(run_id)

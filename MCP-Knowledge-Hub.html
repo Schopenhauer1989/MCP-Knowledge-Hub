@@ -1522,7 +1522,7 @@ li:has(>input[type=checkbox]){list-style:none}li>input[type=checkbox]{margin-rig
 <p><strong>决策</strong>　<a href="#page6-r18">R18</a></p>
 <p><strong>直接后续</strong>　<a href="#page13-m6-01">M6-01</a>、<a href="#page13-m6-03">M6-03</a></p>
 <h2 id="page10-m3-09">M3-09</h2>
-<p><strong>恢复检查点与草稿操作</strong>　应用 · 完整首版 · 第 9 批 · 进行中</p>
+<p><strong>恢复检查点与草稿操作</strong>　应用 · 完整首版 · 第 9 批 · 待验证</p>
 <p><strong>前置</strong>　<a href="#page10-m3-07">M3-07</a>、<a href="#page10-m3-01">M3-01</a></p>
 <p><strong>输入</strong>　所有读请求始终固定在可用快照。四类文档都可进入同一流水线。</p>
 <p><strong>实现</strong>　支持文档级重试、取消、继续、手动发布成功部分和丢弃草稿。</p>
@@ -2438,7 +2438,43 @@ PYTHON
 <p><code>ingest</code> 报告中，<code>skipped</code> 按文件计，文档 Trace 的 <code>reason=unchanged</code> 区分未变文件和不支持的输入。全部有效输入均未变时沿用原代次。<code>cache_hits</code> 按复用向量的 Chunk 计，包含同批重复项，不含跳过的文件。<code>encoded</code> 和 <code>tokenized</code> 分别计实际编码和分词的检索文本数，<code>written</code> 与 <code>copied</code> 分别计写入和继承的向量条目。</p>
 <p><code>import</code> 语义由 <code>ingest</code> 命令提供，源文件移除不触发自动删除。<code>sync --dry-run</code> 展示差异，正式同步仅对绑定来源的完整成功扫描处理删除。根目录不可访问、扫描中断或权限异常时禁止推导批量删除。重命名首版按新增和失效处理，内容缓存可复用。</p>
 <h2 id="page19-失败与恢复">失败与恢复</h2>
-<p>检查点按文档持久化。暂时故障在总预算内有限退避，解析损坏、配置错误等不可重试失败保留原因。恢复时复核来源和处理指纹，改变的输入不复用原草稿。已完成的暂存结果可重用。部分发布时失败的更新保留上一已发布版本，首次导入失败的文件不加入。详见 <a href="#page26">原子发布</a>。</p>
+<p>使用持久化 Chroma 工作区才能跨进程恢复。导入期间按 Ctrl+C 在检查点取消。重开同一工作区，用 <code>knowledge-hub job list</code> 找到最近的 <code>run_id</code>。以下命令均接在 <code>knowledge-hub job</code> 后，适用于 <code>ingest</code>。目录同步需要重新扫描。</p>
+<div class="table"><table>
+<thead>
+<tr>
+<th>操作</th>
+<th>结果</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>status RUN</code></td>
+<td>查看每个文件的状态、输入版本、最近尝试次数、错误和 <code>trace_id</code>。关闭 Trace 仍保留检查点</td>
+</tr>
+<tr>
+<td><code>cancel RUN</code></td>
+<td>标记未发布任务为已取消，保留草稿。工作区由正在执行的进程独占时请在该进程按 Ctrl+C</td>
+</tr>
+<tr>
+<td><code>resume RUN</code></td>
+<td>继续未完成的文档。已上线的任务只返回原结果</td>
+</tr>
+<tr>
+<td><code>retry RUN DOCUMENT_ID</code></td>
+<td>修复文件后，按状态中的 <code>document_id</code> 单独重试。全部成功并通过校验后自动发布</td>
+</tr>
+<tr>
+<td><code>publish RUN</code></td>
+<td>预览将上线的文件、保留旧版的失败更新和排除的首次失败文件。核对后用 <code>publish RUN --confirm TOKEN</code> 提交返回的 <code>confirmation</code></td>
+</tr>
+<tr>
+<td><code>discard RUN</code></td>
+<td>放弃未发布草稿。保留任务记录，无法再发布</td>
+</tr>
+</tbody>
+</table></div>
+<p>恢复时复核父代次、来源清单、暂存版本、切分、向量空间与分词指纹。暂存输入改变或无法证明兼容时，请重新导入。部分发布也经过<a href="#page26-发布与恢复协议">完整清单及双索引校验</a>。发布后任务状态为 <code>partial</code>，失败文档仍标记失败。</p>
+<p>每次运行的文档编码共享两次额外尝试，分别退避 50、100 毫秒。只有可重试错误才触发退避，进入文档处理 15 秒后停止安排重试。正在执行的请求受适配器超时控制。解析损坏和配置错误保留原因，需修复后手动重试。</p>
 <hr />
 <p><a href="#page0">返回总览</a> · <a href="#page6">决策记录</a> · <a href="#page4">验收矩阵</a></p>
 
@@ -3193,7 +3229,7 @@ YAML
 &quot;$root/.venv/bin/knowledge-hub&quot; ingest &quot;$root/examples/corpus/guide.md&quot;
 </code></pre>
 <p><code>ingest PATH [--collection default]</code> 可选单个文件或递归目录。目录扫描跳过符号链接和不支持的格式。文件以所在目录为来源根，目录以自身为根，来源根和相对路径共同确定文档身份。导入时请保持来源根一致。未选中的文档保留在新代次中。可选单路 Dense 或<a href="#page20-本地混合检索">本地混合检索</a>，仅在全部成功时自动发布。</p>
-<p>返回的 <code>loaded</code> 按文档计，<code>split</code>、<code>encoded</code> 和 <code>written</code> 分别按本次切分、编码和写入的 Chunk 计，<code>copied</code> 单列从父代次复制的向量。用 <code>run_id</code> 在工作区 <code>events.jsonl</code> 中查找每份文档的 <code>trace_id</code>。仅 <code>published</code> 表示新代次上线，失败保留草稿和检查点，之前的发布继续可读。</p>
+<p>返回的 <code>loaded</code> 按文档计，<code>split</code>、<code>encoded</code> 和 <code>written</code> 分别按本次切分、编码和写入的 Chunk 计，<code>copied</code> 单列从父代次复制的向量。用 <code>knowledge-hub job status RUN</code> 查看文档检查点。导入失败时，之前的发布继续可读。详见<a href="#page19-失败与恢复">恢复与部分发布命令</a>。</p>
 <h2 id="page28-搜索和回读原文">搜索和回读原文</h2>
 <p>在上一步的工作区继续执行。重新打开终端后，回到同一个含 <code>config.yaml</code> 的目录，用同一条 <code>read</code> 命令可复查原文。</p>
 <pre><code class="language-bash">hub=&quot;$root/.venv/bin/knowledge-hub&quot;
@@ -3600,7 +3636,7 @@ print(json.dumps(observed, indent=2))
 <tr><td>M3-06</td><td>实现文件与向量缓存</td><td>M3</td><td>完整首版</td><td>存储</td><td>通过</td><td>6</td><td>M1-05 M2-01</td><td>M3-07</td><td>R17</td><td>docs/05-ingestion.md docs/12-storage.md</td><td>记录处理指纹和内容指纹，分离计算缓存与来源</td><td>报告 skip、命中和重算数</td><td>相同文本在两份文档中只复用计算，引用仍区分，改模型强制向量重算</td><td></td><td>docs/verification/M3-06.md</td></tr>
 <tr><td>M3-07</td><td>实现代次发布与清理</td><td>M3</td><td>完整首版</td><td>存储</td><td>通过</td><td>8</td><td>M2-03 M3-06</td><td>M3-08 M3-09</td><td>R19</td><td>docs/12-storage.md</td><td>增加草稿校验、租约、条件提交和旧索引清理</td><td>所有读请求始终固定在可用快照</td><td>分别在 Dense、Sparse、切换前后崩溃，重启无混代且不重复写入</td><td></td><td>docs/verification/M3-07.md</td></tr>
 <tr><td>M3-08</td><td>实现目录同步与删除预览</td><td>M3</td><td>完整首版</td><td>应用</td><td>待开发</td><td>9</td><td>M3-07</td><td>M6-01 M6-03</td><td>R18</td><td>docs/05-ingestion.md docs/12-storage.md</td><td>区分 ingest 与 sync，添加 dry-run、删除和清理</td><td>仅同步来源内明确失效的内容</td><td>目录不可读或扫描中断无批量删除，成功同步后旧内容不在当前结果中</td><td></td><td></td></tr>
-<tr><td>M3-09</td><td>恢复检查点与草稿操作</td><td>M3</td><td>完整首版</td><td>应用</td><td>进行中</td><td>9</td><td>M3-07 M3-01</td><td>M4-02 M6-01 M6-03</td><td>R19</td><td>docs/05-ingestion.md docs/12-storage.md</td><td>支持文档级重试、取消、继续、手动发布成功部分和丢弃草稿</td><td>恢复命令与任务状态可查询</td><td>导入含损坏文件的一批文档，全成功自动发布，部分发布保留失败更新的旧版</td><td></td><td></td></tr>
+<tr><td>M3-09</td><td>恢复检查点与草稿操作</td><td>M3</td><td>完整首版</td><td>应用</td><td>待验证</td><td>9</td><td>M3-07 M3-01</td><td>M4-02 M6-01 M6-03</td><td>R19</td><td>docs/05-ingestion.md docs/12-storage.md</td><td>支持文档级重试、取消、继续、手动发布成功部分和丢弃草稿</td><td>恢复命令与任务状态可查询</td><td>导入含损坏文件的一批文档，全成功自动发布，部分发布保留失败更新的旧版</td><td></td><td></td></tr>
 <tr><td>M4-01</td><td>持久化 Trace 与 Schema</td><td>M4</td><td>完整首版</td><td>观测</td><td>待开发</td><td>5</td><td>M0-04 M1-04</td><td>M4-02 M6-02</td><td>R37 R43</td><td>docs/10-observability.md docs/12-storage.md</td><td>提供 SQLite 分页、Schema 快照、JSONL 导出与过期清理</td><td>按 run、trace、状态和组件稳定查询</td><td>导出前检查敏感哨兵值，清理后旧 Trace 仍能显示允许的元数据</td><td></td><td></td></tr>
 <tr><td>M4-02</td><td>采集完整候选轨迹</td><td>M4</td><td>完整首版</td><td>观测</td><td>待开发</td><td>10</td><td>M4-01 M2-05 M3-09</td><td>M4-05 M6-04</td><td>R38 R40</td><td>docs/06-retrieval.md docs/10-observability.md</td><td>补齐各阶段数量、分布、时间、排名、淘汰和发布终态</td><td>从单请求能追到候选从何而来及首次消失位置</td><td>使用受控重排数据，查到跌出 Top-K 的片段，跳过和失败文档有原因</td><td></td><td></td></tr>
 <tr><td>M4-03</td><td>加载评估集并隔离标注</td><td>M4</td><td>完整首版</td><td>评估</td><td>待开发</td><td>5</td><td>M0-03 M1-02</td><td>M4-04</td><td>R31 R34</td><td>docs/04-data-models.md docs/09-evaluation.md</td><td>校验 JSONL，支持文档、Chunk、证据及无答案，导出未标注的查询</td><td>测试输入与标注分开且有版本映射</td><td>检查故意写入的答案标记未进入检索请求，过期或越界标注列出原因</td><td></td><td></td></tr>

@@ -521,15 +521,26 @@ class Ingestion:
                 if not self._pinned or (current and not self._dense_compatible(current))
                 else None
             )
-            loader = self.open_source(
-                collection_id, source if source.is_dir() else source.parent
-            )
-            plan = list(self._plan(loader, source, current))
             processing = (
                 self.encoder.space.id,
                 self.splitter.fingerprint,
                 self.tokenizer.fingerprint if self.tokenizer else None,
             )
+            initial = job or IngestJob(
+                run_id=report.run_id,
+                trace_id=report.trace_id,
+                generation=report.generation,
+                collection_id=collection_id,
+                parent=current.build.generation if current else None,
+                processing=processing,
+                documents=(),
+            )
+            if not job:
+                manifest.begin_job(source, initial)
+            loader = self.open_source(
+                collection_id, source if source.is_dir() else source.parent
+            )
+            plan = list(self._plan(loader, source, current))
             if job:
                 documents = {doc.document_id: doc for doc in job.documents}
                 if job.parent != (current.build.generation if current else None):
@@ -564,17 +575,13 @@ class Ingestion:
                     )
                     for item in plan
                 }
-                manifest.begin_job(
-                    source,
-                    IngestJob(
-                        run_id=report.run_id,
-                        trace_id=report.trace_id,
-                        generation=report.generation,
-                        collection_id=collection_id,
-                        parent=current.build.generation if current else None,
-                        processing=processing,
-                        documents=tuple(documents.values()),
-                    ),
+                manifest.plan_job(
+                    initial.model_copy(
+                        update={
+                            "generation": report.generation,
+                            "documents": tuple(documents.values()),
+                        }
+                    )
                 )
             batch = start()
             batch_context = batch.context
