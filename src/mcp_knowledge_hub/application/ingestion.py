@@ -421,6 +421,7 @@ class Ingestion:
             if index is not None:
                 stage = "encode"
                 before = report.encoded
+                hits = report.cache_hits
                 vectors, attempts = self._encode(
                     [chunk.retrieval_text for chunk in chunks], trace, report, encoding
                 )
@@ -434,7 +435,10 @@ class Ingestion:
                     )
                     return vectors
                 trace.progress = trace.progress.model_copy(
-                    update={"encoded": report.encoded - before}
+                    update={
+                        "encoded": report.encoded - before,
+                        "cache_hits": report.cache_hits - hits,
+                    }
                 )
                 entries = {
                     chunk.id: v for chunk, v in zip(chunks, vectors, strict=True)
@@ -611,6 +615,10 @@ class Ingestion:
             )
             manifest.finish_job(run_id, report.error)
         if report.status == "published":
+            if self.dispatcher:
+                self.dispatcher.record_publication(
+                    {doc.trace_id for doc in job.documents if doc.status == "staged"}
+                )
             self.workspace.collect()
         return manifest.job(run_id)
 

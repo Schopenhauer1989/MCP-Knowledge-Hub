@@ -61,9 +61,13 @@ def test_identical_text_keeps_both_citations_and_reuses_only_matching_chunks(
     first.write_text("# shared\n# original\n")
     second.write_text("\n# shared\n")
     with Registry(config) as registry, registry.workspace() as workspace:
-        initial = registry.ingest(workspace, source)
+        events = []
+        initial = registry.ingest(workspace, source, subscribers=(events.append,))
         assert initial.status == "published"
         assert initial.encoded == 2 and initial.cache_hits == 1 and initial.written == 3
+        assert sorted(
+            e.ingest.cache_hits for e in events if e.ingest and e.kind == "published"
+        ) == [0, 1]
         results = search(registry, workspace, "shared")
         shared = [item for item in results.context if item.text == "# shared\n"]
         assert len({item.document_version_id for item in shared}) == 2

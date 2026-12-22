@@ -32,6 +32,7 @@ class IngestProgress(Contract):
     version_id: str | None = Field(default=None, pattern=r"^[a-f0-9]{64}$")
     chunks: NonNegativeInt = 0
     encoded: NonNegativeInt = 0
+    cache_hits: NonNegativeInt = 0
     written: NonNegativeInt = 0
     reason: SkipReason | None = None
 

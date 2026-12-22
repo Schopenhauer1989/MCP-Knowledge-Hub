@@ -7,6 +7,7 @@ import pytest
 from mcp_knowledge_hub.application.retrieval import read_evidence
 from mcp_knowledge_hub.bootstrap import Registry
 from mcp_knowledge_hub.interfaces.cli import main
+from mcp_knowledge_hub.observability.events import read_trace
 from tests.test_ingest_cache import profile, search
 
 
@@ -137,6 +138,11 @@ def test_confirmed_partial_publish_retains_prior_and_excludes_new_failure(tmp_pa
         assert search(registry, workspace, "proposal").context == (ref,)
         result = jobs.publish(report.run_id, preview.confirmation)
         assert result.status == "partial"
+        published = next(d for d in result.documents if d.status == "published")
+        trace = read_trace(config.workspace, published.trace_id)
+        assert trace.status == "published"
+        assert any(event.kind == "failed" for event in trace.events)
+        assert trace.events[-1].ingest.version_id == published.version_id
         assert {d.source_key: d.status for d in result.documents} == {
             "prior.txt": "failed",
             "new.pdf": "failed",
