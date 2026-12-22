@@ -1,27 +1,71 @@
 # 15 · 独立使用指南与客户端接入
 
-**独立交付物的范围**　为安装项目的用户提供一份可选的项目使用指南，供 Codex 和 Claude Code 读取。它与 Python 运行包、服务端注册表和 Agent 循环相互独立。服务器不安装、不发现也不执行该指南。这里规定安装与验收，不发布尚未实现的工具。
+[可选指南](../examples/skills/knowledge-hub/SKILL.md)由客户端读取。服务和 Python 包不安装、发现或执行它。两端共用一份正文。先不装指南试用，再按需安装。实测范围见[客户端验收记录](../planning/acceptance-criteria.md#客户端验收记录)。
 
-| 客户端 | 可选的项目级安装位置 | 本地传输 |
-|---|---|---|
-| Codex CLI | `.agents/skills/knowledge-hub/SKILL.md` | Stdio、Streamable HTTP |
-| Claude Code | `.claude/skills/knowledge-hub/SKILL.md` | Stdio、Streamable HTTP |
+## 准备独立目录
 
-两端共享一份指南正文。仅入口命令、所在目录与客户端配置示例按客户端区分。使用者按需安装，不更改其现有配置。正文覆盖安装与 doctor、选择 Profile、导入与同步预览、MCP 接入、检索与回读、查看 Trace、评估和故障定位。支持文件按需加载，不包含开发行为规范。
-
-## 待 CLI 实现后使用的客户端命令
-
-选用与实际启动方式对应的一组命令。同一客户端测试两个传输时使用不同别名以免覆盖。运行前确认命令指向正确环境，HTTP URL 使用实际服务地址。
+在已激活[发行包环境](14-deployment.md#安装发行包)的 Bash 中，从同版源码根目录开始。下例只使用公开样例。外部客户端可能把检索到的内容发送给其模型，接入自己的文档前先确认权限。
 
 ```bash
-codex mcp add knowledge-hub -- knowledge-hub mcp --transport stdio
-claude mcp add --transport stdio knowledge-hub -- knowledge-hub mcp --transport stdio
-
-codex mcp add knowledge-hub-http --url http://127.0.0.1:8000/mcp
-claude mcp add --transport http knowledge-hub-http http://127.0.0.1:8000/mcp
+root=$PWD
+export HUB_CLI="$(command -v knowledge-hub)"
+work=$(mktemp -d)
+mkdir "$work/client"
+cd "$work/client" || exit
+"$HUB_CLI" demo > ../demo.json
+export HUB_WORKSPACE="$(python3 -c 'import json; print(json.load(open("../demo.json"))["workspace"])')"
+(cd "$HUB_WORKSPACE" && "$HUB_CLI" doctor)
 ```
 
-HTTP 如需认证，在用户本地配置注入凭据，不将令牌写入示例。各阶段范围见[客户端验收记录](../planning/acceptance-criteria.md#客户端验收记录)。安装与运行行为按发布时实际客户端再验证。
+Stdio 由客户端启动。若选 Streamable HTTP，先在同一终端运行以下命令。等服务就绪后再连接。按实际打印的地址核对端口，两端都要用同一个令牌。不要把令牌写入文件或对话。
+
+```bash
+export HUB_MCP_TOKEN="$(python3 -c 'import secrets; print(secrets.token_urlsafe())')"
+(cd "$HUB_WORKSPACE" && exec "$HUB_CLI" mcp --transport http --port 18308) &
+server_pid=$!
+```
+
+## 仅本次连接
+
+每次选一个客户端、一种传输。以下示例不写入用户配置。先在终端用 `read -r question` 输入下方查证任务并回车。CLI 需要各自有效的登录。切换工作区时更新环境变量并重启相应客户端与服务。
+
+### Codex CLI
+
+Stdio 用已安装的 CLI 及配置目录的绝对路径。这里用 TOML 单引号字符串，路径不能含单引号。
+
+```bash
+stdio="mcp_servers.knowledge-hub-stdio={command='$HUB_CLI',cwd='$HUB_WORKSPACE',args=['mcp'],required=true}"
+http="mcp_servers.knowledge-hub-http={url='http://127.0.0.1:18308/mcp',bearer_token_env_var='HUB_MCP_TOKEN',required=true}"
+codex exec --ignore-user-config --ephemeral --skip-git-repo-check -s read-only -c "$stdio" "$question"
+```
+
+HTTP 将最后一行的 `"$stdio"` 换为 `"$http"`。
+
+### Claude Code
+
+选择 [Stdio 配置](../examples/clients/claude-stdio.json) 或 [HTTP 配置](../examples/clients/claude-http.json)。Stdio 用位置参数切换到工作区。HTTP 由客户端展开鉴权头中的环境变量。
+
+```bash
+stdio="$root/examples/clients/claude-stdio.json"
+http="$root/examples/clients/claude-http.json"
+claude -p "$question" --strict-mcp-config --mcp-config "$stdio" --no-session-persistence --allowedTools mcp__knowledge-hub-stdio
+```
+
+HTTP 同时换为 `"$http"` 与 `mcp__knowledge-hub-http`。
+
+两个客户端用完 HTTP 后，在原终端执行 `kill "$server_pid"` 并 `unset HUB_MCP_TOKEN`。
+
+## 选装指南
+
+在客户端项目根目录操作。Codex 设 `base=.agents`，Claude Code 设 `base=.claude`。先退出客户端。若目录已存在就停止，保留原文件。
+
+```bash
+guide="$root/examples/skills/knowledge-hub/SKILL.md"
+dest="${base:?}/skills/knowledge-hub"
+mkdir -p "$(dirname "$dest")" && mkdir "$dest" && cp "$guide" "$dest/SKILL.md"
+```
+
+重新启动后，Codex 输入 `$knowledge-hub` 加任务，Claude Code 输入 `/knowledge-hub` 加任务。移除时只对本次新建的副本执行 `cmp "$guide" "$dest/SKILL.md" && rm "$dest/SKILL.md" && rmdir "$dest"`。若已改动，先保留并自行核对。重启客户端后无需更改 MCP 配置。
 
 ## 四格手测
 

@@ -1,0 +1,14 @@
+{
+    "mcpServers": {
+        "knowledge-hub-stdio": {
+            "command": "sh",
+            "args": [
+                "-c",
+                "cd \"$1\" && exec \"$2\" mcp",
+                "sh",
+                "${HUB_WORKSPACE}",
+                "${HUB_CLI}"
+            ]
+        }
+    }
+}
