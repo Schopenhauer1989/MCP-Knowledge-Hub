@@ -47,14 +47,10 @@ def union(chunks: tuple[Chunk, ...]) -> tuple[tuple[SourceRange, ...], str]:
                 continue
             text = text[previous.end - span.start :]
             if previous.block_id == span.block_id:
-                span = SourceRange(
-                    block_id=span.block_id, start=previous.start, end=span.end
-                )
+                span = span.model_copy(update={"start": previous.start})
                 ranges.pop()
             else:
-                span = SourceRange(
-                    block_id=span.block_id, start=previous.end, end=span.end
-                )
+                span = span.model_copy(update={"start": previous.end})
         ranges.append(span)
         parts.append(text)
     return tuple(ranges), "".join(parts)
@@ -106,7 +102,7 @@ def clip_item(item: ContextItem, length: int) -> ContextItem:
     remaining = length
     for span in item.source_ranges:
         end = min(span.start + remaining, span.end)
-        ranges.append(SourceRange(block_id=span.block_id, start=span.start, end=end))
+        ranges.append(span.model_copy(update={"end": end}))
         remaining -= end - span.start
         if not remaining:
             break

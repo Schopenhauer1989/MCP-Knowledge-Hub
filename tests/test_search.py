@@ -473,3 +473,110 @@ def test_trace_show_follows_each_candidate_to_its_first_cutoff(cli, stub_cross_e
     assert kept["chunk_ids"] == [c["chunk_id"]] == result["context"][0]["chunk_ids"]
     assert dropped["chunk_ids"] == [b["chunk_id"]]
     assert dropped["reason"] == "top_k"
+
+
+def test_pdf_citations_preserve_page_and_version_offsets(cli, tmp_path: Path):
+    from tests.pdf import write_pdf
+
+    pdf = tmp_path / "guide.pdf"
+    write_pdf(pdf, "Café", "", "Orbit")
+    report = cli("ingest", str(pdf))
+    result = cli("search", "Orbit")
+    assert result["snapshot_id"] == report["generation"]
+    first, third = sorted(result["context"], key=lambda item: item["text"])
+    assert first["document_version_id"] == third["document_version_id"]
+    for hit, page, start, end in [(first, 1, 0, 4), (third, 3, 6, 11)]:
+        (span,) = hit["source_ranges"]
+        assert (span["page"], span["start"], span["end"]) == (page, start, end)
+        assert hit["text"] == "Café\n\nOrbit"[start:end]
+        assert cli("read", hit["evidence_id"]) == hit
+
+
+def test_image_only_pdf_fails_batch_without_replacing_published_version(cli, tmp_path):
+    from tests.pdf import write_pdf
+
+    corpus = tmp_path / "source"
+    corpus.mkdir()
+    pdf = corpus / "guide.pdf"
+    write_pdf(pdf, "Orbit")
+    published = cli("ingest", str(corpus))
+    write_pdf(pdf, None)
+    (corpus / "extra.txt").write_text("Other")
+    report = cli("ingest", str(corpus), status=1)
+    assert report["status"] == "failed"
+    assert report["error"]["code"] == "no_text_layer"
+    assert report["error"]["stage"] == "load" and not report["error"]["retryable"]
+    result = cli("search", "Orbit")
+    assert result["snapshot_id"] == published["generation"]
+    (item,) = result["context"]
+    assert cli("read", item["evidence_id"])["text"] == "Orbit"
+
+
+def test_static_html_keeps_nested_headings_without_executing_or_fetching(cli):
+    from http.server import BaseHTTPRequestHandler, HTTPServer
+    from threading import Thread
+
+    requests = []
+
+    class Trap(BaseHTTPRequestHandler):
+        def do_GET(self):
+            requests.append(self.path)
+            self.send_response(204)
+            self.end_headers()
+
+    with HTTPServer(("127.0.0.1", 0), Trap) as server:
+        url = f"http://127.0.0.1:{server.server_port}"
+        Path("article.html").write_text(
+            f"""<!doctype html><html><head><title>Hidden</title>
+            <link rel="stylesheet" href="{url}/style"></head>
+            <body><h1>指南🙂</h1>
+            <script>document.write('injected'); fetch('{url}/script')</script>
+            <h2>Caf<em>e&#769;</em></h2>
+            <img src="{url}/image"><p>日本語 &amp; tea</p>
+            <h2>More</h2><p>Next</p></body></html>"""
+        )
+        worker = Thread(target=server.serve_forever, args=(0.01,))
+        worker.start()
+        try:
+            cli("ingest", "article.html")
+        finally:
+            server.shutdown()
+            worker.join()
+    assert not requests
+    result = cli("search", "tea")
+    items = {item["title"]: item for item in result["context"]}
+    assert {title: hit["text"] for title, hit in items.items()} == {
+        "指南🙂": "指南🙂\n",
+        "指南🙂 / Café": "Café\n日本語 & tea\n",
+        "指南🙂 / More": "More\nNext\n",
+    }
+    hit = items["指南🙂 / Café"]
+    assert [(r["start"], r["end"]) for r in hit["source_ranges"]] == [(4, 9), (9, 19)]
+    assert cli("read", hit["evidence_id"]) == hit
+
+
+def test_mixed_directory_publishes_each_format_with_its_own_citation(cli):
+    from tests.pdf import write_pdf
+
+    corpus = Path("corpus")
+    corpus.mkdir()
+    (corpus / "guide.md").write_text("# Heading\nAlpha")
+    (corpus / "notes.txt").write_bytes(b"Bravo\r\n")
+    write_pdf(corpus / "book.PDF", "Charlie")
+    (corpus / "page.htm").write_text("<p>Delta<br>Echo</p>")
+    report = cli("ingest", str(corpus))
+    assert report["status"] == "published" and report["loaded"] == 4
+    versions = set()
+    for source, expected in {
+        "guide.md": "# Heading\nAlpha",
+        "notes.txt": "Bravo\n",
+        "book.PDF": "Charlie",
+        "page.htm": "Delta\nEcho\n",
+    }.items():
+        result = cli("search", expected, "--filter", f"source_key={source}")
+        assert result["snapshot_id"] == report["generation"]
+        (hit,) = result["context"]
+        assert hit["text"] == expected
+        assert cli("read", hit["evidence_id"]) == hit
+        versions.add(hit["document_version_id"])
+    assert len(versions) == 4

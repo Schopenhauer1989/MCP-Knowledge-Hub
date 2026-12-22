@@ -1,7 +1,7 @@
 import re
 from hashlib import sha256
 
-from ..contracts import ContractError, SourceRange, TraceEvent
+from ..contracts import ContractError, TraceEvent
 from ..contracts.execution import RERANK_ERRORS
 
 _CREDENTIAL = re.compile(
@@ -95,7 +95,7 @@ def safe_event(event: TraceEvent) -> TraceEvent:
         incomplete=event.incomplete,
         query_length=event.query_length,
         source_ranges=tuple(
-            SourceRange(block_id=identifier(r.block_id), start=r.start, end=r.end)
+            r.model_copy(update={"block_id": identifier(r.block_id)})
             for r in event.source_ranges
         ),
     )

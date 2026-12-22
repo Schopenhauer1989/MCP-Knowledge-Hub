@@ -15,6 +15,7 @@ from ..contracts import (
     EmbeddingVector,
     ExecutionContext,
 )
+from ..contracts.documents import NoTextLayer
 from ..contracts.embedding import ModelUnavailable
 from ..contracts.execution import IngestProgress, SkipReason
 from ..contracts.storage import (
@@ -73,6 +74,8 @@ def _failure(exc: Exception, stage: str, context: ExecutionContext) -> ContractE
             code, message = "MODEL_UNAVAILABLE", str(exc)
         case ParentConflict():
             code, message = "PARENT_CONFLICT", "Active snapshot changed during ingest"
+        case NoTextLayer():
+            code, message = "no_text_layer", "PDF has no extractable text layer"
         case UnicodeDecodeError():
             code, message = "INVALID_ENCODING", "Expected UTF-8 input"
         case FileNotFoundError():

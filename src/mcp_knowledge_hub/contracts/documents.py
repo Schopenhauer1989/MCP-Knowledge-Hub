@@ -7,6 +7,10 @@ from pydantic import Field, PositiveInt, StrictInt, model_validator
 from .base import Contract, FrozenJson, FrozenMap
 
 
+class NoTextLayer(ValueError):
+    pass
+
+
 class Document(Contract):
     id: str
     collection_id: str
@@ -35,6 +39,7 @@ class TextRange(Contract):
 
 class SourceRange(TextRange):
     block_id: str
+    page: PositiveInt | None = None
 
 
 class DocumentBlock(Contract):
@@ -69,11 +74,16 @@ class DocumentVersion(Contract):
         return self
 
     def read_ranges(self, ranges: tuple[SourceRange, ...]) -> tuple[str, ...]:
-        blocks = {block.block_id: block.range for block in self.blocks}
+        blocks = {block.block_id: block for block in self.blocks}
         parts = []
         for span in ranges:
             block = blocks.get(span.block_id)
-            if block is None or span.start < block.start or span.end > block.end:
+            if (
+                block is None
+                or span.page != block.page
+                or span.start < block.range.start
+                or span.end > block.range.end
+            ):
                 raise ValueError("range outside referenced block")
             parts.append(span.read(self.normalized_text))
         return tuple(parts)

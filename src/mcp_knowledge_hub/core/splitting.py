@@ -126,6 +126,7 @@ class Splitter:
             end = self._window_end(text, start, end, context, boundary)
             span = SourceRange(
                 block_id=block.block_id,
+                page=block.page,
                 start=block.range.start + start,
                 end=block.range.start + end,
             )
@@ -159,7 +160,11 @@ class Splitter:
         body = prefix = ""
         for block in version.blocks:
             text = block.range.read(source)
-            new_section = path != block.heading_path or block.kind == "heading"
+            new_section = (
+                path != block.heading_path
+                or block.kind == "heading"
+                or (bool(pending) and pending[-1].page != block.page)
+            )
             if pending and (new_section or not self._fits(prefix + body + text)):
                 yield _Piece(tuple(pending), path, prefix)
                 prefix = self._prefix(block)
@@ -176,6 +181,7 @@ class Splitter:
             pending.append(
                 SourceRange(
                     block_id=block.block_id,
+                    page=block.page,
                     start=block.range.start,
                     end=block.range.end,
                 )

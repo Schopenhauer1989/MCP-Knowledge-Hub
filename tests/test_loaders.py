@@ -138,9 +138,9 @@ def test_source_key_is_relative_to_its_own_root(tmp_path: Path):
 
 
 def test_unsupported_source_cannot_be_versioned_as_plain_text(tmp_path: Path):
-    (tmp_path / "page.html").write_bytes(b"<p>text</p>")
+    (tmp_path / "page.xml").write_bytes(b"<p>text</p>")
     with pytest.raises(ValueError, match="unsupported"):
-        Loader(collection_id="demo", source_root=tmp_path).load("page.html")
+        Loader(collection_id="demo", source_root=tmp_path).load("page.xml")
 
 
 def test_link_definition_is_separate_from_setext_heading(tmp_path: Path):
