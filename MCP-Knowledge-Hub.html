@@ -72,6 +72,8 @@ li:has(>input[type=checkbox]){list-style:none}li>input[type=checkbox]{margin-rig
 <div class="group">表格索引</div>
 <a href="#page40">任务总表</a>
 <a href="#page41">决策与任务映射</a>
+<div class="group">里程碑验收</div>
+<a href="#page42">M3 复审补充验证</a>
 </nav><nav id="hits" hidden></nav></aside>
 <main><header><button id="menu">目录</button><span id="current">使用总览</span><a href="#page0">首页</a><a href="#page4">验收矩阵</a></header>
 <article id="page0" data-name="使用总览"><div class="eyebrow">阅读指南　 /　 README.md</div>
@@ -148,7 +150,7 @@ li:has(>input[type=checkbox]){list-style:none}li>input[type=checkbox]{margin-rig
 </table></div>
 <h2 id="page0-本地检查">本地检查</h2>
 <p>安装 uv 和 GNU Make 后，在仓库根目录运行 <code>make check</code>。uv 根据 <a href=".python-version"><code>.python-version</code></a> 选择解释器，按 <code>uv.lock</code> 准备项目环境。首次安装需要包索引或本地缓存，依赖就绪后可用 <code>UV_OFFLINE=1 make check</code> 复跑。单独运行测试可用 <code>uv run --locked pytest -q tests/test_evidence.py</code>。无需激活其他项目的 Python 环境。</p>
-<p>用 <code>uv run --locked python -m tools.progress M2 summary</code> 查看里程碑完成数、未完成任务和证据路径。将 M2 替换为目标里程碑编号。</p>
+<p>用 <code>uv run --locked python -m tools.progress M2 summary</code> 查看工单进度、<a href="docs/agents/issue-tracker.md#milestone-acceptance">里程碑验收</a>覆盖的提交和发行缺口。将 M2 替换为目标里程碑编号。</p>
 <p>修改手册收录的 Markdown、样例或 CSV 后，运行 <code>make docs</code> 并提交更新的 HTML。<code>make check</code> 包含只读的 <code>make check-docs</code>。通过 <code>tools.progress</code> 更新任务状态时，手册随任务表一起刷新。</p>
 <p>离线手册复用与 Mermaid 源码匹配的 SVG。流程图变更后，手册会显示新源码，直到补上对应的 SVG。</p>
 <h2 id="page0-样例评分">样例评分</h2>
@@ -666,7 +668,7 @@ li:has(>input[type=checkbox]){list-style:none}li>input[type=checkbox]{margin-rig
 <footer><span>←　<a href="#page2">里程碑与演示出口</a></span><span><a href="#page4">验收矩阵</a>　→</span></footer></article>
 <article id="page4" data-name="验收矩阵"><div class="eyebrow">阅读指南　 /　 planning/acceptance-criteria.md</div>
 <h1 id="page4-验收矩阵">验收矩阵</h1>
-<p>共 19 个跨任务场景，状态均为<strong>待项目实现后验证</strong>。可单独运行的评分样例只覆盖 AC13 的部分计算。逐任务的细化条件见 <a href="#page40">任务表</a>。</p>
+<p>下表定义跨任务场景及通过条件。用<a href="#page0-本地检查">里程碑摘要</a>查集成验收版本和<a href="#page40">任务表</a>中的逐项证据。发行条件还需核对<a href="#page4-客户端验收记录">客户端</a>和<a href="#page4-模型验收记录">模型</a>的实测记录。评分样例仅覆盖 AC13 的部分计算。</p>
 <div class="table"><table>
 <thead>
 <tr>
@@ -3167,7 +3169,7 @@ PYTHON
 </table></div>
 <h2 id="page27-公共契约回归">公共契约回归</h2>
 <p>新增支持某项能力的实现时，把它加入该能力的参数化契约测试。用相同输入检查实例的能力声明和实际输出，预期值独立于插件实现。参见 <a href="tests/test_stages.py"><code>test_uppercase_capability_contract</code></a>。</p>
-<p>常规检查允许跳过未安装的可选分词器。CI 另跑 <code>make check-tokenizers</code>，按锁文件安装 <code>zh</code>、<code>ja</code> 扩展并执行<a href="tests/test_sparse.py">稀疏检索测试</a>。分词器契约未收集、漏选或跳过都会使专项检查失败。</p>
+<p>CI 在准备依赖后通过 <a href="tools/ci-offline.sh">ci-offline.sh</a> 运行常规和分词器检查。Linux 网络命名空间仅启用回环接口，保留本地 HTTP 和进程间通信。常规检查允许跳过未安装的可选分词器。CI 另跑 <code>make check-tokenizers</code>，按锁文件安装 <code>zh</code>、<code>ja</code> 扩展并执行<a href="tests/test_sparse.py">稀疏检索测试</a>。分词器契约未收集、漏选或跳过都会使专项检查失败。</p>
 <p>在 <code>contracts.__all__</code> 导出新 DTO 时，向<a href="tests/test_roundtrip.py">往返样本</a>添加一条固定 JSON 输入。检查会核对样本覆盖范围，并用严格模式读写每个 DTO。字典和数组字段应覆盖嵌套写入失败，JSON 输出保持对象和数组格式。跨对象约束用成对样本验证，例如<a href="tests/test_evidence.py">同一引用 ID 不能指向两个集合或版本</a>。</p>
 <h2 id="page27-脱敏回归">脱敏回归</h2>
 <p>使用<a href="tests/redaction.py">公共测试工具</a>注入合成哨兵。只使用测试值，避免将真实凭据写入用例或失败日志。</p>
@@ -3808,7 +3810,37 @@ print(json.dumps(observed, indent=2))
 <tr><td>R56</td><td>用户反馈</td><td>GitHub 上提供可复现样例与自愿反馈模板，脱敏诊断由用户决定分享</td><td>docs/14-deployment.md</td><td>M6-09</td><td>planning/tasks/M6-release.md#m6-09</td><td>阻断项无失败，未做真实验证的功能不能宣称已支持，不自动发布或上传诊断</td></tr>
 <tr><td>R57</td><td>规格交付</td><td>模块规格、里程碑、任务依赖、验收与决策索引可以相互查找</td><td>docs/16-development-roadmap.md</td><td>M6-09</td><td>planning/tasks/M6-release.md#m6-09</td><td>阻断项无失败，未做真实验证的功能不能宣称已支持，不自动发布或上传诊断</td></tr>
 </tbody></table></div>
-<footer><span>←　<a href="#page40">任务总表</a></span><span></span></footer></article>
+<footer><span>←　<a href="#page40">任务总表</a></span><span><a href="#page42">M3 复审补充验证</a>　→</span></footer></article>
+<article id="page42" data-name="M3 复审补充验证"><div class="eyebrow">里程碑验收　 /　 docs/verification/M3-review.md</div>
+<h1 id="page42-m3-09-验收记录">M3-09 验收记录</h1>
+<p>Verified-HEAD: db108f53497e2e314b98afff1e5f1b35c8a478a1</p>
+<p>验证开始于 2026-12-22T08:44:59+00:00。Linux 6.6.87.2-microsoft-standard-WSL2 x86_64，Python 3.13.14，uv 0.12.1 (x86_64-unknown-linux-gnu)。</p>
+<p>anyio 4.16.0，chromadb 1.5.9，httpx 0.29.0，httpx-sse 0.4.3，markdown-it-py 4.2.0，mcp 1.30.0，numpy 2.5.5，onnxruntime 1.32.0，portalocker 3.2.0，pydantic 2.14.4，pypdf 6.21.4，pyyaml 6.0.5，tokenizers 0.23.3，hub-stage-fixture 1.0.0，pyright 1.1.414，pytest 9.2.0，ruff 0.17.8，types-pyyaml 6.0.12.20261220。</p>
+<h2 id="page42-自动检查">自动检查</h2>
+<ul>
+<li><code>make check</code> 通过。653 passed, 2 skipped。</li>
+<li><code>make check-tokenizers</code> 通过。15 passed, 0 skipped。jieba 0.42.1，sudachipy 0.7.0，sudachidict-core 20261015。</li>
+<li><code>make check-embedding-offline</code> 通过。70 passed, 0 skipped。重排 <code>cross-encoder/ms-marco-MiniLM-L6-v2@233902d25c440f23af6f7d6e94d2946bac0bee0a batch_size=2 duration_ms=317.25 output=cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc,bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb,aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa</code>。</li>
+</ul>
+<h2 id="page42-m3-复审补充验证">M3 复审补充验证</h2>
+<p>2026-12-22（日本时间）。本记录补充 <a href="docs/verification/M3-09.md">M3-09</a> 及相关历史验收，不改动原记录。以 e7f5a75 为基线，修复范围见 <code>git log --oneline e7f5a75..db108f5</code>。</p>
+<h3 id="page42-复现环境和命令">复现环境和命令</h3>
+<p>使用临时工作区、持久化 Chroma 或内存存储，向量来源为 fixed-vector 替身、缓存的本地 BGE 或 HTTPX MockTransport。云端模型均使用合成凭据和断网 HTTP Fixture。以下命令可从仓库根目录复查相关场景。</p>
+<pre><code class="language-sh">unshare -Urn env UV_OFFLINE=1 uv run --locked pytest -q -m 'not remote' tests/test_sync.py tests/test_ingest_cache.py tests/test_recovery.py tests/test_jobs.py
+unshare -Urn env UV_OFFLINE=1 uv run --locked pytest -q -m 'not remote' tests/test_provider_matrix.py tests/test_chat.py tests/test_remote_retrieval.py tests/test_llm_rerank.py
+</code></pre>
+<h3 id="page42-观察和结论">观察和结论</h3>
+<ul>
+<li>M3-04、M3-07、M3-08 · <a href="tests/test_sync.py">检索撤权</a>。原先删除后模拟 LLM 仍收到 atlas，根事件为成功。修复后在搜索或重排开始时同步删除，发送的提示为零，根事件为失败。四个请求占满重排资源时，第五个请求排队后撤权，释放资源后仅前四个请求发出，允许降级也返回 EVIDENCE_UNAVAILABLE。上下文完成时撤权，根事件同样为失败。根事件已发出后撤权，交付检查拦截响应并追加失败事件。四个时点回读 Trace 均以失败结束。</li>
+<li>M3-06 · <a href="tests/test_ingest_cache.py">缓存与向量空间</a>。未知修订的两次嵌套导入原先会共享临时向量。修复后每次导入两份相同文本，各编码一次、命中一次。已发布文档的 Trace 可核对各自命中数。另以两个目录各 120 次重复的 hello 加空格建库，BGE 各写一条。删除未选目录中的原文件后切至远端 Fixture，旧行为超出 512 码点上限。修复后按存储的版本重切两份文档，共写四条，Dense 与 BM25 均命中，两个版本可按引用回读。</li>
+<li>M3-07、M3-08 · <a href="tests/test_sync.py">同步清理</a>与<a href="tests/test_recovery.py">崩溃恢复</a>。无效 UTF-8 导致同步失败，原引用仍可读。重开工作区并成功更新两次后，原引用按保留窗口失效。普通导入在四处中断后仍按提交状态恢复。两组崩溃用例复用同一启动器。</li>
+<li>M3-09 · <a href="tests/test_jobs.py">任务恢复</a>。仅更新分词器后暂存首个文件并取消。另一个待处理文件变更时拒绝恢复，任务和检查点不变，恢复原内容后可发布。确认部分发布后，已暂存文档的原 Trace 追加 published，仍能看到早先失败。选中文档和保留文档共享两次额外尝试。保留项一次 429 后可发布，选中项一次 429 加保留项两次 429 则以 RATE_LIMITED 失败。</li>
+<li>M3-02、M3-03、M3-04、M3-05 · <a href="tests/test_chat.py">生成契约</a>与<a href="tests/test_provider_matrix.py">替换矩阵</a>。非法端口此前可绕过配置检查，现按 endpoint 字段拒绝。四类适配器将残余 InvalidURL 映射为不可重试的 REQUEST_REJECTED。鉴权、部署与输出预算字段由适配器映射。向量与重排错误使用共享哨兵检查字符串、对象表示、JSON 和相关终态事件。矩阵的四个本地用例使用共享 local_model 配置，全部 13 个矩阵用例通过。</li>
+</ul>
+<h3 id="page42-限制">限制</h3>
+<p>本地模型仅验证已缓存修订。未调用付费服务或外部端点，四个生成后端、远端 Embedding 与 LLM 重排的 Live 状态仍按 <a href="docs/verification/M3-05.md">M3-05</a> 单列。撤权不能收回已发出的请求。恢复测试覆盖进程中断，未模拟断电。</p>
+
+<footer><span>←　<a href="#page41">决策与任务映射</a></span><span></span></footer></article>
 </main>
 <script>
 const $=id=>document.getElementById(id),pages=[...document.querySelectorAll('article')],links=[...document.querySelectorAll('#links a')],idx=[],query=$('find');

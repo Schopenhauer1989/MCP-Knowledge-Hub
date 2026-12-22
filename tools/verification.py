@@ -134,8 +134,19 @@ def check_label(target: str) -> str:
 
 
 def verify(root: Path, task: str, *, checks: list[str], manual: Path | None) -> str:
+    return verify_observations(
+        root, task, checks=checks, observations=manual_section(task, manual)
+    )
+
+
+def verify_observations(
+    root: Path,
+    task: str,
+    *,
+    checks: list[str],
+    observations: str,
+) -> str:
     targets = check_targets(checks)
-    observations = manual_section(task, manual)
     head = clean_head(root)
     started = datetime.now(UTC).isoformat(timespec="seconds")
     dependencies = versions(root)

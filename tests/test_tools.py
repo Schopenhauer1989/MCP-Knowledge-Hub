@@ -702,3 +702,105 @@ def test_extra_commit_content_requires_full_reverification(tmp_path, prepared_ch
     assert "extra" in git("diff", "--name-only", "HEAD^", "HEAD")
     checked = run("check.sh")
     assert checked.returncode == 0 and "unstructured" in checked.stderr
+
+
+def test_milestone_accept_requires_every_ticket_before_checks(
+    tmp_path, verification_repo
+):
+    head = verification_repo("rev-parse", "HEAD")
+    result = run_tool(tmp_path, "progress", "M0", "accept", "--all")
+    assert result.returncode != 0
+    assert "M0-01, M0-02" in result.stderr
+    assert "PRIVATE-CONTENT" not in result.stderr
+    assert verification_repo("rev-parse", "HEAD") == head
+    assert verification_repo("status", "--porcelain") == ""
+
+
+@pytest.fixture
+def completed_milestone(tmp_path, handbook_repo):
+    git = handbook_repo
+    path = tmp_path / SHEET
+    path.write_text(path.read_text().replace('M0-01,"unchanged",,待开发,\n', ""))
+    path = tmp_path / MILESTONE
+    path.write_text("## M0-02" + path.read_text().rsplit("## M0-02", 1)[1])
+    review = tmp_path / "docs/verification/M0-review.md"
+    review.parent.mkdir(parents=True)
+    review.write_text("## 复审\n\n独立复查结果。\n")
+    (tmp_path / handbook.MATRIX).write_text(
+        "# 验收矩阵\n\n**完整首版缺口**　Live 未验证。\n"
+    )
+    assert run_tool(tmp_path, "handbook").returncode == 0
+    git("add", ".")
+    git("commit", "-qm", "add review")
+    result = progress(tmp_path, *acceptance_args(tmp_path, git))
+    assert result.returncode == 0, result.stderr
+    return git
+
+
+def test_milestone_accept_records_integrated_commit_and_distinct_release_gap(
+    tmp_path, completed_milestone
+):
+    git = completed_milestone
+    head = git("rev-parse", "HEAD")
+    report = run_tool(tmp_path, "progress", "M0", "summary")
+    assert "里程碑待验收" in report.stdout
+    assert "M0-review.md" in report.stdout and "Live 未验证" in report.stdout
+    args = ("progress", "M0", "accept", "--all")
+    preview = run_tool(tmp_path, *args, "--dry-run")
+    assert preview.returncode == 0, preview.stderr
+    assert head in preview.stdout and git("status", "--porcelain") == ""
+    result = run_tool(tmp_path, *args)
+    assert result.returncode == 0, result.stderr
+    path = f"docs/verification/M0/{head}.md"
+    assert git("rev-parse", "HEAD^") == head
+    assert set(git("diff", "--name-only", head).splitlines()) == {
+        path,
+        str(handbook.OUTPUT),
+    }
+    assert git("status", "--porcelain") == ""
+    proof = (tmp_path / path).read_text()
+    assert f"Verified-HEAD: {head}" in proof
+    assert "M0-review.md" in proof and "M0-02.md" in proof
+    assert proof.count("`make ") == 3
+    assert "待填写" not in proof and "PRIVATE-CONTENT" not in proof
+    report = run_tool(tmp_path, "progress", "M0", "summary")
+    assert path in report.stdout and "Live 未验证" in report.stdout
+    assert "里程碑待验收" not in report.stdout
+    assert run_tool(tmp_path, "handbook", "--check").returncode == 0
+    html = (tmp_path / handbook.OUTPUT).read_text()
+    assert path in html and "独立复查结果" in html
+
+    evidence = tmp_path / path
+    evidence.write_text(
+        proof.replace(f"Verified-HEAD: {head}", "Verified-HEAD: altered")
+    )
+    invalid = run_tool(tmp_path, "progress", "M0", "summary")
+    assert invalid.returncode != 0 and "Verified-HEAD" in invalid.stderr
+    assert run_tool(tmp_path, "handbook").returncode != 0
+
+
+def test_milestone_requires_review_and_all_checks(tmp_path, completed_milestone):
+    git = completed_milestone
+    review = tmp_path / "docs/verification/M0-review.md"
+    review.write_text("   \n")
+    assert run_tool(tmp_path, "handbook").returncode == 0
+    git("commit", "-am", "empty review")
+    for flags in ((), ("--all",), ("--all", "--ticket-items", "1")):
+        rejected = run_tool(tmp_path, "progress", "M0", "accept", *flags)
+        assert rejected.returncode != 0
+        assert "PRIVATE-CONTENT" not in rejected.stderr
+        assert git("status", "--porcelain") == ""
+    review.unlink()
+    assert run_tool(tmp_path, "handbook").returncode == 0
+    git("commit", "-am", "no review")
+    head = git("rev-parse", "HEAD")
+    rejected = run_tool(tmp_path, "progress", "M0", "accept", "--all")
+    assert rejected.returncode != 0 and "--manual" in rejected.stderr
+    accepted = run_tool(
+        tmp_path, "progress", "M0", "accept", "--all", "--manual", "proof.md"
+    )
+    assert accepted.returncode == 0, accepted.stderr
+    assert (
+        "通过。仅验证本地示例。"
+        in (tmp_path / f"docs/verification/M0/{head}.md").read_text()
+    )

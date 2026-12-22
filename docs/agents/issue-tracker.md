@@ -62,6 +62,14 @@ After recording, the helper calls the check script again. It validates the track
 
 **For separate verification**, `TASK verify` accepts the same checks and optional `--manual`. It prints a report or creates a new file with `--evidence PATH`. To record previously reviewed evidence, use `TASK completed --commits HASH[,HASH...] --evidence PATH` with any remaining verified items and commit the tracker update separately. In a Git checkout completion requires the evidence to match HEAD. Source archives only validate historical commit formats.
 
+## Milestone acceptance
+
+After all tickets are complete, review the combined changes and fix findings on the integration branch. For each interaction spanning tickets, check the shared scenario on the combined result at the confirmed public boundaries. Record the observed outcome once and link it from the participating tickets when needed.
+
+Run `uv run --locked python -m tools.progress M3 accept --all` from the clean reviewed checkout, substituting the target milestone. Supply redacted review observations with `--manual PATH` unless the review is already filed at `docs/verification/M3-review.md`. Use `--dry-run` to run checks and preview the evidence. The command runs the [CI suites](../13-testing.md#公共契约回归) with cached models and commits the versioned report and handbook. Existing ticket evidence stays intact.
+
+Use `M3 summary` to inspect accepted versions. Each record covers its own verified commit. Consult the [acceptance matrix](../../planning/acceptance-criteria.md) separately for release requirements and unverified Live services.
+
 ## Wayfinding
 
 - Keep the map at `.scratch/<effort>/map.md` and one child ticket per file under `.scratch/<effort>/issues/`.

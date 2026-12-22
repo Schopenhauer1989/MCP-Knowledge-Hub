@@ -7,11 +7,12 @@ from io import StringIO
 from pathlib import Path
 from urllib.parse import unquote, urlsplit
 
+from .. import milestones
 from ..issue_tracker import PROGRESS, SHEET, task_rows
 
 OUTPUT = Path("MCP-Knowledge-Hub.html")
 TEMPLATE = Path("tools/handbook/template.html")
-MATRIX = Path("planning/acceptance-criteria.md")
+MATRIX = milestones.MATRIX
 DECISIONS = Path("planning/decision-record.md")
 MAPPING = Path("planning/traceability.csv")
 TITLES = {
@@ -46,7 +47,7 @@ COLUMNS = {
 }
 
 
-def contents(root: Path) -> dict[Path, str]:
+def contents(root: Path, updates: dict[Path, str] | None = None) -> dict[Path, str]:
     groups = {
         "阅读指南": [
             Path("README.md"),
@@ -78,6 +79,7 @@ def contents(root: Path) -> dict[Path, str]:
             )
         ],
         "表格索引": [SHEET, MAPPING],
+        "里程碑验收": milestones.records(root, updates or {}),
     }
     return {path: group for group, paths in groups.items() for path in paths}
 
@@ -189,7 +191,7 @@ def statistics(sources: dict[Path, str], pages: dict[Path, str]) -> str:
 
 
 def build(root: Path, updates: dict[Path, str] | None = None) -> str:
-    groups = contents(root)
+    groups = contents(root, updates)
     pages = {path: f"page{i}" for i, path in enumerate(groups)}
     sources = {}
     titles = {}
@@ -206,6 +208,13 @@ def build(root: Path, updates: dict[Path, str] | None = None) -> str:
             if path.suffix == ".md" and path.parent.name != "corpus"
             else path.name
         )
+        if path.is_relative_to(milestones.EVIDENCE):
+            milestones.validate_report(path, text)
+            title = (
+                path.stem.removesuffix("-review") + " 复审补充验证"
+                if path.parent == milestones.EVIDENCE
+                else f"{path.parent.name} 验收 · {path.stem[:12]}"
+            )
         titles[path] = escape(TITLES.get(path, title))
 
     links = [f'<a href="#{pages[p]}">{titles[p]}</a>' for p in pages]

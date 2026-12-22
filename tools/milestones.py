@@ -1,0 +1,93 @@
+import os
+import re
+from collections.abc import Iterable
+from pathlib import Path
+
+from .verification import (
+    CI_EXTRA_CHECKS,
+    check_label,
+    manual_section,
+    report_title,
+    verified_heads,
+)
+
+EVIDENCE = Path("docs/verification")
+MATRIX = Path("planning/acceptance-criteria.md")
+
+
+def records(root: Path, additions: Iterable[Path] = ()) -> list[Path]:
+    directory = root / EVIDENCE
+    paths = set(directory.glob("M*-review.md")) | set(directory.glob("M*/*.md"))
+    paths.update(path for path in additions if path.is_relative_to(directory))
+    result = []
+    for path in sorted(paths):
+        relative = path.relative_to(directory).as_posix()
+        if re.fullmatch(r"M[0-9]+-review\.md", relative):
+            if path.resolve() != path:
+                raise ValueError(f"unsafe review path: {path}")
+        elif re.fullmatch(r"M[0-9]+/[^/]+\.md", relative):
+            if path.resolve() != path or not re.fullmatch(r"[0-9a-f]{40}", path.stem):
+                raise ValueError(f"invalid milestone evidence path: {path}")
+        else:
+            continue
+        result.append(path.relative_to(root))
+    return result
+
+
+def validate_report(path: Path, text: str) -> None:
+    if path.parent == EVIDENCE:
+        return
+    if (
+        not text.startswith(report_title(path.parent.name) + "\n")
+        or verified_heads(text) != [path.stem]
+        or not all(
+            check_label(target) in text for target in ("check", *CI_EXTRA_CHECKS)
+        )
+    ):
+        raise ValueError(
+            f"{path}: expected matching Verified-HEAD and full CI evidence"
+        )
+
+
+def observations(
+    root: Path, milestone: str, rows: list[dict[str, str]], manual: Path | None
+) -> str:
+    review = EVIDENCE / f"{milestone}-review.md"
+    links = [(row["id"], Path(row["evidence"])) for row in rows]
+    if review in records(root):
+        if not (root / review).read_text(encoding="utf-8").strip():
+            raise ValueError(f"empty review: {review}")
+        links.append(("复审补充验证", review))
+    elif not manual:
+        raise ValueError("provide reviewed integration observations with --manual")
+    lines = ["## 集成验收", "", "本次验收覆盖以下工单及集成修复。", ""]
+    for name, target in links:
+        lines.append(f"- [{name}]({os.path.relpath(target, EVIDENCE / milestone)})")
+    if (root / MATRIX).is_file():
+        lines.extend(
+            [
+                "",
+                f"发行条件另见[验收矩阵]({os.path.relpath(MATRIX, EVIDENCE / milestone)})。",
+            ]
+        )
+    if manual:
+        lines.extend(["", manual_section(milestone, manual)])
+    return "\n".join(lines)
+
+
+def summary_lines(root: Path, milestone: str) -> Iterable[str]:
+    reports = [path for path in records(root) if path.parent == EVIDENCE / milestone]
+    if not reports:
+        yield "里程碑待验收"
+    for path in reports:
+        validate_report(path, (root / path).read_text(encoding="utf-8"))
+        yield f"里程碑验收版本 {path.stem[:12]}  {path}"
+    review = EVIDENCE / f"{milestone}-review.md"
+    if (root / review).is_file():
+        yield f"复审补充验证  {review}"
+    matrix = root / MATRIX
+    if matrix.is_file():
+        yield f"发行条件另见 {MATRIX}"
+        for line in matrix.read_text(encoding="utf-8").splitlines():
+            if line.startswith("**完整首版缺口**"):
+                yield re.sub(r"\[([^]]+)\]\([^)]+\)", r"\1", line.replace("**", ""))

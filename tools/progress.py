@@ -8,7 +8,7 @@ from io import StringIO
 from pathlib import Path
 from tempfile import NamedTemporaryFile
 
-from . import handbook
+from . import handbook, milestones
 from .acceptance import commit_acceptance, prepare_hooks, reviewed_head
 from .issue_tracker import (
     PROGRESS,
@@ -31,6 +31,7 @@ from .verification import (
     current_head,
     verified_heads,
     verify,
+    verify_observations,
 )
 
 
@@ -200,13 +201,19 @@ def propose(
     changes = {path: text for path, text in changes.items() if files[path] != text}
     if changes and progress == "completed" and proof is None:
         check_verified_head(root, evidence)
+    refresh_handbook(root, files, changes)
+    return changes
+
+
+def refresh_handbook(
+    root: Path, files: dict[Path, str], changes: dict[Path, str]
+) -> None:
     if changes and (root / handbook.TEMPLATE).is_file():
         output = root / handbook.OUTPUT
         files[output] = handbook.checked_content(root, files)
         updated = handbook.build(root, files | changes)
         if updated != files[output]:
             changes[output] = updated
-    return changes
 
 
 def replace(path: Path, text: str) -> None:
@@ -339,7 +346,9 @@ def accept(root: Path, files: dict[Path, str], args: argparse.Namespace) -> None
     print(f"{args.task} completed in {current_head(root)}")
 
 
-def summary(root: Path, files: dict[Path, str], milestone: str) -> None:
+def milestone_rows(
+    root: Path, files: dict[Path, str], milestone: str
+) -> list[dict[str, str]]:
     rows = [
         row
         for row in check_tracker(root, files)
@@ -347,8 +356,16 @@ def summary(root: Path, files: dict[Path, str], milestone: str) -> None:
     ]
     if not rows:
         raise ValueError(f"unknown milestone {milestone!r}, expected e.g. M2")
+    return rows
+
+
+def summary(root: Path, files: dict[Path, str], milestone: str) -> None:
+    rows = milestone_rows(root, files, milestone)
     done = sum(row["status"] == PROGRESS["completed"] for row in rows)
     print(f"{milestone}  已完成 {done}/{len(rows)}  未完成 {len(rows) - done}")
+    if done == len(rows):
+        for line in milestones.summary_lines(root, milestone):
+            print(line)
     for row in rows:
         title = " ".join(row.get("title", "").split())
         print(
@@ -356,11 +373,45 @@ def summary(root: Path, files: dict[Path, str], milestone: str) -> None:
         )
 
 
+def accept_milestone(
+    root: Path, files: dict[Path, str], args: argparse.Namespace
+) -> None:
+    rows = milestone_rows(root, files, args.task)
+    pending = [row["id"] for row in rows if row["status"] != PROGRESS["completed"]]
+    if pending:
+        raise ValueError("incomplete tasks: " + ", ".join(pending))
+    if (
+        not args.all
+        or args.ticket_items
+        or args.milestone_items
+        or any(
+            option is not None
+            for option in (args.commits, args.evidence, args.prepare, args.from_report)
+        )
+    ):
+        raise ValueError("use MILESTONE accept --all [--manual PATH] [--dry-run]")
+    head = clean_head(root)
+    proof = new_evidence(root, f"{milestones.EVIDENCE}/{args.task}/{head}.md")
+    notes = milestones.observations(root, args.task, rows, args.manual)
+    draft = verify_observations(root, args.task, checks=args.checks, observations=notes)
+    if clean_head(root) != head or verified_heads(draft) != [head]:
+        raise ValueError("Verified-HEAD must match the current HEAD")
+    changes = {proof: draft}
+    refresh_handbook(root, files, changes)
+    if args.dry_run:
+        preview(root, files, changes)
+        return
+    apply(root, files, changes, acceptance=(args.task, head, proof))
+    print(f"{args.task} accepted at {head}  {proof.relative_to(root)}")
+
+
 def main() -> None:
     parser = argparse.ArgumentParser(
         description="Use M2 summary for milestone progress, TASK list for checklists, verify for evidence or accept to verify and commit completion"
     )
-    parser.add_argument("task", help="task ID (M0-05) or milestone ID for summary (M2)")
+    parser.add_argument(
+        "task", help="task ID (M0-05) or milestone ID for summary or accept --all (M2)"
+    )
     parser.add_argument(
         "progress", choices=[*PROGRESS, "list", "summary", "verify", "accept"]
     )
@@ -441,6 +492,9 @@ def main() -> None:
     root = Path.cwd()
     files = tracker_files(root)
     if args.progress == "accept":
+        if re.fullmatch(r"M[0-9]+", args.task):
+            accept_milestone(root, files, args)
+            return
         accept(root, files, args)
         return
     if args.progress == "verify":
