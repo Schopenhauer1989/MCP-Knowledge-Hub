@@ -1,5 +1,4 @@
 import { Evaluation } from "./Evaluation"
-import { ChartNoAxesCombined } from "lucide-react"
 import { Documents } from "./Documents"
 import { Ingestion } from "./Ingestion"
 import "./style.css"
@@ -8,7 +7,17 @@ import { Playground } from "./Playground"
 import { TraceDetail } from "./TraceDetail"
 import { useEffect, useState } from "react"
 import { createRoot } from "react-dom/client"
-import { Library, Import, Boxes, Layers, LayoutDashboard, Monitor, Search, Activity } from "lucide-react"
+import {
+  ChartNoAxesCombined,
+  Library,
+  Import,
+  Boxes,
+  Layers,
+  LayoutDashboard,
+  Monitor,
+  Search,
+  Activity,
+} from "lucide-react"
 import { Overview } from "./Overview"
 import { Components } from "./Components"
 import { Notice, useResource, type Schema } from "./resource"

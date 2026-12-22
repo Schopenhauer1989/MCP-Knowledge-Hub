@@ -65,11 +65,13 @@ export function Components({ compact = false }: { compact?: boolean }) {
             {!item.capabilities.length && "未声明"}
             <h3>参数摘要</h3>
             {Object.keys(item.parameters ?? {}).length ? <Fields values={item.parameters} /> : "无参数"}
-            {Object.keys(item.metrics ?? {}).length > 0 && (
+            {Object.keys(item.metrics ?? {}).length > 0 ? (
               <>
                 <h3>运行指标</h3>
                 <Fields values={item.metrics} schema={item.display_schema} />
               </>
+            ) : (
+              <p>暂无运行指标</p>
             )}
           </article>
         ))}

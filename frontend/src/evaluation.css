@@ -1,0 +1,32 @@
+.metrics .rank-table,
+.case-list {
+  max-height: 54vh;
+  overflow: auto;
+}
+.metrics .rank-table tbody tr {
+  cursor: default;
+}
+.metrics .rank-table thead {
+  position: sticky;
+  top: 0;
+}
+.metrics .rank-table button[aria-pressed="true"] {
+  background: var(--accent);
+  color: white;
+}
+.metrics [data-change="improvement"] {
+  color: #007663;
+  font-weight: 650;
+}
+.metrics [data-change="regression"],
+.case-list strong {
+  color: #ac391c;
+  font-weight: 650;
+}
+.metrics h2 {
+  color: var(--accent);
+}
+.case-list p {
+  border-top: 1px solid var(--line);
+  padding-top: 12px;
+}

@@ -1,5 +1,6 @@
-import { useState } from "react"
-import { ChartNoAxesCombined, Play } from "lucide-react"
+import "./evaluation.css"
+import { useRef, useState } from "react"
+import { ChartNoAxesCombined, Play, ListFilter } from "lucide-react"
 import { type Schema, Notice, useResource } from "./resource"
 import { finished, useSubmit } from "./jobs"
 
@@ -123,6 +124,7 @@ function Result({ id }: { id: string }) {
   const resource = useResource<Schema["Report"]>("/evaluations/" + id)
   const report = resource.data
   if (!report) return <Notice resource={resource} />
+  const latency = report.metrics["custom.request.latency_p99_ms"]?.conditions
   return (
     <>
       <section className="card">
@@ -152,6 +154,11 @@ function Result({ id }: { id: string }) {
           ))}{" "}
           预算 {report.max_tokens} tokens · 覆盖阈值 {report.evidence_threshold}
         </p>
+        {latency && (
+          <p>
+            延迟 · 缓存 {latency.cache} · 预热 {latency.warmup ?? "未知"} · 并发 {latency.concurrency ?? "未知"}
+          </p>
+        )}
       </section>
       <form
         className="card upload"
@@ -172,7 +179,7 @@ function Result({ id }: { id: string }) {
       </form>
       <Exclusions label="当前" issues={report.issues} reasons={report.quality_exclusions} />
       {baseline && baseline !== id ? <Compare report={report} baseline={baseline} /> : <Metrics report={report} />}
-      <section className="card">
+      <section className="card case-list">
         <h2>原执行 · case_id</h2>
         {Object.entries(report.cases).map(([name, item]) => (
           <p key={name}>
@@ -260,10 +267,14 @@ function Compare({ report, baseline }: { report: Report; baseline: string }) {
 function Metrics({ report, diff }: { report: Report; diff?: Comparison }) {
   const [selected, select] = useState("")
   const current = diff?.metrics[selected]
+  const [filter, setFilter] = useState("")
+  const details = useRef<HTMLElement>(null)
+  const matches = ([name]: [string, unknown]) => name.toLowerCase().includes(filter.trim().toLowerCase())
+  const unit = current?.unit === "pp" ? "ratio" : (current?.unit ?? "")
   return (
     <>
       {current && (
-        <section className="card">
+        <section ref={details} className="card metrics">
           <h2>{selected}</h2>
           <p>
             Baseline 有效 {current.baseline_valid} · 当前有效 {current.current_valid} · 共同有效 {current.common}
@@ -274,6 +285,7 @@ function Metrics({ report, diff }: { report: Report; diff?: Comparison }) {
           {current.baseline_reason && <p>Baseline · {current.baseline_reason}</p>}
           {current.current_reason && <p>当前 · {current.current_reason}</p>}
           {!current.common && <p>无共同有效样本</p>}
+          <p>点击 case_id 查看原执行，点击 Baseline 分值查看基线执行。</p>
           <div className="rank-table">
             <table>
               <thead>
@@ -291,11 +303,13 @@ function Metrics({ report, diff }: { report: Report; diff?: Comparison }) {
                     <th scope="row">
                       <a href={"#/traces/" + encodeURIComponent(row.trace_id)}>{row.case_id}</a>
                     </th>
-                    <td>{row.change === "regression" ? "退化" : row.change === "improvement" ? "改善" : "不变"}</td>
-                    <td>
-                      <a href={"#/traces/" + encodeURIComponent(row.baseline_trace_id)}>{row.baseline}</a>
+                    <td data-change={row.change}>
+                      {row.change === "regression" ? "退化" : row.change === "improvement" ? "改善" : "不变"}
                     </td>
-                    <td>{row.current}</td>
+                    <td>
+                      <a href={"#/traces/" + encodeURIComponent(row.baseline_trace_id)}>{value(row.baseline, unit)}</a>
+                    </td>
+                    <td>{value(row.current, unit)}</td>
                     <td>{value(row.delta, current.unit)}</td>
                   </tr>
                 ))}
@@ -304,8 +318,26 @@ function Metrics({ report, diff }: { report: Report; diff?: Comparison }) {
           </div>
         </section>
       )}
-      <section className="card">
-        <h2>指标</h2>
+      <section className="card metrics">
+        <div className="row">
+          <h2>
+            <ListFilter />
+            指标
+          </h2>
+          <input
+            type="search"
+            aria-label="筛选指标"
+            placeholder="按阶段或名称筛选"
+            value={filter}
+            onChange={(event) => setFilter(event.target.value)}
+          />
+        </div>
+        <p>
+          {diff
+            ? "选择指标查看逐题变化。差值为当前减去 Baseline，比例变化以百分点（pp）计。"
+            : "仅统计有效样本。缺少分数时显示原因。"}
+        </p>
+        {!Object.entries(diff?.metrics ?? report.metrics).some(matches) && <p>暂无匹配指标</p>}
         <div className="rank-table">
           <table>
             <thead>
@@ -329,28 +361,50 @@ function Metrics({ report, diff }: { report: Report; diff?: Comparison }) {
             </thead>
             <tbody>
               {diff
-                ? Object.entries(diff.metrics).map(([name, item]) => {
-                    const unit = item.unit === "pp" ? "ratio" : item.unit
-                    return (
+                ? Object.entries(diff.metrics)
+                    .filter(matches)
+                    .map(([name, item]) => {
+                      const unit = item.unit === "pp" ? "ratio" : item.unit
+                      return (
+                        <tr key={name}>
+                          <th scope="row">
+                            <button
+                              aria-pressed={selected === name}
+                              onClick={() => {
+                                select(name)
+                                requestAnimationFrame(() => details.current?.scrollIntoView({ block: "center" }))
+                              }}
+                            >
+                              {name}
+                            </button>
+                          </th>
+                          <td>{value(item.baseline, unit)}</td>
+                          <td>{value(item.current, unit)}</td>
+                          <td
+                            data-change={
+                              item.delta
+                                ? item.delta > 0 === item.higher_is_better
+                                  ? "improvement"
+                                  : "regression"
+                                : undefined
+                            }
+                          >
+                            {value(item.delta, item.unit)}
+                          </td>
+                          <td>{item.common}</td>
+                        </tr>
+                      )
+                    })
+                : Object.entries(report.metrics)
+                    .filter(matches)
+                    .map(([name, item]) => (
                       <tr key={name}>
-                        <th scope="row">
-                          <button onClick={() => select(name)}>{name}</button>
-                        </th>
-                        <td>{value(item.baseline, unit)}</td>
-                        <td>{value(item.current, unit)}</td>
-                        <td>{value(item.delta, item.unit)}</td>
-                        <td>{item.common}</td>
+                        <th scope="row">{name}</th>
+                        <td>{value(item.value, item.unit)}</td>
+                        <td>{item.n_valid}</td>
+                        <td>{item.reason}</td>
                       </tr>
-                    )
-                  })
-                : Object.entries(report.metrics).map(([name, item]) => (
-                    <tr key={name}>
-                      <th scope="row">{name}</th>
-                      <td>{value(item.value, item.unit)}</td>
-                      <td>{item.n_valid}</td>
-                      <td>{item.reason}</td>
-                    </tr>
-                  ))}
+                    ))}
             </tbody>
           </table>
         </div>

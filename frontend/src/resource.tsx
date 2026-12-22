@@ -1,6 +1,5 @@
-import type { InterfaceVersion } from "./api"
 import { useEffect, useState } from "react"
-import type { components } from "./api"
+import type { components, InterfaceVersion } from "./api"
 
 const version: InterfaceVersion = "1"
 export type Schema = components["schemas"]

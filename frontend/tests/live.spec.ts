@@ -79,6 +79,9 @@ test("Agent 关闭时从任务恢复已完成的批跑及有效分母", async ({
   const row = { id: "hello", query: "hello", answerable: true, relevant_documents: [doc.document_version_id] }
   const report = await run(page, api, JSON.stringify(row), 2)
   expect(report.total).toBe(1)
+  await expect(page.getByText(/缓存 no_query_cache/)).toBeVisible()
+  await page.getByLabel("筛选指标").fill("context.document")
+  await expect(page.getByRole("row").filter({ hasText: "custom.dense.document.hit_rate" })).toHaveCount(0)
   await expect(page.getByText("已评估 1 题")).toBeVisible()
   await page.reload()
   await expect(page.getByText(report.run_id, { exact: true })).toBeVisible()
@@ -222,6 +225,7 @@ test("AC16 · 同一工作区卸载插件后原指标可读，导入修复只发
   await page.goto(new URL(api).origin + "/#/components")
   await expect(page.getByRole("article").first()).toBeVisible()
   await expect(page.getByRole("heading", { name: /append/ })).toHaveCount(0)
+  await expect(page.getByText("暂无运行指标").first()).toBeVisible()
   await page.goto(new URL(api).origin + "/#/traces/" + trace)
   await expect(page.getByText("1 calls")).toBeVisible()
   expect(unsafe).toEqual([])
@@ -242,7 +246,14 @@ test("AC16 · 同一工作区卸载插件后原指标可读，导入修复只发
   await page.getByRole("button", { name: "单独重试" }).click()
   await expect(page.getByRole("article").getByText("已发布", { exact: true })).toHaveCount(2)
   const retry = page.url().split("/").at(-1)
-  await page.route(api + "jobs/" + retry, (route) => route.abort(), { times: 1 })
+  await page.route(
+    api + "jobs/" + retry,
+    async (route) => {
+      await expect(page.getByText("加载中…")).toBeVisible()
+      await route.abort()
+    },
+    { times: 1 },
+  )
   await page.reload()
   await expect(page.getByRole("alert")).toContainText("网络错误")
   await page.getByRole("button", { name: "重试", exact: true }).click()
