@@ -237,7 +237,9 @@ async def _stream(response: httpx.Response, request_id: str | None) -> Generatio
             continue
         choice = data["choices"][0]
         delta = choice["delta"]
-        if delta is None and choice.get("finish_reason"):
+        if delta is None:
+            if not choice.get("finish_reason"):
+                raise ValueError
             delta = {}
         if content := delta.get("content"):
             text.append(content)
