@@ -2,12 +2,13 @@ import math
 from hashlib import sha256
 from typing import Literal, Self
 
-from pydantic import PositiveInt, model_validator
+from pydantic import Field, PositiveInt, model_validator
 
 from .base import Contract
 
 
 class EmbeddingSpace(Contract):
+    provider: str | None = Field(default=None, exclude_if=lambda value: value is None)
     model: str
     revision: str
     preprocessing: str

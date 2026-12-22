@@ -190,8 +190,9 @@ class Splitter:
         if pending:
             yield _Piece(tuple(pending), path, prefix)
 
-    def split(self, version: DocumentVersion) -> ChunkSet:
-        fingerprint = _identity(
+    @property
+    def fingerprint(self) -> str:
+        return _identity(
             "split/2",
             self.provider,
             self.chunk_size,
@@ -200,6 +201,9 @@ class Splitter:
             self.counter.fingerprint,
             self.counter.max_input_tokens,
         )
+
+    def split(self, version: DocumentVersion) -> ChunkSet:
+        fingerprint = self.fingerprint
         set_id = _identity(version.id, fingerprint)
         chunks = []
         for piece in self._pieces(version):

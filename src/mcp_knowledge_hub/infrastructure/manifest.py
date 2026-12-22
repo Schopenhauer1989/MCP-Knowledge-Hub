@@ -1,9 +1,15 @@
 import sqlite3
 from hashlib import sha256
+from itertools import batched
 from pathlib import Path
 from tempfile import NamedTemporaryFile
 
-from ..contracts import DocumentVersion, EmbeddingSpace, ExecutionContext
+from ..contracts import (
+    DocumentVersion,
+    EmbeddingSpace,
+    EmbeddingVector,
+    ExecutionContext,
+)
 from ..contracts.storage import (
     Checkpoint,
     DenseIndexRef,
@@ -29,6 +35,9 @@ class Manifest:
                 raise OSError("Version directory outside workspace")
             self._directory = directory
         db.executescript("""
+            CREATE TABLE IF NOT EXISTS embedding_cache (
+                fingerprint TEXT PRIMARY KEY, vector TEXT NOT NULL
+            );
             CREATE TABLE IF NOT EXISTS collections (
                 collection_id TEXT PRIMARY KEY, active TEXT
             );
@@ -36,6 +45,14 @@ class Manifest:
                 generation TEXT PRIMARY KEY, run_id TEXT UNIQUE NOT NULL,
                 collection_id TEXT NOT NULL, parent TEXT, published_at TEXT
             );
+            CREATE TABLE IF NOT EXISTS dense_aliases (
+                generation TEXT PRIMARY KEY, index_ref TEXT NOT NULL
+            );
+            CREATE VIEW IF NOT EXISTS generation_builds AS
+                SELECT collection_id, generation, build_fingerprint, space, index_ref FROM dense_builds
+                UNION ALL
+                SELECT collection_id, dense_aliases.generation, build_fingerprint, space, index_ref
+                FROM dense_aliases JOIN dense_builds USING(index_ref);
             CREATE TABLE IF NOT EXISTS sparse_builds (
                 generation TEXT PRIMARY KEY, fingerprint TEXT NOT NULL
             );
@@ -52,6 +69,41 @@ class Manifest:
             );
         """)
 
+    def reuse_dense(self, run_id: str, generation: str, parent: DenseIndexRef) -> None:
+        with self._writer.access(), self._db:
+            if self.build(parent.collection_id, parent.generation) != (parent, True):
+                raise ValueError("Expected published parent")
+            self._db.execute(
+                "INSERT INTO snapshots(run_id, generation, collection_id, parent) VALUES (?, ?, ?, ?)",
+                (run_id, generation, parent.collection_id, parent.generation),
+            )
+            self._db.execute(
+                "INSERT INTO dense_aliases VALUES (?, ?)",
+                (generation, parent.index_ref),
+            )
+
+    def cached_vectors(self, keys: set[str]) -> dict[str, EmbeddingVector]:
+        hits: dict[str, EmbeddingVector] = {}
+        with self._writer.access():
+            for batch in batched(keys, 512, strict=False):
+                placeholders = ", ".join("?" for _ in batch)
+                rows = self._db.execute(
+                    f"SELECT fingerprint, vector FROM embedding_cache WHERE fingerprint IN ({placeholders})",
+                    batch,
+                )
+                hits.update(
+                    (key, EmbeddingVector.model_validate_json(data))
+                    for key, data in rows
+                )
+        return hits
+
+    def cache_vectors(self, vectors: dict[str, EmbeddingVector]) -> None:
+        with self._writer.access(), self._db:
+            self._db.executemany(
+                "INSERT OR REPLACE INTO embedding_cache VALUES (?, ?)",
+                ((key, vector.model_dump_json()) for key, vector in vectors.items()),
+            )
+
     def _is_draft(self, collection_id: str, generation: str) -> bool:
         return (
             self._db.execute(
@@ -65,7 +117,7 @@ class Manifest:
         with self._writer.access():
             row = self._db.execute(
                 """
-                SELECT build_fingerprint, space, index_ref, published_at FROM dense_builds
+                SELECT build_fingerprint, space, index_ref, published_at FROM generation_builds
                 LEFT JOIN snapshots USING(collection_id, generation)
                 WHERE collection_id = ? AND generation = ?
                     AND (run_id IS NULL OR published_at IS NOT NULL)
@@ -225,7 +277,9 @@ class Manifest:
         index: VectorStore,
         context: ExecutionContext,
         tokenizer: Tokenizer | None = None,
-    ) -> None:
+        previous: Snapshot | None = None,
+    ) -> int:
+        tokenized = 0
         build = index.build
         with self._writer.access(), self._db:
             if context.run_id is None:
@@ -234,7 +288,7 @@ class Manifest:
             stored = self._db.execute(
                 """
                 SELECT index_ref, build_fingerprint, space FROM snapshots
-                JOIN dense_builds USING(collection_id, generation)
+                JOIN generation_builds USING(collection_id, generation)
                 WHERE generation = ? AND collection_id = ?
             """,
                 (generation, build.collection_id),
@@ -259,8 +313,9 @@ class Manifest:
             if tokenizer is not None:
                 chunks = (c for m in members for c in m.chunk_set.chunks)
                 sparse = self.sparse.stage(
-                    build.collection_id, generation, chunks, tokenizer, ids
+                    build.collection_id, generation, chunks, tokenizer, ids, previous
                 )
+                tokenized = sparse.tokenized
                 self._db.execute(
                     "INSERT INTO sparse_builds VALUES (?, ?)",
                     (generation, sparse.fingerprint),
@@ -280,6 +335,7 @@ class Manifest:
                 (generation,),
             )
             index.seal()
+            return tokenized
 
     def _checkpoint(self, run_id: str, record: Checkpoint) -> None:
         self._db.execute(

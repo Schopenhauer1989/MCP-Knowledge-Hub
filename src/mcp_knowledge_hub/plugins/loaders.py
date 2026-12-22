@@ -1,11 +1,11 @@
 import json
 import platform
+import unicodedata
 from collections.abc import Iterator
-from hashlib import sha256
+from hashlib import file_digest, sha256
 from io import BytesIO, StringIO
 from itertools import groupby
 from pathlib import Path
-from unicodedata import normalize, unidata_version
 
 import markdown_it
 import pypdf
@@ -92,7 +92,7 @@ def _scan_error(error: OSError) -> None:
 
 
 def _normalize(text: str) -> str:
-    return normalize("NFC", text.replace("\r\n", "\n").replace("\r", "\n"))
+    return unicodedata.normalize("NFC", text.replace("\r\n", "\n").replace("\r", "\n"))
 
 
 def _pdf(raw: bytes) -> tuple[str, tuple[DocumentBlock, ...]]:
@@ -194,7 +194,7 @@ class Loader:
             source_key=source.as_posix(),
         )
 
-    def load(self, source: str | Path) -> tuple[Document, DocumentVersion]:
+    def _input(self, source: str | Path):
         relative = Path(source)
         if relative.anchor or ".." in relative.parts:
             raise ValueError("expected a relative path within the source root")
@@ -205,9 +205,19 @@ class Loader:
         if suffix not in PARSERS:
             raise ValueError("unsupported document format")
         parser_fingerprint, parse = PARSERS[suffix]
-        parser_fingerprint += f"+ucd/{unidata_version}"
+        parser_fingerprint += f"+ucd/{unicodedata.unidata_version}"
+        return self.identify(relative), path, parser_fingerprint, parse
+
+    def version_id(self, source: Path) -> str:
+        document, path, fingerprint, _ = self._input(source)
+        with path.open("rb") as stream:
+            return _identity(
+                document.id, file_digest(stream, "sha256").hexdigest(), fingerprint
+            )
+
+    def load(self, source: str | Path) -> tuple[Document, DocumentVersion]:
+        document, path, parser_fingerprint, parse = self._input(source)
         raw = path.read_bytes()
-        document = self.identify(relative)
         text, blocks = parse(raw)
         file_hash = sha256(raw).hexdigest()
         version = DocumentVersion(
