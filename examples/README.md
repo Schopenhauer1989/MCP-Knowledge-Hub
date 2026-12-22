@@ -15,7 +15,7 @@
 | --- | --- | --- |
 | [demo](config/demo.yaml) | 本地向量、Chroma、Dense、BM25 和 RRF，关闭生成与重排 | 无 |
 | [local](config/local.yaml) | 本地 BGE 和嵌入式 Chroma | 无 |
-| [cloud](config/cloud.yaml) | 本地索引和显式选中的远端 `chat`，备用 `azure`、`api` 和 `judge` 未启用 | 仅 `HUB_CHAT_KEY` |
+| [cloud](config/cloud.yaml) | 本地索引和显式选中的远端 `chat`，其余远端实例未启用 | 仅 `HUB_CHAT_KEY` |
 | [test](config/test.yaml) | 固定向量与检索替身、隔离内存存储，关闭外网 | 无 |
 
 `api_key_env` 只填写环境变量名。请勿在配置中写入密钥、鉴权头或带凭据的 URL。

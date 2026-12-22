@@ -1,5 +1,6 @@
 import hashlib
 import json
+from collections.abc import Collection
 from typing import Any, Literal
 from urllib.parse import urlsplit
 
@@ -77,7 +78,32 @@ class EmbeddingComponent(Component):
     )
 
 
-class LLMComponent(Component):
+class CapabilityPolicy[Name: str](Settings):
+    required_capabilities: list[Name] = []
+    optional_capabilities: dict[Name, Literal["skip", "fail"]] = {}
+
+    def check_capabilities(self, path: str, supported: Collection[str]) -> list[str]:
+        for j, capability in enumerate(self.required_capabilities):
+            if capability not in supported:
+                raise ConfigError(
+                    f"{path}.required_capabilities.{j}",
+                    f"missing capability: {capability}",
+                )
+        warnings = []
+        for capability, fallback in self.optional_capabilities.items():
+            if capability in supported:
+                continue
+            field = f"{path}.optional_capabilities.{capability}"
+            if fallback != "skip":
+                raise ConfigError(field, "unsupported capability")
+            warnings.append(f"{field}: unsupported capability, skipped")
+        return warnings
+
+
+type GenerationCapability = Literal["tools", "streaming", "structured_output"]
+
+
+class LLMComponent(Component, CapabilityPolicy[GenerationCapability]):
     capabilities: Capabilities = Capabilities()
     deployment: str | None = Field(default=None, exclude_if=lambda value: value is None)
 
@@ -185,15 +211,13 @@ class Runtime(Settings):
     temp_dir: str | None = None
 
 
-class Plugin(Settings):
+class Plugin(CapabilityPolicy[str]):
     category: str
     name: str
     version: str
     implementation: str
     enabled: bool
     params: dict[str, JsonValue] = {}
-    required_capabilities: list[str] = []
-    optional_capabilities: dict[str, Literal["skip", "fail"]] = {}
 
 
 class Config(Settings):

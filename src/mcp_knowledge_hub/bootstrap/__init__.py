@@ -1,14 +1,17 @@
+import logging
 import os
 from collections.abc import Mapping, Sequence
+from ipaddress import ip_address
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
+from urllib.parse import urlsplit
 
 from pydantic import ValidationError
 
 from ..core.fusion import ReciprocalRankFusion
 from ..core.splitting import Splitter, TokenCounter
 from .registry import Registry as Registry
-from .schema import Config
+from .schema import Config, LLMComponent
 from .sources import ENV_PREFIX, load_layers
 from .sources import ConfigError as ConfigError
 
@@ -103,6 +106,18 @@ def _check_test_profile(config: Config) -> None:
             )
 
 
+def _loopback(endpoint: str | None) -> bool:
+    if not endpoint:
+        return False
+    url = urlsplit(endpoint)
+    try:
+        return url.port != 0 and (
+            url.hostname == "localhost" or ip_address(url.hostname or "").is_loopback
+        )
+    except ValueError:
+        return False
+
+
 def _check_components(config: Config, env: Mapping[str, str]) -> None:
     for category, component in config.components.items():
         path = f"providers.{category}.{getattr(config.active, category)}"
@@ -112,6 +127,10 @@ def _check_components(config: Config, env: Mapping[str, str]) -> None:
                 raise ConfigError(f"{path}.provider", f"test requires {expected}")
             if component.path:
                 raise ConfigError(f"{path}.path", "test forbids persistent storage")
+        if isinstance(component, LLMComponent):
+            supported = component.capabilities.model_dump(exclude_defaults=True)
+            for reason in component.check_capabilities(path, supported):
+                logging.getLogger(__name__).warning(reason)
         key = component.api_key_env
         if component.remote:
             if not config.allow_network:
@@ -121,6 +140,15 @@ def _check_components(config: Config, env: Mapping[str, str]) -> None:
             if not key:
                 raise ConfigError(
                     f"{path}.api_key_env", "credential reference required"
+                )
+        elif category == "llm" and component.provider == "ollama":
+            if not _loopback(component.endpoint):
+                raise ConfigError(
+                    f"{path}.endpoint", "select an Ollama loopback endpoint"
+                )
+            if key:
+                raise ConfigError(
+                    f"{path}.api_key_env", "local Ollama requires no credential"
                 )
         elif component.endpoint:
             raise ConfigError(
@@ -186,17 +214,20 @@ def build_llm(
     component = config.providers.llm[alias]
     path = f"providers.llm.{alias}"
     env = os.environ if environ is None else environ
-    if component.provider not in {"openai", "azure_openai"}:
+    if component.provider not in {"openai", "azure_openai", "deepseek", "ollama"}:
         raise ConfigError(f"{path}.provider", "unknown generation provider")
-    assert component.model_ref and component.endpoint and component.api_key_env
-    key = _credential(env, component.api_key_env, path)
-    if component.provider == "azure_openai":
-        assert component.deployment
-        model = component.deployment
-        headers = {"api-key": key}
-    else:
-        model = config.models[component.model_ref].name
-        headers = {"Authorization": f"Bearer {key}"}
+    assert component.model_ref and component.endpoint
+    model = config.models[component.model_ref].name
+    headers = {}
+    if component.provider != "ollama":
+        assert component.api_key_env
+        key = _credential(env, component.api_key_env, path)
+        if component.provider == "azure_openai":
+            assert component.deployment
+            model = component.deployment
+            headers = {"api-key": key}
+        else:
+            headers = {"Authorization": f"Bearer {key}"}
     return ChatCompletions(
         capabilities=component.capabilities,
         alias=alias,
@@ -204,4 +235,12 @@ def build_llm(
         model=model,
         headers=headers,
         transport=transport,
+        skippable=frozenset(
+            name
+            for name, policy in component.optional_capabilities.items()
+            if policy == "skip"
+        ),
+        token_field="max_tokens"
+        if component.provider in {"deepseek", "ollama"}
+        else "max_completion_tokens",
     )

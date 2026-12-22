@@ -90,26 +90,6 @@ def _bind(item: Plugin, path: str, resources: Resources) -> StageBinding:
     return StageBinding(description, create, resources)
 
 
-def _check_capabilities(
-    item: Plugin, path: str, description: StageDescription
-) -> list[str]:
-    warnings = []
-    for j, capability in enumerate(item.required_capabilities):
-        if capability not in description.capabilities:
-            raise ConfigError(
-                f"{path}.required_capabilities.{j}",
-                f"missing capability: {capability}",
-            )
-    for capability, fallback in item.optional_capabilities.items():
-        if capability in description.capabilities:
-            continue
-        field = f"{path}.optional_capabilities.{capability}"
-        if fallback != "skip":
-            raise ConfigError(field, "unsupported capability")
-        warnings.append(f"{field}: unsupported capability, skipped")
-    return warnings
-
-
 class Registry(AbstractContextManager["Registry"]):
     def __init__(
         self,
@@ -138,7 +118,9 @@ class Registry(AbstractContextManager["Registry"]):
                 workspace=config.workspace, configuration=f"{fingerprint}:{i}"
             )
             binding = _bind(item, path, resources)
-            warnings.extend(_check_capabilities(item, path, binding.description))
+            warnings.extend(
+                item.check_capabilities(path, binding.description.capabilities)
+            )
             self._entries[key] = path, binding
         self.degradations = tuple(warnings)
         for reason in warnings:
