@@ -48,3 +48,11 @@ class DatasetIssue:
     case_id: str | None
     reason: str
     status: Literal["invalid", "stale", "pending"] = "invalid"
+
+
+def issue_statuses(issues: tuple[DatasetIssue, ...]) -> dict[int, str]:
+    statuses: dict[int, str] = {}
+    for issue in issues:
+        if statuses.setdefault(issue.line, issue.status) != issue.status:
+            raise ValueError("inconsistent row status")
+    return statuses

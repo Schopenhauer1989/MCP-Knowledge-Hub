@@ -204,7 +204,11 @@ def test_mixed_rows_compare_only_matching_requests_and_resolved_annotations(
     assert comparison["current_total"] == 6
     assert [
         (issue["line"], issue["status"], issue["reason"]) for issue in current["issues"]
-    ] == [(4, "pending", "needs_review"), (6, "invalid", "invalid_fields")]
+    ] == [
+        (4, "pending", "needs_review"),
+        (6, "invalid", "answerable: missing"),
+        (6, "invalid", "invalid_fields"),
+    ]
     diff = comparison["metrics"][HIT]
     assert (diff["common"], diff["baseline_valid"], diff["current_valid"]) == (1, 4, 4)
     assert diff["cases"][0]["case_id"] == "worse"
@@ -372,3 +376,31 @@ def test_shared_paths_resolve_by_version_or_unique_fingerprint_per_case(
     assert [(i["case_id"], i["reason"]) for i in report["issues"]] == [
         ("better", "ambiguous_version")
     ]
+
+
+def test_batch_counts_invalid_lines_once_and_compares_safe_diagnostics(cli, experiment):
+    _, rows = experiment
+    write_cases(
+        [
+            dict(rows[0], reviewed=False),
+            {"id": "bad", "answerable": "no", "storage-sentinel": True},
+        ]
+    )
+    first = baseline(cli)
+    assert first["total"] == 2
+    assert first["metrics"]["custom.request.invalid"]["value"] == 1
+    assert [i["reason"] for i in first["issues"]] == [
+        "needs_review",
+        "query: missing",
+        "answerable: bool_type",
+        "invalid_fields",
+    ]
+    write_cases([rows[0], {"id": "new"}])
+    current = cli(*ARGS, *BASELINE)
+    diff = current["comparison"]
+    assert diff["current_only"] == ["better"]
+    assert diff["baseline_issues"] == first["issues"]
+    assert diff["current_issues"] == current["issues"]
+    first["issues"][0]["reason"] = "storage-sentinel"
+    Path("base.json").write_text(json.dumps(first))
+    assert cli(*ARGS, *BASELINE, status=2)["error"] == "invalid baseline"

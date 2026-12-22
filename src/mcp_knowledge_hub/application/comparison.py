@@ -6,9 +6,10 @@ from typing import Annotated, Literal, Self
 from pydantic import Field, model_validator
 
 from ..contracts.base import Contract, decode_json
-from ..contracts.dataset import DatasetIssue
+from ..contracts.dataset import DatasetIssue, issue_statuses
 from ..contracts.evaluation import MetricResult, StageResult
 from ..observability.redaction import identifier
+from .dataset import safe_issue_reason
 from .evaluation import percentile_99
 
 TraceId = Annotated[str, Field(pattern="^[a-f0-9]{32}$")]
@@ -66,10 +67,15 @@ class Report(Contract):
     @model_validator(mode="after")
     def check_cases(self) -> Self:
         if (
-            self.total != len(self.cases) + len(self.issues)
+            self.total != len(self.cases) + len(issue_statuses(self.issues))
             or identifier(self.variant_id) != self.variant_id
         ):
             raise ValueError("inconsistent batch")
+        for issue in self.issues:
+            if issue.reason != safe_issue_reason(issue.reason) or (
+                issue.case_id is not None and identifier(issue.case_id) != issue.case_id
+            ):
+                raise ValueError("invalid issue")
         if self.settings.get("retrieval.context.max_tokens") != fingerprint(
             self.max_tokens
         ) or self.settings.get("evaluation.evidence_threshold") != fingerprint(
@@ -223,6 +229,8 @@ def compare(before: Report, after: Report, variable: str | None):
         baseline_only=sorted(before.cases.keys() - after.cases.keys()),
         current_only=sorted(after.cases.keys() - before.cases.keys()),
         excluded=excluded,
+        baseline_issues=before.model_dump(mode="json", include={"issues"})["issues"],
+        current_issues=after.model_dump(mode="json", include={"issues"})["issues"],
         baseline_quality_exclusions=before.quality_exclusions,
         baseline_run_id=before.run_id,
         baseline_variant_id=before.variant_id,

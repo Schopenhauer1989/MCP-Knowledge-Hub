@@ -4,7 +4,7 @@ from collections.abc import Collection
 from math import log2
 from statistics import fmean
 
-from ..contracts.dataset import CandidateLabel, ChunkTarget, Evidence
+from ..contracts.dataset import CandidateLabel, ChunkTarget, Evidence, issue_statuses
 from ..contracts.evaluation import (
     EvaluationBatch,
     EvaluationSample,
@@ -119,7 +119,7 @@ def _mean(
 
 def _counts(batch: EvaluationBatch) -> dict[str, MetricResult]:
     counts = Counter(sample.status for sample in batch.samples)
-    counts.update({issue.line: issue.status for issue in batch.issues}.values())
+    counts.update(issue_statuses(batch.issues).values())
     total = counts.total()
     counts["total"] = total
     return {

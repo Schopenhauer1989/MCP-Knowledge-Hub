@@ -4,12 +4,19 @@ from dataclasses import dataclass
 from hashlib import sha256
 from pathlib import Path
 from types import MappingProxyType
-from typing import Literal, Protocol
+from typing import Literal, Protocol, get_args
 
 from pydantic import StrictBool, TypeAdapter, ValidationError
+from pydantic_core import ErrorType
 
 from ..contracts.base import Contract, decode_json
-from ..contracts.dataset import Annotation, DatasetIssue, Evidence, NonBlank
+from ..contracts.dataset import (
+    Annotation,
+    CandidateLabel,
+    DatasetIssue,
+    Evidence,
+    NonBlank,
+)
 from ..contracts.documents import ChunkSet, DocumentVersion
 from ..contracts.query import SearchFilters
 
@@ -70,6 +77,49 @@ class _Input(Contract):
     user_filters: SearchFilters = SearchFilters()
     origin: Literal["manual", "trace"] = "manual"
     reviewed: StrictBool | None = None
+
+
+class _Labeled(Contract):
+    request: _Input
+    annotation: Annotation
+
+
+_FIELDS = {
+    name
+    for model in (_Input, Annotation, CandidateLabel, Evidence, SearchFilters)
+    for name in model.model_fields
+} | {"start_char", "end_char", "required_evidence"}
+_CAUSES = set(get_args(ErrorType)) | {
+    "expected 0 <= start < end",
+    "Expected a non-empty filter value",
+}
+
+
+def safe_issue_reason(reason: str) -> str:
+    if reason in {
+        "invalid_fields",
+        "invalid_json",
+        "duplicate_id",
+        "needs_review",
+        "missing_target",
+        "unexpected_target",
+        "duplicate_candidate_label",
+        "inactive_chunk_set",
+        "unknown_chunk",
+        "missing_source",
+        "fingerprint_mismatch",
+        "ambiguous_version",
+        "unknown_version",
+        "range_out_of_bounds",
+        "evidence_text_mismatch",
+    }:
+        return reason
+    field, _, cause = reason.partition(": ")
+    if cause in _CAUSES and all(
+        part in _FIELDS or part.isdecimal() for part in field.split(".")
+    ):
+        return reason
+    return "invalid_fields"
 
 
 def export_pending(
@@ -159,14 +209,14 @@ class _Catalog:
 
 
 def _parse_case(row: dict[str, object], catalog: _Catalog) -> Case | None:
-    request = _Input.model_validate(
-        {key: row.pop(key) for key in _Input.model_fields if key in row}
-    )
-    if request.reviewed is False or (
-        request.origin == "trace" and not request.reviewed
+    request_fields = {key: row.pop(key) for key in _Input.model_fields if key in row}
+    if request_fields.get("reviewed") is False or (
+        request_fields.get("origin") == "trace" and not request_fields.get("reviewed")
     ):
+        _Input.model_validate(request_fields)
         return None
-    annotation = Annotation.model_validate(row)
+    checked = _Labeled.model_validate({"request": request_fields, "annotation": row})
+    request, annotation = checked.request, checked.annotation
     chunks = annotation.relevant_chunks
     targets = annotation.evidence or annotation.relevant_documents or chunks
     if annotation.answerable and not targets:
@@ -225,9 +275,14 @@ def load_dataset(
                 cases.append(case)
         except ValidationError as exc:
             for error in exc.errors():
-                field = ".".join(map(str, error["loc"]))
+                loc = error["loc"]
+                if loc and loc[0] in ("request", "annotation"):
+                    loc = loc[1:]
+                field = ".".join(map(str, loc))
                 cause = error.get("ctx", {}).get("error", error["type"])
-                issues.append(DatasetIssue(line, case_id, f"{field}: {cause}"))
+                issues.append(
+                    DatasetIssue(line, case_id, safe_issue_reason(f"{field}: {cause}"))
+                )
         except _Stale as exc:
             issues.append(DatasetIssue(line, case_id, str(exc), "stale"))
         except ValueError as exc:

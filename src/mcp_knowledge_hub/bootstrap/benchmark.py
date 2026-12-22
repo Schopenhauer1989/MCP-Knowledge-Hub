@@ -10,6 +10,7 @@ from ..application.comparison import Attempt, CaseResult, Report, fingerprint
 from ..application.dataset import Case, load_dataset
 from ..application.retrieval import pin_snapshot
 from ..application.stage_results import retained_stages
+from ..contracts.dataset import issue_statuses
 from ..contracts.evaluation import (
     EvaluationBatch,
     EvaluationSample,
@@ -210,18 +211,16 @@ def benchmark(
     if policy.reranker.enabled:
         cutoffs["rerank"] = policy.reranker.top_k
     cutoffs["context"] = policy.context.top_k
-    issues = {i.line: i for i in dataset.issues}
     return Report(
         run_id=run,
         variant_id=variant_id,
-        total=len(samples) + len(issues),
+        total=len(samples) + len(issue_statuses(dataset.issues)),
         issues=tuple(
             replace(
                 i,
                 case_id=identifier(i.case_id) if i.case_id else None,
-                reason="invalid_fields" if ":" in i.reason else i.reason,
             )
-            for i in issues.values()
+            for i in dataset.issues
         ),
         settings=settings | {"retry": fingerprint(retry)},
         metric_version="custom-1",
