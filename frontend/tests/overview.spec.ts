@@ -31,7 +31,7 @@ test("an empty window or a missing percentile never implies a measured zero", as
     json: { ...hour, p50_ms: 0, p99_ms: null },
   }))
   await page.route("**/api/v1/overview?minutes=10080", route => route.fulfill({
-    json: { count: 0, failures: [] },
+    json: { count: 0, success_rate: null, p50_ms: null, p95_ms: null, p99_ms: null, failures: [] },
   }))
   await page.goto("/")
   await page.getByRole("button", { name: "24 小时" }).click()
@@ -45,7 +45,7 @@ test("an empty window or a missing percentile never implies a measured zero", as
 
 const plugin: SchemaComponent = {
   name: "example_retriever", category: "retriever", version: "2.0.0",
-  status: "enabled", capabilities: ["vector", "metadata"],
+  status: "enabled", trace_id: null, capabilities: ["vector", "metadata"],
   parameters: { top_k: 4 }, display_schema: {}, metrics: {},
 }
 

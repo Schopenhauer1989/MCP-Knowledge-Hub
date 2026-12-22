@@ -51,7 +51,7 @@ components:
         interface_version: { type: string }
     Overview:
       type: object
-      required: [count, failures]
+      required: [count, success_rate, p50_ms, p95_ms, p99_ms, failures]
       properties:
         count: { type: integer }
         success_rate: { type: [number, "null"] }
@@ -63,7 +63,7 @@ components:
           items: { $ref: "#/components/schemas/TraceSummary" }
     TraceSummary:
       type: object
-      required: [trace_id, stage, timestamp, status]
+      required: [trace_id, stage, timestamp, duration_ms, status, error_code]
       properties:
         trace_id: { type: string }
         stage: { type: string }
@@ -73,7 +73,7 @@ components:
         error_code: { type: [string, "null"] }
     Component:
       type: object
-      required: [name, category, version, status, capabilities, parameters, display_schema, metrics]
+      required: [name, category, version, status, capabilities, parameters, display_schema, metrics, trace_id]
       properties:
         name: { type: string }
         category: { type: string }
