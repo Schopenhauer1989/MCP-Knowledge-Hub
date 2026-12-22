@@ -183,6 +183,9 @@ def test_only_visible_ranges_of_the_right_version_count_at_each_stage():
     assert relaxed["custom.bm25.evidence.recall"].value == 1
     assert relaxed["custom.bm25.evidence.recall"].evidence_threshold == 0.5
     assert relaxed["custom.fusion.evidence.mrr"].value == 1
+    overlap = score(sample, evidence_threshold=0)
+    assert overlap["custom.dense.evidence.recall"].value == 0
+    assert overlap["custom.context.evidence.recall"].value == 1
 
 
 def test_skipped_references_and_absent_stages_are_not_retrieval_misses():
@@ -445,3 +448,24 @@ def test_lazy_contract_extensions_read_the_same_immutable_results():
                     },
                 )
             )
+
+
+def test_repeated_case_cannot_overwrite_a_measurement():
+    sample = EvaluationSample(
+        case_id="id", query="query", annotation=Annotation(answerable=False), stages={}
+    )
+    with pytest.raises(ValidationError, match="duplicate case_id"):
+        score(sample, sample)
+
+
+@pytest.mark.parametrize("value,reason", [(0.0, "missing"), (None, None)])
+def test_skipped_plugin_metrics_must_explain_missing_scores(value, reason):
+    with pytest.raises(ValidationError):
+        MetricResult(
+            stage="answer",
+            status="skipped",
+            n_valid=0,
+            case_values={},
+            value=value,
+            reason=reason,
+        )
