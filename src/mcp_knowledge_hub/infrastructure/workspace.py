@@ -63,6 +63,10 @@ class Workspace:
                 index_ref=uuid4().hex,
             )
             with self._manifest:
+                if self._manifest.execute(
+                    "SELECT 1 FROM dense_aliases WHERE generation = ?", (generation,)
+                ).fetchone():
+                    raise ValueError("Index generation already exists")
                 try:
                     self._manifest.execute(
                         "INSERT INTO dense_builds VALUES (?, ?, ?, ?, ?)",
@@ -82,6 +86,17 @@ class Workspace:
                         (run_id, generation, collection_id, parent),
                     )
                 return self._bind(build, create=True)
+
+    def reuse_index(
+        self, run_id: str, generation: str, parent: DenseIndexRef
+    ) -> VectorStore:
+        with self._writer.access():
+            self.manifest.reuse_dense(run_id, generation, parent)
+            index = self._bind(
+                parent.model_copy(update={"generation": generation}), create=False
+            )
+            index.seal()
+            return index
 
     def open_index(self, collection_id: str, generation: str) -> VectorStore:
         with self._writer.read():

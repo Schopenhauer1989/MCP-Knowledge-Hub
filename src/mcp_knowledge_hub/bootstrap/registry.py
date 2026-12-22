@@ -354,6 +354,7 @@ class Registry(AbstractContextManager["Registry"]):
             dispatcher,
             config.fingerprint,
             tokenizer,
+            frozenset(config.ingestion.cache),
         ).run(source, collection_id)
 
     def search(
