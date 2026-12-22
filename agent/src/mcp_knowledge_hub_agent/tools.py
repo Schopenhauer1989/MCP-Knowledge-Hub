@@ -65,7 +65,13 @@ class LocalTools:
     async def execute(
         self, args: Arguments, context: ExecutionContext
     ) -> ToolResult | ContractError:
-        return await asyncio.to_thread(self._read, args, context)
+        task = asyncio.create_task(asyncio.to_thread(self._read, args, context))
+        try:
+            return await asyncio.shield(task)
+        except asyncio.CancelledError:
+            context.cancellation.set()
+            await asyncio.gather(task, return_exceptions=True)
+            raise
 
     def _read(self, args: Arguments, context: ExecutionContext):
         catalog = Catalog(self.workspace.manifest, self.allowed, context.cancellation)

@@ -1,6 +1,7 @@
 import logging
 import os
 from collections.abc import Mapping, Sequence
+from importlib.util import find_spec
 from ipaddress import ip_address
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
@@ -55,6 +56,9 @@ def _check_constraints(config: Config) -> None:
         raise ConfigError(
             "features.agent", "enable features.generation or disable agent"
         )
+
+    if config.features.agent and find_spec("mcp_knowledge_hub_agent") is None:
+        raise ConfigError("features.agent", "install the agent extra or disable agent")
 
 
 def _validate_references(config: Config) -> None:

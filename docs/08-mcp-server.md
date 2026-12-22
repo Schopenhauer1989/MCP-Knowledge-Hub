@@ -11,9 +11,9 @@
 | get_chunk | chunk_id、集合或已授权证据句柄 | 指定版本原文和范围 |
 | get_related_chunks | chunk_id、受限窗口 | 同版相邻片段，含引用 |
 | read_document | 授权文档版本与页码或字符范围 | 有界原文，超限标 truncated |
-| ask_knowledge | 显式开放时接收问题与范围 | 回答、证据状态、缺口、引用、trace_id |
+| ask_knowledge | question、collection，可选 filters、policy | 回答、证据状态、缺口、引用、trace_id |
 
-M2 仅提供前七个只读工具。问答工具留给 M5，届时还须同时开启 Agent 和工具开关。调用者不能传入路径、Provider 凭据、插件实现或任意本地命令。查询必须以配置允许的集合、预算和策略为上限。禁止通过只读工具触发导入、删除、重建和配置写入。
+默认仅提供前七个只读工具。`search_knowledge` 始终直达检索。调用者不能传入路径、Provider 凭据、插件实现或任意本地命令。查询必须以配置允许的集合、预算和策略为上限。禁止通过只读工具触发导入、删除、重建和配置写入。
 
 ## 本地 Stdio
 
@@ -24,6 +24,8 @@ M2 仅提供前七个只读工具。问答工具留给 M5，届时还须同时�
 核心就绪时，`core-status` 的 `active_requests` 和 `request_limit` 分别表示占用中的工具请求数和并发上限。已取消的请求会占用名额直到后台工作结束。并发已满时返回可重试的 `CORE_BUSY`。
 
 用 `list_documents` 的 `document_id` 和 `document_version_id` 调用 `read_document`，传入规范化正文的零基字符区间 `[start, end)`。每次最多读取 4096 个字符，按返回的 `source_ranges` 末端继续。用命中的 `collection` 和 `chunk_id` 回读原块或同版窗口。仅开放活动快照中的版本，失效引用返回 `EVIDENCE_UNAVAILABLE`。compact 节选最多 160 个字符，`evidence_id` 与引用区间都对应所示文本。
+
+[启用问答](07-agent-runtime.md#启用有界问答)且配置 `mcp.expose_ask: true` 后，客户端可发现并调用 `ask_knowledge`。例如传入 `{"question":"演示服务发生超时时最多重试几次？","collection":"demo","policy":"strict"}`。默认 `partial` 仅回答有依据的部分，`strict` 在缺证据时拒答。返回的 `citations` 包含文档和版本 ID，可按每个 `source_ranges` 的 `start`、`end` 调用 `read_document`。根 `trace_id` 供本机复盘，工具响应不附执行记录。
 
 ## 请求与响应示意
 

@@ -1,6 +1,7 @@
 import asyncio
 import json
 import logging
+from collections.abc import Callable
 from pathlib import Path
 from threading import Event
 from typing import Annotated, Literal
@@ -20,6 +21,7 @@ from ..contracts.query import ContextItem, SearchFilters
 from ..contracts.storage import SnapshotMember
 from ..core.evidence import clip_item
 from ..infrastructure.workspace import Workspace
+from ..observability.redaction import redact_credentials
 from .stdio import current_policy
 
 
@@ -39,6 +41,13 @@ class Documents(Page):
 class Metadata(Input):
     document_id: str
     document_version_id: str | None = None
+
+
+class Ask(Input):
+    policy: Literal["partial", "strict"] = "partial"
+    question: Annotated[str, Field(max_length=8192, pattern=r"\S")]
+    collection: str
+    filters: SearchFilters | None = None
 
 
 class Search(Input):
@@ -105,7 +114,43 @@ def execute(
     catalog: Catalog,
     registry: Registry,
     workspace: Workspace,
+    authorized: Callable[[str], bool],
 ):
+    if isinstance(request, Ask):
+        catalog.authorize(request.collection)
+        result = registry.ask_agent(
+            workspace,
+            request.question,
+            request.collection,
+            policy=request.policy,
+            cancellation=catalog.cancellation,
+            authorized=authorized,
+            filters=request.filters.model_dump(exclude_none=True)
+            if request.filters
+            else None,
+        )
+        if isinstance(result, ContractError):
+            return {
+                "code": result.code,
+                "status": "error",
+                "trace_id": result.trace_id,
+                "retryable": result.retryable,
+            }
+        return {
+            "trace_id": result.trace_id,
+            "answer": result.answer,
+            "status": result.decision.status,
+            "missing_aspects": [
+                redact_credentials(gap) for gap in result.decision.missing_aspects
+            ],
+            "citations": [
+                {
+                    **cite.model_dump(mode="json"),
+                    "document_id": catalog.source(cite.evidence_id).document.id,
+                }
+                for cite in result.citations
+            ],
+        }
     if isinstance(request, Search):
         catalog.authorize(request.collection)
         result = registry.search(
@@ -206,6 +251,9 @@ def create_server(
     slots: anyio.CapacityLimiter,
 ):
     server = Server("knowledge-hub")
+    tools = TOOLS.copy()
+    if config.features.agent and config.mcp.expose_ask:
+        tools["ask_knowledge"] = (Ask, "Answer a question with cited evidence.")
 
     @server.list_tools()
     async def list_tools():
@@ -216,15 +264,15 @@ def create_server(
                 inputSchema=model.model_json_schema(),
                 annotations=types.ToolAnnotations(readOnlyHint=True),
             )
-            for name, (model, description) in TOOLS.items()
+            for name, (model, description) in tools.items()
         ]
 
     @server.call_tool(validate_input=False)
     async def call_tool(name: str, arguments: dict):
-        if name not in TOOLS:
+        if name not in tools:
             return response({"code": "UNKNOWN_TOOL"})
         try:
-            request = TOOLS[name][0].model_validate(arguments)
+            request = tools[name][0].model_validate(arguments)
         except ValueError:
             return response({"code": "INVALID_ARGUMENT"})
         cancel = Event()
@@ -237,13 +285,34 @@ def create_server(
                 allowed = [
                     name for name in initial if allowed is None or name in allowed
                 ]
+
+            def authorized(name: str):
+                try:
+                    latest = current_policy(
+                        profile, config
+                    ).retrieval.allowed_collections
+                except Exception:
+                    return False
+                return (allowed is None or name in allowed) and (
+                    latest is None or name in latest
+                )
+
             with workspace.lease():
                 result = execute(
                     request,
                     Catalog(workspace.manifest, allowed, cancel),
                     registry,
                     workspace,
+                    authorized,
                 )
+                if isinstance(request, Ask):
+                    if not authorized(request.collection):
+                        return {
+                            "code": "ACCESS_DENIED",
+                            "status": "error",
+                            "trace_id": result["trace_id"],
+                        }
+                    return result
                 latest = current_policy(profile, config).retrieval.allowed_collections
                 if latest is not None and (
                     allowed is None or not set(allowed).issubset(latest)

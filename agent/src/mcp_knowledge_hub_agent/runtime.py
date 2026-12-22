@@ -5,7 +5,7 @@ from collections.abc import Awaitable, Callable, Mapping
 from contextlib import contextmanager
 from dataclasses import dataclass, field
 from datetime import UTC, datetime
-from threading import Lock
+from threading import Event, Lock
 from time import monotonic
 from types import MappingProxyType
 from typing import Literal, Never, Protocol
@@ -15,6 +15,7 @@ from pydantic import Field, PositiveInt
 
 from mcp_knowledge_hub.contracts.base import Contract
 from mcp_knowledge_hub.contracts.execution import (
+    AgentDecision,
     AgentProgress,
     AgentReason,
     ContractError,
@@ -73,6 +74,7 @@ class Agent[T]:
     allowed: Callable[[str], bool]
     strategy: Callable[["AgentRun", QueryResult], Awaitable[T]]
     limits: Limits = Limits()
+    cancellation: Event | None = None
     _claimed: Lock = field(default_factory=Lock, init=False, repr=False, compare=False)
 
     async def run(
@@ -93,6 +95,7 @@ class Agent[T]:
             self.limits,
             self.dispatcher,
             monotonic() + self.limits.timeout_ms / 1000,
+            self.cancellation,
         )
 
         async def drive():
@@ -130,6 +133,8 @@ class Stopped(Exception):
             AgentReason.CANCELLED,
             AgentReason.TIMEOUT,
             AgentReason.ACCESS_DENIED,
+            AgentReason.EVIDENCE_UNAVAILABLE,
+            AgentReason.NO_SNAPSHOT,
         ):
             return cls(AgentReason(error.code))
         return cls(fallback)
@@ -145,6 +150,7 @@ class AgentRun:
     limits: Limits
     dispatcher: EventDispatcher
     deadline: float
+    cancellation: Event | None
     interrupt: AgentReason | None = None
     stop_reason: AgentReason = AgentReason.COMPLETE
     root_span: str = field(default_factory=lambda: uuid4().hex)
@@ -152,6 +158,8 @@ class AgentRun:
     incomplete: bool = False
     rounds: int = 0
     tokens: int = 0
+    decision: AgentDecision = AgentDecision()
+    citations: tuple[str, ...] = ()
     searches: int = 0
     tool_count: int = 0
     text_chars: int = 0
@@ -163,7 +171,7 @@ class AgentRun:
         try:
             while not task.done():
                 remaining = self.deadline - monotonic()
-                if remaining <= 0 or self.context.cancellation.is_set():
+                if remaining <= 0 or self.cancelled():
                     self.interrupt = (
                         AgentReason.TIMEOUT if remaining <= 0 else AgentReason.CANCELLED
                     )
@@ -180,12 +188,17 @@ class AgentRun:
         self.interrupt = self.interrupt or reason
         raise Stopped(self.interrupt) from None
 
+    def cancelled(self):
+        return self.context.cancellation.is_set() or (
+            self.cancellation is not None and self.cancellation.is_set()
+        )
+
     def check(self):
         if self.interrupt is not None:
             raise Stopped(self.interrupt)
         if monotonic() >= self.deadline:
             self.stop(AgentReason.TIMEOUT)
-        if self.context.cancellation.is_set():
+        if self.cancelled():
             self.stop(AgentReason.CANCELLED)
         if not self.allowed(self.request.collection_id):
             self.stop(AgentReason.ACCESS_DENIED)
@@ -198,9 +211,11 @@ class AgentRun:
 
         def emit(kind: str, reason: AgentReason | None = None):
             self.seq += 1
+            failed = kind in {"failed", "timeout", "cancelled"}
             event = TraceEvent(
                 trace_id=self.context.trace_id,
                 run_id=self.context.run_id,
+                snapshot_id=self.context.snapshot_id,
                 span_id=span_id,
                 parent_span_id=None if root else self.root_span,
                 event_id=uuid4().hex,
@@ -211,6 +226,11 @@ class AgentRun:
                 incomplete=self.incomplete,
                 duration_ms=None if kind == "start" else (monotonic() - started) * 1000,
                 agent=AgentProgress(
+                    status="error" if failed else self.decision.status,
+                    gaps=self.decision.gaps,
+                    rewrite_chars=self.decision.rewrite_chars,
+                    degraded=self.decision.degraded,
+                    citations=() if failed else self.citations,
                     searches=self.searches,
                     tools=self.tool_count,
                     rounds=self.rounds,

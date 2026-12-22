@@ -105,7 +105,22 @@ class Attempt(Contract):
     reason: str | None
 
 
+class AgentCoverage(Contract):
+    initial: float = Field(ge=0, le=1)
+    final: float = Field(ge=0, le=1)
+    delta: float = Field(ge=0, le=1)
+
+    @model_validator(mode="after")
+    def check_delta(self) -> Self:
+        if self.final - self.initial != self.delta:
+            raise ValueError("inconsistent coverage")
+        return self
+
+
 class CaseResult(Contract):
+    agent_coverage: AgentCoverage | None = Field(
+        default=None, exclude_if=lambda value: value is None
+    )
     attempts: tuple[Attempt, ...]
     request: Fingerprint
     annotation: Fingerprint
@@ -179,15 +194,23 @@ class Report(Experiment):
         valid = {
             key for key, row in self.cases.items() if row.status in COMPLETED_STATUSES
         }
-        for metric in self.metrics.values():
+        unanswered = {
+            key
+            for key, reason in self.quality_exclusions.items()
+            if reason == "unanswerable"
+        }
+        for name, metric in self.metrics.items():
+            eligible = (
+                unanswered
+                if name
+                in {"custom.answer.abstention_rate", "custom.answer.wrong_answer_rate"}
+                else valid - self.quality_exclusions.keys()
+            )
             if (
                 metric.unit not in ("ratio", "ms", "count")
                 or not metric.case_values.keys() <= valid
                 or (
-                    metric.unit == "ratio"
-                    and not self.quality_exclusions.keys().isdisjoint(
-                        metric.case_values
-                    )
+                    metric.unit == "ratio" and not metric.case_values.keys() <= eligible
                 )
                 or any(
                     value < 0 or (metric.unit == "ratio" and value > 1)

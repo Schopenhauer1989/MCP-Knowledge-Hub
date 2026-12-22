@@ -41,6 +41,8 @@
 
 调用 `Registry.search` 时可通过 `pipeline` 传入 `contracts.execution.PipelineLink`，用非敏感的 `run_id`、`parent_run_id`、`variant_id` 及从 1 开始的 `attempt` 关联多次尝试。每次返回独立根 ID，内部检索 ID 见事件的 `pipeline_trace_id`。传入 `debug=LocalDebug(ttl=...)` 仅开启本机详情，读取查询文本还需在实例上显式授权 `allow_query_text=True`。
 
+[问答](07-agent-runtime.md#启用有界问答)的根阶段为 `agent`。用 `knowledge-hub trace show TRACE_ID` 按 `attempt` 和 `pipeline_trace_id` 区分各轮候选与可见区间。看 `decision` 终态中的 `agent.gaps` 指纹和 `rewrite_chars` 长度核对缺口及改写建议。根终态的 `agent` 字段给出预算消耗、引用 ID、回答状态和停止原因。
+
 ## 数据保留与回溯
 
 默认记录原文引用、ID、实际版本、排名分数和脱敏 Query 摘要，关闭全文、Prompt 与完整回答快照。Debug 由本机显式开启，有独立过期时间。两种模式都在落库、写文件及导出前去除密钥、鉴权头和令牌。无权限或旧版本已清理的展示状态为“原文不可用”，仍保留允许查看的历史结构。删除内容时联动清理关联快照与可识别摘要。

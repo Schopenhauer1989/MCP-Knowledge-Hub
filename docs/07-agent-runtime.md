@@ -38,7 +38,11 @@ flowchart TD
 
 生成模型只收到最终可见证据。它必须按[回答契约](../src/mcp_knowledge_hub/contracts/answer.py)输出 JSON，逐条复制所引证据的完整引用字段。引用只对应合并、截断后的可见区间，可用 `read` 按 `evidence_id` 回查。此校验不能证明回答在语义上得到原文支持。可运行[离线示例](../tests/test_basic_rag.py)检查请求和回读。
 
-`search_knowledge` 始终直达检索。`ask_knowledge` 要求 Agent 已开启且 MCP 明确允许。发布测试应分别验证关闭后零 Agent 事件、开启后仅能补检一次、引用均能回查。
+## 启用有界问答
+
+在源码仓库运行 `uv sync --locked --no-dev --extra agent`，用该环境的 `.venv/bin/knowledge-hub` 运行命令。沿用 Basic RAG 的生成配置，设置 `features.agent: true`，用 `doctor` 检查依赖。调用 `Registry.ask_agent` 时可传入 `policy="strict"`。通过 [Stdio](08-mcp-server.md#本地-stdio) 提供问答还需允许 `mcp.expose_ask`。停用时先关闭 `features.agent` 并重启服务，再运行 `uv sync --locked --no-dev` 移除可选包。开发依赖包含 Agent，验证卸载时请保留 `--no-dev`。
+
+同一请求沿用首轮快照、集合和过滤条件，补检只能增加当前权限下可见的证据。活动版变化不切换快照，已删除的版本返回 `EVIDENCE_UNAVAILABLE`。用根 ID [回查决策和检索](10-observability.md#按-id-复盘)，或用固定样本[比较覆盖](09-evaluation.md#对照流程)。
 
 ---
 

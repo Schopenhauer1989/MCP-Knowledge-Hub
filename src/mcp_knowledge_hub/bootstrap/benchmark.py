@@ -4,7 +4,7 @@ from functools import partial
 from pathlib import Path
 from uuid import uuid4
 
-from ..application.benchmark import run_cases
+from ..application.benchmark import AgentRetrieval, run_cases
 from ..application.catalog import Catalog
 from ..application.comparison import Experiment
 from ..application.dataset import load_dataset
@@ -80,6 +80,13 @@ def benchmark(
             manifest=manifest,
             chunk_sets=(m.chunk_set for m in snapshot.members),
         )
+
+        def ask(workspace, text, collection_id, **kwargs):
+            answer = registry.ask_agent(workspace, text, collection_id, **kwargs)
+            if isinstance(answer, ContractError):
+                return answer
+            return AgentRetrieval(answer.trace_id, answer.retrievals, answer.answer)
+
         result = run_cases(
             dataset,
             snapshot,
@@ -87,7 +94,7 @@ def benchmark(
             variant_id,
             retry,
             lambda pipeline: partial(
-                registry.search,
+                ask if config.features.agent else registry.search,
                 workspace,
                 subscribers=subscribers,
                 pipeline=pipeline,

@@ -9,7 +9,7 @@ from inspect import isabstract, iscoroutinefunction, signature
 from pathlib import Path
 from threading import Event
 from time import monotonic
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, Literal
 
 from pydantic import ValidationError
 
@@ -28,7 +28,7 @@ from ..infrastructure import ResourcePool
 from ..infrastructure.model_files import BGE_FILES, CROSS_ENCODER, ModelFiles
 from ..infrastructure.workspace import Workspace, open_workspace
 from ..observability import LocalDebug, NoOpTracer, Span, TraceHistory, Tracer
-from ..observability.events import Subscriber, local_dispatcher
+from ..observability.events import EventDispatcher, Subscriber, local_dispatcher
 from .schema import Config, Plugin
 from .sources import ConfigError
 
@@ -388,6 +388,120 @@ class Registry(AbstractContextManager["Registry"]):
         assert not isinstance(result, QueryResult)
         return result
 
+    def ask_agent(
+        self,
+        workspace: Workspace,
+        question: str,
+        collection_id: str,
+        subscribers: tuple[Subscriber, ...] = (),
+        *,
+        filters: dict[str, str] | None = None,
+        policy: Literal["partial", "strict"] = "partial",
+        authorized: Callable[[str], bool] | None = None,
+        cancellation: Event | None = None,
+        pipeline: PipelineLink | None = None,
+        pinned: Snapshot | None = None,
+        top_k: int | None = None,
+        max_tokens: int | None = None,
+    ):
+        config = self._config
+        if not config.features.agent:
+            raise ConfigError("features.agent", "enable agent")
+        import asyncio
+        from uuid import uuid4
+
+        from mcp_knowledge_hub_agent.answer import AgentTrace, answer
+        from mcp_knowledge_hub_agent.runtime import Agent, AgentRequest, Stopped
+        from mcp_knowledge_hub_agent.tools import LocalTools, Search
+
+        from ..application.retrieval import pin_snapshot, read_evidence
+        from ..contracts.execution import AgentReason, ContractError
+        from . import build_llm
+
+        llm = build_llm(config, environ=self._env, transport=self._generation_transport)
+        allowed = config.retrieval.allowed_collections
+        run_id = pipeline.run_id if pipeline else uuid4().hex
+        trace_id = uuid4().hex
+        dispatcher = (
+            local_dispatcher(
+                config.workspace, subscribers, jsonl=config.observability.log_jsonl
+            )
+            if config.features.observability
+            else EventDispatcher(lambda _: None)
+        )
+        joined = EventDispatcher(AgentTrace(dispatcher, trace_id))
+        versions: set[str] = set()
+
+        def check(name: str):
+            if (allowed is not None and name not in allowed) or (
+                authorized and not authorized(name)
+            ):
+                return False
+            if versions and workspace.manifest.any_revoked(versions):
+                raise Stopped(AgentReason.EVIDENCE_UNAVAILABLE)
+            return True
+
+        attempt = 0
+
+        def search(args: Search, context: ExecutionContext):
+            nonlocal attempt
+            if isinstance(snapshot, ContractError):
+                return snapshot
+            attempt += 1
+            link = PipelineLink(
+                run_id=uuid4().hex,
+                parent_run_id=run_id,
+                attempt=attempt,
+                variant_id=pipeline.variant_id
+                if pipeline
+                else ("initial" if attempt == 1 else "supplement"),
+            )
+            result = self._retrieve(
+                workspace,
+                args.query,
+                args.collection_id,
+                (),
+                filters=filters,
+                cancellation=context.cancellation,
+                pipeline=link,
+                dispatcher=joined,
+                pinned=snapshot,
+                top_k=top_k,
+                max_tokens=max_tokens,
+                finalize=None,
+            )
+            if isinstance(result, QueryResult):
+                for item in result.context:
+                    if read_evidence(workspace, item.evidence_id, allowed) != item:
+                        raise Stopped(AgentReason.EVIDENCE_UNAVAILABLE)
+                    versions.add(item.document_version_id)
+            return result
+
+        agent = Agent(
+            llm,
+            {"search_knowledge": LocalTools(workspace, allowed, search)},
+            joined,
+            check,
+            partial(answer, policy=policy),
+            cancellation=cancellation,
+        )
+        assert config.active.llm
+        request = AgentRequest(
+            question=question,
+            collection_id=collection_id,
+            model_alias=config.active.llm,
+        )
+        with workspace.lease():
+            snapshot = pin_snapshot(workspace, collection_id, allowed, trace_id, pinned)
+            context = ExecutionContext(
+                trace_id=trace_id,
+                run_id=run_id,
+                snapshot_id=None
+                if isinstance(snapshot, ContractError)
+                else snapshot.build.generation,
+            )
+            return asyncio.run(agent.run(request, context))
+
     def search(
         self,
         workspace: Workspace,
@@ -425,6 +539,7 @@ class Registry(AbstractContextManager["Registry"]):
         collection_id: str,
         subscribers: tuple[Subscriber, ...] = (),
         *,
+        dispatcher: EventDispatcher | None = None,
         finalize: Callable[[QueryResult, ExecutionContext, Span], T] | None,
         filters: dict[str, str] | None = None,
         top_k: int | None = None,
@@ -483,7 +598,8 @@ class Registry(AbstractContextManager["Registry"]):
                 )
                 if self._config.features.observability
                 else NoOpTracer(),
-                local_dispatcher(
+                dispatcher
+                or local_dispatcher(
                     self._config.workspace,
                     subscribers,
                     jsonl=self._config.observability.log_jsonl,

@@ -7,16 +7,77 @@ from ..contracts.evaluation import (
     EvaluationSample,
     LatencyConditions,
     MetricResult,
+    StageResult,
 )
 from ..contracts.execution import ContractError, PipelineLink, Trace
 from ..contracts.query import QueryResult
 from ..contracts.storage import Snapshot
+from ..core.evaluation import scores
 from ..observability.redaction import identifier
-from .comparison import Attempt, CaseResult, Exclusion, Experiment, Report, fingerprint
+from .comparison import (
+    AgentCoverage,
+    Attempt,
+    CaseResult,
+    Exclusion,
+    Experiment,
+    Report,
+    fingerprint,
+)
 from .dataset import Case, Dataset, Retriever
 from .stage_results import retained_stages
 
-type Retrieval = Callable[[PipelineLink], Retriever[QueryResult | ContractError]]
+
+@dataclass(frozen=True)
+class AgentRetrieval:
+    trace_id: str
+    retrievals: tuple[QueryResult, ...]
+    answer: str | None
+
+    @property
+    def status(self):
+        return (
+            "degraded"
+            if any(r.status == "degraded" for r in self.retrievals)
+            else "success"
+        )
+
+    @property
+    def evaluation_eligible(self):
+        return all(r.evaluation_eligible for r in self.retrievals)
+
+    @property
+    def tokens_used(self):
+        return sum(r.tokens_used for r in self.retrievals)
+
+
+type Retrieval = Callable[
+    [PipelineLink], Retriever[QueryResult | AgentRetrieval | ContractError]
+]
+
+
+def _agent_stages(trace: Trace, case: Case, result: AgentRetrieval):
+    stages = retained_stages(trace, attempt=1)
+    if "context" not in stages:
+        raise ValueError("trace unavailable")
+    initial = stages["context"].hits
+    final = initial
+    if len(result.retrievals) > 1:
+        supplement = retained_stages(trace, attempt=2)
+        if "context" not in supplement:
+            raise ValueError("trace unavailable")
+        additional = supplement["context"].hits
+        final += tuple(hit for hit in additional if hit not in initial)
+        stages["context"] = StageResult(hits=final)
+    coverage = None
+    if (
+        result.evaluation_eligible
+        and case.annotation.answerable
+        and (targets := case.annotation.evidence)
+    ):
+        before = scores(targets, initial, 1)["evidence_coverage"]
+        after = scores(targets, final, 1)["evidence_coverage"]
+        coverage = AgentCoverage(initial=before, final=after, delta=after - before)
+    return stages, coverage
 
 
 def _retrieve(
@@ -108,13 +169,19 @@ def run_cases(
         trace = trace_for(result.trace_id)
         if (
             not trace.events
-            or trace.events[-1].stage != "root"
+            or trace.events[-1].stage not in {"root", "agent"}
             or trace.events[-1].duration_ms is None
         ):
             raise ValueError("trace unavailable")
         if not reason:
             reason = next((e.error.code for e in trace.events if e.error), None)
-        stages = retained_stages(trace)
+        coverage = None
+        decision = None
+        if isinstance(result, AgentRetrieval):
+            decision = "answered" if result.answer else "abstain"
+            stages, coverage = _agent_stages(trace, case, result)
+        else:
+            stages = retained_stages(trace)
         if isinstance(result, ContractError):
             status = "timeout" if reason == "TIMEOUT" else "error"
         else:
@@ -126,6 +193,8 @@ def run_cases(
             stages=stages,
             status=status,
             latency_ms=trace.events[-1].duration_ms,
+            answer_decision=decision,
+            answer=result.answer if isinstance(result, AgentRetrieval) else None,
         )
         if isinstance(result, ContractError):
             exclusions[key] = sample.status
@@ -142,6 +211,7 @@ def run_cases(
             status=sample.status,
             reason=reason,
             attempts=attempts,
+            agent_coverage=coverage,
             trace_id=result.trace_id,
             stages=stages,
             tokens_used=0 if isinstance(result, ContractError) else result.tokens_used,

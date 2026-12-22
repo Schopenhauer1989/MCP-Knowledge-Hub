@@ -37,6 +37,10 @@ def safe_version(value: str) -> str:
     return identifier(value)
 
 
+def redact_credentials(text: str) -> str:
+    return "[redacted]" if _CREDENTIAL.search(text) else text
+
+
 def query_preview(text: str) -> str | None:
     if _CREDENTIAL.search(text) or re.search(
         r"[^\w ，。！？、]|[a-zA-Z0-9_]{12}", text

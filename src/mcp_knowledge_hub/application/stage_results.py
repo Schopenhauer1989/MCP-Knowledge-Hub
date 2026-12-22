@@ -19,7 +19,9 @@ def _ranked(
     )
 
 
-def retained_stages(trace: Trace) -> dict[str, StageResult]:
+def retained_stages(
+    trace: Trace, *, attempt: int | None = None
+) -> dict[str, StageResult]:
     refs = {
         key: ref
         for event in trace.events
@@ -27,7 +29,7 @@ def retained_stages(trace: Trace) -> dict[str, StageResult]:
     }
     stages = {}
     for event in trace.events:
-        if event.kind != "success":
+        if event.kind != "success" or (attempt and event.attempt != attempt):
             continue
         if route := event.route:
             route_refs = event.references or {}

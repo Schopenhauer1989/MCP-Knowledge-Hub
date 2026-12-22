@@ -44,13 +44,17 @@ class IngestProgress(Contract):
     reason: SkipReason | None = None
 
 
-type ChunkId = Annotated[str, Field(pattern=r"^[a-f0-9]{64}$")]
+type Digest = Annotated[str, Field(pattern=r"^[a-f0-9]{64}$")]
+
+type ChunkId = Digest
+type ReferenceId = Annotated[
+    str,
+    Field(pattern=r"^[a-f0-9]{64}:[a-f0-9]{64}(,[a-f0-9]{64})*(:[1-9][0-9]{0,15})?$"),
+]
 
 
 class EvidenceReference(Contract):
-    evidence_id: str = Field(
-        pattern=r"^[a-f0-9]{64}:[a-f0-9]{64}(,[a-f0-9]{64})*(:[1-9][0-9]{0,15})?$"
-    )
+    evidence_id: ReferenceId
     document_version_id: ChunkId
     source_ranges: tuple[SourceRange, ...] = Field(min_length=1)
 
@@ -153,10 +157,25 @@ class AgentReason(StrEnum):
     CANCELLED = "CANCELLED"
     TIMEOUT = "TIMEOUT"
     TOOL_FAILED = "TOOL_FAILED"
+    EVIDENCE_UNAVAILABLE = "EVIDENCE_UNAVAILABLE"
+    NO_SNAPSHOT = "NO_SNAPSHOT"
     MODEL_FAILED = "MODEL_FAILED"
 
 
-class AgentProgress(Contract):
+type AnswerStatus = Literal[
+    "complete", "partial", "conflicting", "insufficient", "error"
+]
+
+
+class AgentDecision(Contract):
+    status: AnswerStatus | None = None
+    degraded: bool = False
+    gaps: tuple[Digest, ...] = ()
+    rewrite_chars: NonNegativeInt | None = None
+
+
+class AgentProgress(AgentDecision):
+    citations: tuple[ReferenceId, ...] = ()
     reason: AgentReason | None = None
     searches: NonNegativeInt
     tools: NonNegativeInt

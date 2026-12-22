@@ -7,7 +7,7 @@ from typing import Annotated, Literal
 from pydantic import Field
 
 from mcp_knowledge_hub.contracts.base import Contract
-from mcp_knowledge_hub.contracts.execution import ContractError
+from mcp_knowledge_hub.contracts.execution import AnswerStatus, ContractError
 from mcp_knowledge_hub.contracts.generation import Message
 from mcp_knowledge_hub.contracts.query import ContextItem
 
@@ -84,7 +84,7 @@ class LLMAssessor:
 class Assessment(Contract):
     degraded: bool = False
     diagnostic_id: str | None = None
-    status: Literal["insufficient", "complete", "partial", "conflicting", "error"]
+    status: AnswerStatus
     evidence_ids: tuple[str, ...] = ()
     missing_aspects: tuple[str, ...]
     suggested_query: str | None = None
