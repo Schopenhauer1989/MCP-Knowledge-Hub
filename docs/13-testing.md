@@ -32,6 +32,7 @@
 - 需要缓存权重时使用[共享 fixture](../tests/conftest.py) `local_model` 获取配置路径。替身和本地模型共用的契约测试使用 `embedding_profile`，只有真实模型参数会归入 `local_model`。远程 Provider 标记 `remote`。两类测试都自动归入 `live`。
 - AC04 持久化场景标记为 `ac04`。CI 先校验或补齐固定版本的模型缓存，再运行[断网验收入口](14-deployment.md#本地向量模型)。漏选、跳过本地模型用例或未收集到用例都会使检查失败。使用 `tools.progress` 的 `--offline` 选项时，验收记录会从 JUnit 读取重排模型、修订、批量大小、耗时和输出 ID。
 - Live 通过显式标记运行，逐一验证 Azure OpenAI、OpenAI、DeepSeek、本地 Ollama。记录模型或部署、日期、结果与错误种类，密钥缺失记录未验证。每个模型只对声明的能力验收。两种向量编码器、存储、召回、重排也分别验证真实切换。
+- `uv run --locked pytest -q -rs -m remote tests/test_chat_live.py` 独立检查两种云端生成服务。按服务显式设置前缀 `HUB_LIVE_OPENAI` 或 `HUB_LIVE_AZURE_OPENAI` 的 `_PROFILE`（本地配置路径）和 `_MAX_TOKENS`（单次输出预算）。每个已配置服务发送一次固定短提示，另计输入费用。
 - 测试用独立插件放在内置组件目录之外，仅改本地配置完成注册、执行、Trace、Dashboard 展示与评估。通过依赖图检查阻止 core 引入供应商、网页、Agent 和 MCP 包。最小环境不安装 Agent、Ragas 或 DeepEval。
 
 ## 持续集成

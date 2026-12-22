@@ -77,7 +77,7 @@ li:has(>input[type=checkbox]){list-style:none}li>input[type=checkbox]{margin-rig
 <article id="page0" data-name="使用总览"><div class="eyebrow">阅读指南　 /　 README.md</div>
 <h1 id="page0-mcp-knowledge-hub">MCP Knowledge Hub</h1>
 <p><strong>可插拔、可追溯的本地 RAG 框架</strong>　技术规格与开发计划 · v0.1 · 2026-12-18</p>
-<div class="stats"><a href="#page14"><b>17</b>模块规格</a><a href="#page6"><b>57</b>设计决策</a><a href="#page40"><b>19/45</b>任务通过</a><a href="#page4"><b>19</b>验收场景</a></div>
+<div class="stats"><a href="#page14"><b>17</b>模块规格</a><a href="#page6"><b>57</b>设计决策</a><a href="#page40"><b>20/45</b>任务通过</a><a href="#page4"><b>19</b>验收场景</a></div>
 <p>先让使用 Codex 或 Claude Code 的人能在本地文档中找到依据，打开原文核实，再解释为什么检索到了它。项目内的 Agent 可单独关闭，项目外的导航 Skill 可单独安装。</p>
 <p><a href="#page0">离线开发手册</a> 汇集规格、任务进度和公开样例。各阶段的验收范围和实测结果见<a href="#page4">验收矩阵</a>。</p>
 <h2 id="page0-从这里开始">从这里开始</h2>
@@ -1431,14 +1431,14 @@ li:has(>input[type=checkbox]){list-style:none}li>input[type=checkbox]{margin-rig
 <p><strong>决策</strong>　<a href="#page6-r02">R02</a></p>
 <p><strong>直接后续</strong>　<a href="#page10-m3-09">M3-09</a></p>
 <h2 id="page10-m3-02">M3-02</h2>
-<p><strong>适配 OpenAI 与 Azure OpenAI</strong>　模型 · 完整首版 · 第 4 批 · 待开发</p>
+<p><strong>适配 OpenAI 与 Azure OpenAI</strong>　模型 · 完整首版 · 第 4 批 · <a href="docs/verification/M3-02.md">通过</a></p>
 <p><strong>前置</strong>　<a href="#page7-m0-03">M0-03</a></p>
 <p><strong>输入</strong>　外部 fixture 仅用配置加入并在阶段列表中执行。</p>
 <p><strong>实现</strong>　封装身份验证、endpoint、deployment、流事件与错误。</p>
 <ul>
-<li><input type="checkbox" disabled>交付 两个配置别名可在同一上层调用间切换。</li>
-<li><input type="checkbox" disabled>验收 脱敏 Fixture 验证部署映射、流中断和错误类型，另跑真实服务清单。</li>
-<li><input type="checkbox" disabled>留存可复现的命令、环境、结果与已知限制。</li>
+<li><input type="checkbox" disabled checked>交付 两个配置别名可在同一上层调用间切换。</li>
+<li><input type="checkbox" disabled checked>验收 脱敏 Fixture 验证部署映射、流中断和错误类型，另跑真实服务清单。</li>
+<li><input type="checkbox" disabled checked>留存可复现的命令、环境、结果与已知限制。</li>
 </ul>
 <p><strong>规格</strong>　<a href="#page16">02 · 配置与运行模式</a> · <a href="#page17">03 · 插件接口与模型适配</a></p>
 <p><strong>决策</strong>　<a href="#page6-r05">R05</a></p>
@@ -2240,6 +2240,9 @@ PYTHON
 </tr>
 </tbody>
 </table></div>
+<h2 id="page17-生成适配器">生成适配器</h2>
+<p><a href="examples/config/cloud.yaml">cloud 样例</a>的 <code>endpoint</code> 指向 Chat Completions 的 API 基址。OpenAI 使用模型清单的 <code>name</code>，Azure OpenAI v1 使用实例的 <code>deployment</code>。样例的地址与名称仅用于断网测试。把 <code>capabilities</code> 按实际模型填写，未声明的流、工具和结构化输出默认关闭。</p>
+<p>调用 <code>await build_llm(config).generate(request)</code> 时，传入<a href="src/mcp_knowledge_hub/contracts/generation.py">生成请求</a>的 <code>model_alias</code> 必须与 <code>active.llm</code> 一致，<code>timeout_ms</code> 为本次调用剩余预算。启用流时，适配器在收到结束原因和流终止标志后返回汇总结果。可通过 <code>request.context.cancellation.set()</code> 中止等待。替身调用见<a href="tests/test_chat.py">断网 HTTP 用例</a>。</p>
 <h2 id="page17-调用契约">调用契约</h2>
 <p>公共请求携带类型化参数、执行上下文和取消信号。领域接口返回类型化 DTO，禁止向上传递 SDK 原始对象。统一错误含 <code>code, stage, retryable, safe_message, trace_id</code>。网络调用由适配器翻译错误，调度器拥有总超时和重试预算，防止多层重试相乘。</p>
 <ul>
@@ -3095,6 +3098,7 @@ PYTHON
 <li>需要缓存权重时使用<a href="tests/conftest.py">共享 fixture</a> <code>local_model</code> 获取配置路径。替身和本地模型共用的契约测试使用 <code>embedding_profile</code>，只有真实模型参数会归入 <code>local_model</code>。远程 Provider 标记 <code>remote</code>。两类测试都自动归入 <code>live</code>。</li>
 <li>AC04 持久化场景标记为 <code>ac04</code>。CI 先校验或补齐固定版本的模型缓存，再运行<a href="#page28-本地向量模型">断网验收入口</a>。漏选、跳过本地模型用例或未收集到用例都会使检查失败。使用 <code>tools.progress</code> 的 <code>--offline</code> 选项时，验收记录会从 JUnit 读取重排模型、修订、批量大小、耗时和输出 ID。</li>
 <li>Live 通过显式标记运行，逐一验证 Azure OpenAI、OpenAI、DeepSeek、本地 Ollama。记录模型或部署、日期、结果与错误种类，密钥缺失记录未验证。每个模型只对声明的能力验收。两种向量编码器、存储、召回、重排也分别验证真实切换。</li>
+<li><code>uv run --locked pytest -q -rs -m remote tests/test_chat_live.py</code> 独立检查两种云端生成服务。按服务显式设置前缀 <code>HUB_LIVE_OPENAI</code> 或 <code>HUB_LIVE_AZURE_OPENAI</code> 的 <code>_PROFILE</code>（本地配置路径）和 <code>_MAX_TOKENS</code>（单次输出预算）。每个已配置服务发送一次固定短提示，另计输入费用。</li>
 <li>测试用独立插件放在内置组件目录之外，仅改本地配置完成注册、执行、Trace、Dashboard 展示与评估。通过依赖图检查阻止 core 引入供应商、网页、Agent 和 MCP 包。最小环境不安装 Agent、Ragas 或 DeepEval。</li>
 </ul>
 <h2 id="page27-持续集成">持续集成</h2>
@@ -3329,7 +3333,7 @@ claude mcp add --transport http knowledge-hub-http http://127.0.0.1:8000/mcp
 </tr>
 <tr>
 <td><a href="examples/config/cloud.yaml">cloud</a></td>
-<td>本地索引和显式选中的远端 <code>chat</code>，备用 <code>judge</code> 未启用</td>
+<td>本地索引和显式选中的远端 <code>chat</code>，备用 <code>azure</code> 和 <code>judge</code> 未启用</td>
 <td>仅 <code>HUB_CHAT_KEY</code></td>
 </tr>
 <tr>
@@ -3579,7 +3583,7 @@ print(json.dumps(observed, indent=2))
 <tr><td>M2-06</td><td>接入 Stdio 与共享核心</td><td>M2</td><td>首批试用</td><td>接口</td><td>通过</td><td>9</td><td>M2-05</td><td>M2-07 M5-02 M6-01</td><td>R26 R27 R28 R29 R45</td><td>docs/01-architecture.md docs/08-mcp-server.md</td><td>提供七个只读工具、轻量适配器、共享实例发现与有界回读</td><td>客户端可检索并取回同版本证据</td><td>stdout 无非协议日志，两个进程只初始化一份持久化实例，退出一个后另一个可用</td><td></td><td>docs/verification/M2-06.md</td></tr>
 <tr><td>M2-07</td><td>用 Codex 完成双文档查证</td><td>M2</td><td>首批试用</td><td>集成</td><td>通过</td><td>10</td><td>M2-06</td><td>M6-06</td><td>R30 R54 R56</td><td>docs/08-mcp-server.md docs/15-external-skill.md docs/16-development-roadmap.md</td><td>在干净工作区用 Codex 经 Stdio 运行无指南试用场景</td><td>Codex 实测记录和可复现的失败清单</td><td>项目端关闭生成、重排与 Agent，列集合、查询、回读、核对 Trace 和越权拒绝，未执行项注明待测</td><td></td><td>docs/verification/M2-07.md</td></tr>
 <tr><td>M3-01</td><td>扩展 PDF 与 HTML 摄取</td><td>M3</td><td>完整首版</td><td>摄取</td><td>通过</td><td>5</td><td>M1-02</td><td>M3-09</td><td>R02</td><td>docs/04-data-models.md docs/05-ingestion.md</td><td>提取文本 PDF 页码和 HTML 标题块，屏蔽脚本及外部资源</td><td>四类文档都可进入同一流水线</td><td>文本 PDF 引用页码正确，图像 PDF 明确提示无文本，HTML 脚本不执行</td><td></td><td>docs/verification/M3-01.md</td></tr>
-<tr><td>M3-02</td><td>适配 OpenAI 与 Azure OpenAI</td><td>M3</td><td>完整首版</td><td>模型</td><td>待开发</td><td>4</td><td>M0-03</td><td>M3-04 M5-03</td><td>R05</td><td>docs/02-configuration.md docs/03-plugin-system.md</td><td>封装身份验证、endpoint、deployment、流事件与错误</td><td>两个配置别名可在同一上层调用间切换</td><td>脱敏 Fixture 验证部署映射、流中断和错误类型，另跑真实服务清单</td><td></td><td></td></tr>
+<tr><td>M3-02</td><td>适配 OpenAI 与 Azure OpenAI</td><td>M3</td><td>完整首版</td><td>模型</td><td>通过</td><td>4</td><td>M0-03</td><td>M3-04 M5-03</td><td>R05</td><td>docs/02-configuration.md docs/03-plugin-system.md</td><td>封装身份验证、endpoint、deployment、流事件与错误</td><td>两个配置别名可在同一上层调用间切换</td><td>脱敏 Fixture 验证部署映射、流中断和错误类型，另跑真实服务清单</td><td></td><td>docs/verification/M3-02.md</td></tr>
 <tr><td>M3-03</td><td>适配 DeepSeek 与 Ollama</td><td>M3</td><td>完整首版</td><td>模型</td><td>待开发</td><td>4</td><td>M0-03</td><td>M3-05</td><td>R05</td><td>docs/02-configuration.md docs/03-plugin-system.md</td><td>复用兼容协议，隔离本地端点与能力声明</td><td>生成结果满足统一 DTO 和 usage 语义</td><td>不支持能力明确处理，未给 usage 不填零，断连可取消</td><td></td><td></td></tr>
 <tr><td>M3-04</td><td>补齐 Embedding 和 Reranker 替换</td><td>M3</td><td>完整首版</td><td>模型</td><td>待开发</td><td>6</td><td>M3-02 M2-04</td><td>M3-05</td><td>R08</td><td>docs/03-plugin-system.md docs/06-retrieval.md</td><td>接远端 Embedding 与 LLM 重排，校验输入 ID 和返回排列</td><td>两类组件各有两个真实实现可配置</td><td>切换向量空间产生重建提示，缺项、重复、伪造 ID 都有可观察的处理</td><td></td><td></td></tr>
 <tr><td>M3-05</td><td>验证插件替换与真实连接</td><td>M3</td><td>完整首版</td><td>测试</td><td>待开发</td><td>9</td><td>M3-03 M3-04 M2-05</td><td>M5-01 M6-09</td><td>R06 R08 R48 R49</td><td>docs/03-plugin-system.md docs/13-testing.md</td><td>同一管线切换所有核心后端，记录四个生成 Provider 的实际结果</td><td>契约、替身、真实记录分别归档</td><td>无需改业务代码，未运行的 Live 项不得显示成功</td><td></td><td></td></tr>
