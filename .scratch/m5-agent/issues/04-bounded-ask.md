@@ -6,7 +6,7 @@
 
 Status: ready-for-agent
 
-Progress: in-progress
+Progress: verifying
 
 [原任务与模块规格 07、08、10](../../../planning/tasks/M5-agent.md#m5-04)　｜　**设计决策**　[R03](../../../planning/decision-record.md#r03)、[R24](../../../planning/decision-record.md#r24)、[R28](../../../planning/decision-record.md#r28)　｜　**验收场景**　[AC15 问答](../../../planning/acceptance-criteria.md)
 

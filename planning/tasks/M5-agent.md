@@ -64,7 +64,7 @@
 
 ## M5-04
 
-**集成一次补检并验收可选安装**　Agent · 完整首版 · 第 12 批 · 进行中
+**集成一次补检并验收可选安装**　Agent · 完整首版 · 第 12 批 · 待验证
 
 **前置**　[M5-01](../tasks/M5-agent.md#m5-01)、[M5-02](../tasks/M5-agent.md#m5-02)、[M5-03](../tasks/M5-agent.md#m5-03)、[M4-05](../tasks/M4-evaluation.md#m4-05)
 
