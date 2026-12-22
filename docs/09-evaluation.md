@@ -8,7 +8,7 @@
 
 把同一快照和变体的最终尝试组成只读 [EvaluationBatch](../src/mcp_knowledge_hub/contracts/evaluation.py)，保留加载时的 issues，每个 case_id 只出现一次。调用 [`await evaluate(batch, config.evaluation)`](../src/mcp_knowledge_hub/bootstrap/evaluation.py) 汇总启用的评估器。按实际排名填写各阶段保留的 RankedHit，合并上下文只填写仍可见的 Chunk 和截断后的 source_ranges。省略未执行的阶段，已执行但无命中传 `StageResult(hits=())`。
 
-首版内置 [Custom](../src/mcp_knowledge_hub/application/evaluation.py)。插件实现 BaseEvaluator，声明必需字段和支持阶段，通过 `factories` 按 provider 登记延迟构造函数。指标键以 `provider.` 开头，冲突即报配置错误。停用时不初始化或产生模型费用。Ragas、DeepEval 和用户插件共用[契约测试替身](../tests/test_evaluation.py)，真实框架后续接入。
+首版内置 [Custom](../src/mcp_knowledge_hub/plugins/evaluation.py)。插件实现 BaseEvaluator，声明必需字段和支持阶段，通过 `factories` 按 provider 登记延迟构造函数。指标键以 `provider.` 开头，冲突即报配置错误。停用时不初始化或产生模型费用。Ragas、DeepEval 和用户插件共用[契约测试替身](../tests/test_evaluation.py)，真实框架后续接入。
 
 ```json
 {

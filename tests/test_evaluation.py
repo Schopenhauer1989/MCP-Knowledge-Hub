@@ -6,7 +6,6 @@ import pytest
 from pydantic import ValidationError
 
 from mcp_knowledge_hub.application.dataset import load_dataset
-from mcp_knowledge_hub.application.evaluation import CustomEvaluator
 from mcp_knowledge_hub.bootstrap.evaluation import evaluate
 from mcp_knowledge_hub.bootstrap.schema import Evaluation, Evaluator
 from mcp_knowledge_hub.bootstrap.sources import ConfigError
@@ -21,6 +20,7 @@ from mcp_knowledge_hub.contracts.evaluation import (
     RankedHit,
     StageResult,
 )
+from mcp_knowledge_hub.plugins.evaluation import CustomEvaluator
 from mcp_knowledge_hub.plugins.loaders import Loader
 
 EXAMPLES = Path("examples")
@@ -395,8 +395,9 @@ class Extension:
         }
 
 
-def test_lazy_contract_extensions_read_the_same_immutable_results():
-    batch = EvaluationBatch(
+@pytest.fixture
+def evaluator_batch():
+    return EvaluationBatch(
         dataset_hash="data",
         snapshot_id="v",
         samples=(
@@ -413,9 +414,54 @@ def test_lazy_contract_extensions_read_the_same_immutable_results():
             ),
         ),
     )
-    custom: BaseEvaluator = CustomEvaluator()
-    assert "annotation" in custom.required_fields()
-    assert {"context", "bm25", "dense", "fusion", "rerank"} <= custom.supported_stages()
+
+
+@pytest.mark.parametrize(
+    ("adapter", "fields", "stages", "metric", "value"),
+    [
+        (
+            CustomEvaluator(),
+            {"case_id", "annotation", "stages"},
+            {"dense", "bm25", "fusion", "rerank", "context", "request", "answer"},
+            "custom.context.document.recall",
+            0,
+        ),
+        (
+            Extension("ragas.agreement"),
+            {"answer", "annotation.reference_answer"},
+            {"answer"},
+            "ragas.agreement",
+            1,
+        ),
+        (
+            Extension("deepeval.agreement"),
+            {"answer", "annotation.reference_answer"},
+            {"answer"},
+            "deepeval.agreement",
+            1,
+        ),
+        (
+            Extension("local.agreement"),
+            {"answer", "annotation.reference_answer"},
+            {"answer"},
+            "local.agreement",
+            1,
+        ),
+    ],
+)
+def test_evaluator_contract(
+    adapter: BaseEvaluator, fields, stages, metric, value, evaluator_batch
+):
+    assert adapter.required_fields() == fields
+    assert adapter.supported_stages() == stages
+    scores = asyncio.run(adapter.evaluate(evaluator_batch))
+    assert scores[metric].value == value
+    assert scores[metric].case_values == {"q": value}
+    assert all(result.stage in stages for result in scores.values())
+
+
+def test_lazy_contract_extensions_read_the_same_immutable_results(evaluator_batch):
+    batch = evaluator_batch
     enabled = ["custom", "ragas", "deepeval", "local"]
     config = Evaluation(
         evaluators=[

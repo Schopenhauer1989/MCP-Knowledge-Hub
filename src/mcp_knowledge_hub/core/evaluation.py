@@ -1,13 +1,13 @@
 from bisect import bisect_left
-from collections import Counter, defaultdict
+from collections import Counter
 from collections.abc import Collection
 from math import log2
 from statistics import fmean
 
 from ..contracts.dataset import CandidateLabel, ChunkTarget, Evidence, issue_statuses
 from ..contracts.evaluation import (
+    COMPLETED_STATUSES,
     EvaluationBatch,
-    EvaluationSample,
     MetricResult,
     RankedHit,
 )
@@ -39,7 +39,7 @@ def _fraction(target: Target, hits: tuple[RankedHit, ...]) -> float:
     return any(target == hit.document_version_id for hit in hits)
 
 
-def _scores(
+def scores(
     targets: tuple[Target, ...], hits: tuple[RankedHit, ...], threshold: float
 ) -> dict[str, float]:
     coverage = [_fraction(target, hits) for target in targets]
@@ -71,7 +71,7 @@ def _scores(
     return scores
 
 
-def _ranking(
+def ranking(
     labels: tuple[CandidateLabel, ...], hits: tuple[RankedHit, ...]
 ) -> dict[str, float]:
     if not labels or not hits or any(len(hit.chunks) != 1 for hit in hits):
@@ -97,7 +97,7 @@ def _ranking(
     return result
 
 
-def _mean(
+def mean_metric(
     stage: str,
     values: dict[str, float],
     missing: str,
@@ -117,7 +117,7 @@ def _mean(
     )
 
 
-def _counts(batch: EvaluationBatch) -> dict[str, MetricResult]:
+def request_counts(batch: EvaluationBatch) -> dict[str, MetricResult]:
     counts = Counter(sample.status for sample in batch.samples)
     counts.update(issue_statuses(batch.issues).values())
     total = counts.total()
@@ -149,11 +149,11 @@ def percentile_99(values: Collection[float]) -> float:
     return sorted(values)[(99 * len(values) - 1) // 100]
 
 
-def _latency(batch: EvaluationBatch) -> MetricResult:
+def latency(batch: EvaluationBatch) -> MetricResult:
     times = {
         sample.case_id: sample.latency_ms
         for sample in batch.samples
-        if sample.status in ("success", "degraded") and sample.latency_ms is not None
+        if sample.status in COMPLETED_STATUSES and sample.latency_ms is not None
     }
     return MetricResult(
         stage="request",
@@ -166,96 +166,3 @@ def _latency(batch: EvaluationBatch) -> MetricResult:
         reason=None if times else "no_latency_samples",
         value=percentile_99(times.values()) if times else None,
     )
-
-
-class CustomEvaluator:
-    def required_fields(self) -> set[str]:
-        return {"case_id", "annotation", "stages"}
-
-    def supported_stages(self) -> set[str]:
-        return {"dense", "bm25", "fusion", "rerank", "context", "request", "answer"}
-
-    def __init__(self, evidence_threshold: float = 1, strict_routes: bool = True):
-        if not 0 <= evidence_threshold <= 1:
-            raise ValueError("expected evidence_threshold in [0,1]")
-        self.threshold = evidence_threshold
-        self.strict_routes = strict_routes
-
-    async def evaluate(self, batch: EvaluationBatch) -> dict[str, MetricResult]:
-        metrics = _counts(batch)
-        metrics["custom.request.latency_p99_ms"] = _latency(batch)
-        eligible = [
-            sample
-            for sample in batch.samples
-            if sample.status == "success"
-            or (sample.status == "degraded" and not self.strict_routes)
-        ]
-        for stage in sorted(
-            {name for sample in batch.samples for name in sample.stages}
-        ):
-            if stage in self.supported_stages():
-                metrics.update(self._stage_metrics(stage, eligible))
-        for decision, key in (
-            ("abstain", "abstention_rate"),
-            ("answered", "wrong_answer_rate"),
-        ):
-            decisions = {
-                sample.case_id: float(sample.answer_decision == decision)
-                for sample in eligible
-                if not sample.annotation.answerable
-                and sample.answer_decision is not None
-            }
-            metrics[f"custom.answer.{key}"] = _mean(
-                "answer", decisions, "no_answer_decision", higher=decision == "abstain"
-            )
-        return metrics
-
-    def _stage_metrics(
-        self, stage: str, eligible: list[EvaluationSample]
-    ) -> dict[str, MetricResult]:
-        values: dict[tuple[str, str], dict[str, float]] = defaultdict(dict)
-        metrics = {}
-        has_samples = False
-        for sample in eligible:
-            labels = sample.annotation
-            if not labels.answerable or stage not in sample.stages:
-                continue
-            has_samples = True
-            hits = sample.stages[stage].hits
-            for name, value in _ranking(labels.candidate_labels, hits).items():
-                values["candidate", name][sample.case_id] = value
-            for kind, targets in (
-                ("evidence", labels.evidence),
-                ("chunk", labels.relevant_chunks),
-                ("document", labels.relevant_documents),
-            ):
-                if targets:
-                    for name, value in _scores(targets, hits, self.threshold).items():
-                        values[kind, name][sample.case_id] = value
-        base = (
-            "hit_rate",
-            "full_hit_rate",
-            "partial_hit_rate",
-            "miss_rate",
-            "recall",
-            "mrr",
-        )
-        for kind, names in {
-            "evidence": (*base, "evidence_coverage"),
-            "document": base,
-            "chunk": base,
-            "candidate": ("precision", "ndcg"),
-        }.items():
-            for name in names:
-                missing = {
-                    "precision": "no_comparable_candidates",
-                    "ndcg": "no_graded_candidates",
-                }.get(name, f"no_{kind}_reference")
-                metrics[f"custom.{stage}.{kind}.{name}"] = _mean(
-                    stage,
-                    values[kind, name],
-                    missing if has_samples else "no_valid_samples",
-                    higher=name != "miss_rate",
-                    threshold=self.threshold if kind == "evidence" else None,
-                )
-        return metrics

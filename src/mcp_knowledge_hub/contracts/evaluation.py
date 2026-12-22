@@ -15,12 +15,16 @@ class StageResult(Contract):
     hits: tuple[RankedHit, ...]
 
 
+type EvaluationStatus = Literal["success", "degraded", "error", "skipped", "timeout"]
+COMPLETED_STATUSES = frozenset(("success", "degraded"))
+
+
 class EvaluationSample(Contract):
     case_id: str
     query: str
     annotation: Annotation
     stages: FrozenMap[StageResult]
-    status: Literal["success", "degraded", "error", "skipped", "timeout"] = "success"
+    status: EvaluationStatus = "success"
     answer_decision: Literal["abstain", "answered"] | None = None
     answer: str | None = None
     latency_ms: NonNegativeFloat | None = None

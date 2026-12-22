@@ -1,7 +1,7 @@
 from collections.abc import Callable, Mapping
 
-from ..application.evaluation import CustomEvaluator
 from ..contracts.evaluation import BaseEvaluator, EvaluationBatch, MetricResult
+from ..plugins.evaluation import CustomEvaluator
 from .schema import Evaluation
 from .sources import ConfigError
 

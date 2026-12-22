@@ -7,10 +7,15 @@ from pydantic import Field, model_validator
 
 from ..contracts.base import Contract, decode_json
 from ..contracts.dataset import DatasetIssue, issue_statuses
-from ..contracts.evaluation import MetricResult, StageResult
+from ..contracts.evaluation import (
+    COMPLETED_STATUSES,
+    EvaluationStatus,
+    MetricResult,
+    StageResult,
+)
+from ..core.evaluation import percentile_99
 from ..observability.redaction import identifier
 from .dataset import safe_issue_reason
-from .evaluation import percentile_99
 
 TraceId = Annotated[str, Field(pattern="^[a-f0-9]{32}$")]
 Fingerprint = Annotated[str, Field(pattern="^[a-f0-9]{64}$")]
@@ -51,7 +56,7 @@ class CaseResult(Contract):
     attempts: tuple[Attempt, ...]
     request: Fingerprint
     annotation: Fingerprint
-    status: Literal["success", "degraded", "error", "skipped", "timeout"]
+    status: EvaluationStatus
     trace_id: TraceId
     reason: str | None
     stages: dict[str, StageResult]
@@ -119,9 +124,7 @@ class Report(Contract):
             ):
                 raise ValueError("inconsistent attempt")
         valid = {
-            key
-            for key, row in self.cases.items()
-            if row.status in ("success", "degraded")
+            key for key, row in self.cases.items() if row.status in COMPLETED_STATUSES
         }
         for metric in self.metrics.values():
             if (
