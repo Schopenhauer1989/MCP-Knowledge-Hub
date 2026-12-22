@@ -24,7 +24,7 @@ M3-04,补齐 Embedding 和 Reranker 替换,M3,完整首版,模型,通过,6,M3-02
 M3-05,验证插件替换与真实连接,M3,完整首版,测试,通过,9,M3-03 M3-04 M2-05,M5-01 M6-09,R06 R08 R48 R49,docs/03-plugin-system.md docs/13-testing.md,同一管线切换所有核心后端，记录四个生成 Provider 的实际结果,契约、替身、真实记录分别归档,无需改业务代码，未运行的 Live 项不得显示成功,,docs/verification/M3-05.md
 M3-06,实现文件与向量缓存,M3,完整首版,存储,通过,6,M1-05 M2-01,M3-07,R17,docs/05-ingestion.md docs/12-storage.md,记录处理指纹和内容指纹，分离计算缓存与来源,报告 skip、命中和重算数,相同文本在两份文档中只复用计算，引用仍区分，改模型强制向量重算,,docs/verification/M3-06.md
 M3-07,实现代次发布与清理,M3,完整首版,存储,通过,8,M2-03 M3-06,M3-08 M3-09,R19,docs/12-storage.md,增加草稿校验、租约、条件提交和旧索引清理,所有读请求始终固定在可用快照,分别在 Dense、Sparse、切换前后崩溃，重启无混代且不重复写入,,docs/verification/M3-07.md
-M3-08,实现目录同步与删除预览,M3,完整首版,应用,待验证,9,M3-07,M6-01 M6-03,R18,docs/05-ingestion.md docs/12-storage.md,区分 ingest 与 sync，添加 dry-run、删除和清理,仅同步来源内明确失效的内容,目录不可读或扫描中断无批量删除，成功同步后旧内容不在当前结果中,,
+M3-08,实现目录同步与删除预览,M3,完整首版,应用,通过,9,M3-07,M6-01 M6-03,R18,docs/05-ingestion.md docs/12-storage.md,区分 ingest 与 sync，添加 dry-run、删除和清理,仅同步来源内明确失效的内容,目录不可读或扫描中断无批量删除，成功同步后旧内容不在当前结果中,,docs/verification/M3-08.md
 M3-09,恢复检查点与草稿操作,M3,完整首版,应用,待开发,9,M3-07 M3-01,M4-02 M6-01 M6-03,R19,docs/05-ingestion.md docs/12-storage.md,支持文档级重试、取消、继续、手动发布成功部分和丢弃草稿,恢复命令与任务状态可查询,导入含损坏文件的一批文档，全成功自动发布，部分发布保留失败更新的旧版,,
 M4-01,持久化 Trace 与 Schema,M4,完整首版,观测,待开发,5,M0-04 M1-04,M4-02 M6-02,R37 R43,docs/10-observability.md docs/12-storage.md,提供 SQLite 分页、Schema 快照、JSONL 导出与过期清理,按 run、trace、状态和组件稳定查询,导出前检查敏感哨兵值，清理后旧 Trace 仍能显示允许的元数据,,
 M4-02,采集完整候选轨迹,M4,完整首版,观测,待开发,10,M4-01 M2-05 M3-09,M4-05 M6-04,R38 R40,docs/06-retrieval.md docs/10-observability.md,补齐各阶段数量、分布、时间、排名、淘汰和发布终态,从单请求能追到候选从何而来及首次消失位置,使用受控重排数据，查到跌出 Top-K 的片段，跳过和失败文档有原因,,
