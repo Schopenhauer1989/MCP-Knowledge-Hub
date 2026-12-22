@@ -2471,7 +2471,7 @@ PYTHON
 </tr>
 </tbody>
 </table></div>
-<p>文件缓存用文件 Hash 加解析、切分及相关处理指纹。向量缓存对 <code>retrieval_text + provider + model_revision + preprocess + dimension + normalization</code> 做规范化指纹。未知模型修订只在同一次导入中复用。切换向量空间时，未选中但仍保留的来源也要按新空间重新编码，避免同一索引混入不同空间的向量。</p>
+<p>文件缓存用文件 Hash 加解析、切分及相关处理指纹。向量缓存对 <code>retrieval_text + provider + model_revision + preprocess + dimension + normalization</code> 做规范化指纹。未知模型修订只在同一次导入中复用。切换向量空间时，未选中但仍保留的来源也要按新空间重新编码，避免同一索引混入不同空间的向量。若切分指纹也发生变化，按已发布版本重新切分保留文档，遵守新模型的输入上限。</p>
 <p><code>ingest</code> 报告中，<code>skipped</code> 按文件计，文档 Trace 的 <code>reason=unchanged</code> 区分未变文件和不支持的输入。全部有效输入均未变时沿用原代次。<code>cache_hits</code> 按复用向量的 Chunk 计，包含同批重复项，不含跳过的文件。<code>encoded</code> 和 <code>tokenized</code> 分别计实际编码和分词的检索文本数，<code>written</code> 与 <code>copied</code> 分别计写入和继承的向量条目。</p>
 <p><code>import</code> 语义由 <code>ingest</code> 命令提供，源文件移除不触发自动删除。<code>sync --dry-run</code> 展示差异，正式同步仅对绑定来源的完整成功扫描处理删除。根目录不可访问、扫描中断或权限异常时禁止推导批量删除。重命名首版按新增和失效处理，内容缓存可复用。跳过的路径及其子项不计入缺失。正式删除在切换活动代次时撤销该文档全部历史引用。工作区保存已撤销的版本和文档 ID，原路径重新导入相同内容也会生成新版本。</p>
 <h2 id="page19-失败与恢复">失败与恢复</h2>
@@ -2994,7 +2994,7 @@ PYTHON
 <p>并行分支以真实起止时间画瀑布图。请求总耗时按根跨度计算，不能累加并发路线。候选数仅包含该阶段实际返回项，未入榜时用 null。跨组件的原始分数不能共用量纲。</p>
 <h2 id="page24-m0-本地记录">M0 本地记录</h2>
 <p><a href="tests/test_tracing.py">固定操作</a>使用同步回调。调用方为每次执行生成独立的非秘密 <code>trace_id</code>，在父阶段返回前等待分支结束。业务适配器负责把底层异常转换为安全的公共错误。Tracer 原样返回业务结果或传播业务异常，事件使用固定错误摘要。</p>
-<p>使用 <code>observability.trace_key(trace_id)</code> 取得本地记录中的标识（不符合允许格式的值会被替换）。按此标识筛选 JSONL 后按 <code>seq</code> 排序。根终态的 <code>kind</code> 表示业务结果，<code>incomplete</code> 表示观测缺失。若写入中断，缺少根终态的记录也应视为不完整。Debug 详情只在本机进程的 <code>LocalDebug</code> 实例中可读，期限从实例创建时开始。即使另行授权查询正文，详情也不进入订阅者和 JSONL。</p>
+<p>使用 <code>observability.trace_key(trace_id)</code> 取得本地记录中的标识（不符合允许格式的值会被替换）。按此标识筛选 JSONL 后按 <code>seq</code> 排序。按 <code>seq</code> 取最后一条根终态的 <code>kind</code> 作为业务结果。恢复发布暂存文档或在交付前撤销访问时，沿用原 Trace 追加终态，保留先前记录。<code>incomplete</code> 表示观测缺失。若写入中断，缺少根终态的记录也应视为不完整。Debug 详情只在本机进程的 <code>LocalDebug</code> 实例中可读，期限从实例创建时开始。即使另行授权查询正文，详情也不进入订阅者和 JSONL。</p>
 <h2 id="page24-数据保留与回溯">数据保留与回溯</h2>
 <p>默认记录原文引用、ID、实际版本、排名分数和脱敏 Query 摘要，关闭全文、Prompt 与完整回答快照。Debug 由本机显式开启，有独立过期时间。两种模式都在落库、写文件及导出前去除密钥、鉴权头和令牌。无权限或旧版本已清理的展示状态为“原文不可用”，仍保留允许查看的历史结构。删除内容时联动清理关联快照与可识别摘要。</p>
 <p>SQLite 保存权威记录和 Schema 快照，JSONL 是显式导出或可选日志。保留期建议 30 天，可改。外部客户端获得业务结果和 trace_id，不附带完整的内部执行记录。Dashboard 查完整轨迹无需独立监控服务器。</p>
