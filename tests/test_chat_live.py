@@ -14,7 +14,7 @@ from mcp_knowledge_hub.contracts.generation import (
 
 
 @pytest.mark.remote
-@pytest.mark.parametrize("provider", ["openai", "azure_openai"])
+@pytest.mark.parametrize("provider", ["openai", "azure_openai", "deepseek", "ollama"])
 def test_chat_live(provider):
     prefix = "HUB_LIVE_" + provider.upper()
     profile = os.getenv(prefix + "_PROFILE")
