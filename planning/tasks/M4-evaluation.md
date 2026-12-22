@@ -4,7 +4,7 @@
 
 ## M4-01
 
-**持久化 Trace 与 Schema**　观测 · 完整首版 · 第 5 批 · 待开发
+**持久化 Trace 与 Schema**　观测 · 完整首版 · 第 5 批 · 进行中
 
 **前置**　[M0-04](../tasks/M0-foundation.md#m0-04)、[M1-04](../tasks/M1-first-rag.md#m1-04)
 
