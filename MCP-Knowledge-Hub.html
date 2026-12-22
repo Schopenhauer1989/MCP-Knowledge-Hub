@@ -77,7 +77,7 @@ li:has(>input[type=checkbox]){list-style:none}li>input[type=checkbox]{margin-rig
 <article id="page0" data-name="使用总览"><div class="eyebrow">阅读指南　 /　 README.md</div>
 <h1 id="page0-mcp-knowledge-hub">MCP Knowledge Hub</h1>
 <p><strong>可插拔、可追溯的本地 RAG 框架</strong>　技术规格与开发计划 · v0.1 · 2026-12-18</p>
-<div class="stats"><a href="#page14"><b>17</b>模块规格</a><a href="#page6"><b>57</b>设计决策</a><a href="#page40"><b>22/45</b>任务通过</a><a href="#page4"><b>19</b>验收场景</a></div>
+<div class="stats"><a href="#page14"><b>17</b>模块规格</a><a href="#page6"><b>57</b>设计决策</a><a href="#page40"><b>23/45</b>任务通过</a><a href="#page4"><b>19</b>验收场景</a></div>
 <p>先让使用 Codex 或 Claude Code 的人能在本地文档中找到依据，打开原文核实，再解释为什么检索到了它。项目内的 Agent 可单独关闭，项目外的导航 Skill 可单独安装。</p>
 <p><a href="#page0">离线开发手册</a> 汇集规格、任务进度和公开样例。各阶段的验收范围和实测结果见<a href="#page4">验收矩阵</a>。</p>
 <h2 id="page0-从这里开始">从这里开始</h2>
@@ -1457,14 +1457,14 @@ li:has(>input[type=checkbox]){list-style:none}li>input[type=checkbox]{margin-rig
 <p><strong>决策</strong>　<a href="#page6-r05">R05</a></p>
 <p><strong>直接后续</strong>　<a href="#page10-m3-05">M3-05</a></p>
 <h2 id="page10-m3-04">M3-04</h2>
-<p><strong>补齐 Embedding 和 Reranker 替换</strong>　模型 · 完整首版 · 第 6 批 · 待验证</p>
+<p><strong>补齐 Embedding 和 Reranker 替换</strong>　模型 · 完整首版 · 第 6 批 · <a href="docs/verification/M3-04.md">通过</a></p>
 <p><strong>前置</strong>　<a href="#page10-m3-02">M3-02</a>、<a href="#page9-m2-04">M2-04</a></p>
 <p><strong>输入</strong>　两个配置别名可在同一上层调用间切换。保留重排前后名次和耗时。</p>
 <p><strong>实现</strong>　接远端 Embedding 与 LLM 重排，校验输入 ID 和返回排列。</p>
 <ul>
-<li><input type="checkbox" disabled>交付 两类组件各有两个真实实现可配置。</li>
-<li><input type="checkbox" disabled>验收 切换向量空间产生重建提示，缺项、重复、伪造 ID 都有可观察的处理。</li>
-<li><input type="checkbox" disabled>留存可复现的命令、环境、结果与已知限制。</li>
+<li><input type="checkbox" disabled checked>交付 两类组件各有两个真实实现可配置。</li>
+<li><input type="checkbox" disabled checked>验收 切换向量空间产生重建提示，缺项、重复、伪造 ID 都有可观察的处理。</li>
+<li><input type="checkbox" disabled checked>留存可复现的命令、环境、结果与已知限制。</li>
 </ul>
 <p><strong>规格</strong>　<a href="#page17">03 · 插件接口与模型适配</a> · <a href="#page20">06 · 多路召回与上下文构建</a></p>
 <p><strong>决策</strong>　<a href="#page6-r08">R08</a></p>
@@ -3594,7 +3594,7 @@ print(json.dumps(observed, indent=2))
 <tr><td>M3-01</td><td>扩展 PDF 与 HTML 摄取</td><td>M3</td><td>完整首版</td><td>摄取</td><td>通过</td><td>5</td><td>M1-02</td><td>M3-09</td><td>R02</td><td>docs/04-data-models.md docs/05-ingestion.md</td><td>提取文本 PDF 页码和 HTML 标题块，屏蔽脚本及外部资源</td><td>四类文档都可进入同一流水线</td><td>文本 PDF 引用页码正确，图像 PDF 明确提示无文本，HTML 脚本不执行</td><td></td><td>docs/verification/M3-01.md</td></tr>
 <tr><td>M3-02</td><td>适配 OpenAI 与 Azure OpenAI</td><td>M3</td><td>完整首版</td><td>模型</td><td>通过</td><td>4</td><td>M0-03</td><td>M3-04 M5-03</td><td>R05</td><td>docs/02-configuration.md docs/03-plugin-system.md</td><td>封装身份验证、endpoint、deployment、流事件与错误</td><td>两个配置别名可在同一上层调用间切换</td><td>脱敏 Fixture 验证部署映射、流中断和错误类型，另跑真实服务清单</td><td></td><td>docs/verification/M3-02.md</td></tr>
 <tr><td>M3-03</td><td>适配 DeepSeek 与 Ollama</td><td>M3</td><td>完整首版</td><td>模型</td><td>通过</td><td>4</td><td>M0-03</td><td>M3-05</td><td>R05</td><td>docs/02-configuration.md docs/03-plugin-system.md</td><td>复用兼容协议，隔离本地端点与能力声明</td><td>生成结果满足统一 DTO 和 usage 语义</td><td>不支持能力明确处理，未给 usage 不填零，断连可取消</td><td></td><td>docs/verification/M3-03.md</td></tr>
-<tr><td>M3-04</td><td>补齐 Embedding 和 Reranker 替换</td><td>M3</td><td>完整首版</td><td>模型</td><td>待验证</td><td>6</td><td>M3-02 M2-04</td><td>M3-05</td><td>R08</td><td>docs/03-plugin-system.md docs/06-retrieval.md</td><td>接远端 Embedding 与 LLM 重排，校验输入 ID 和返回排列</td><td>两类组件各有两个真实实现可配置</td><td>切换向量空间产生重建提示，缺项、重复、伪造 ID 都有可观察的处理</td><td></td><td></td></tr>
+<tr><td>M3-04</td><td>补齐 Embedding 和 Reranker 替换</td><td>M3</td><td>完整首版</td><td>模型</td><td>通过</td><td>6</td><td>M3-02 M2-04</td><td>M3-05</td><td>R08</td><td>docs/03-plugin-system.md docs/06-retrieval.md</td><td>接远端 Embedding 与 LLM 重排，校验输入 ID 和返回排列</td><td>两类组件各有两个真实实现可配置</td><td>切换向量空间产生重建提示，缺项、重复、伪造 ID 都有可观察的处理</td><td></td><td>docs/verification/M3-04.md</td></tr>
 <tr><td>M3-05</td><td>验证插件替换与真实连接</td><td>M3</td><td>完整首版</td><td>测试</td><td>待开发</td><td>9</td><td>M3-03 M3-04 M2-05</td><td>M5-01 M6-09</td><td>R06 R08 R48 R49</td><td>docs/03-plugin-system.md docs/13-testing.md</td><td>同一管线切换所有核心后端，记录四个生成 Provider 的实际结果</td><td>契约、替身、真实记录分别归档</td><td>无需改业务代码，未运行的 Live 项不得显示成功</td><td></td><td></td></tr>
 <tr><td>M3-06</td><td>实现文件与向量缓存</td><td>M3</td><td>完整首版</td><td>存储</td><td>通过</td><td>6</td><td>M1-05 M2-01</td><td>M3-07</td><td>R17</td><td>docs/05-ingestion.md docs/12-storage.md</td><td>记录处理指纹和内容指纹，分离计算缓存与来源</td><td>报告 skip、命中和重算数</td><td>相同文本在两份文档中只复用计算，引用仍区分，改模型强制向量重算</td><td></td><td>docs/verification/M3-06.md</td></tr>
 <tr><td>M3-07</td><td>实现代次发布与清理</td><td>M3</td><td>完整首版</td><td>存储</td><td>待开发</td><td>8</td><td>M2-03 M3-06</td><td>M3-08 M3-09</td><td>R19</td><td>docs/12-storage.md</td><td>增加草稿校验、租约、条件提交和旧索引清理</td><td>所有读请求始终固定在可用快照</td><td>分别在 Dense、Sparse、切换前后崩溃，重启无混代且不重复写入</td><td></td><td></td></tr>
