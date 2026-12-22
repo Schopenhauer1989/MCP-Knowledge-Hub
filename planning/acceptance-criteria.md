@@ -37,14 +37,23 @@ M2 验收 Codex 无指南 Stdio。M6 覆盖两个客户端、两种传输，分�
 
 ## 模型验收记录
 
-| LLM 后端 | Fake | Fixture | Live | 需记录 |
-| --- | --- | --- | --- | --- |
-| Azure OpenAI | 待测 | 待测 | 待测 | 模型或部署、日期、能力、用例、错误类别 |
-| OpenAI | 待测 | 待测 | 待测 | 模型或部署、日期、能力、用例、错误类别 |
-| DeepSeek | 待测 | 待测 | 待测 | 模型或部署、日期、能力、用例、错误类别 |
-| Ollama | 待测 | 待测 | 待测 | 模型或部署、日期、能力、用例、错误类别 |
+2026-12-22，[M3-05](tasks/M3-reliability.md#m3-05) 按[公共契约](../tests/test_provider_matrix.py)切换实例。Fake 单独运行一次，`fixed-reply` 对 Tokyo 返回 OK。四个生成适配器在断网 HTTP Fixture 中对同一请求均返回 Tokyo、stop，未提供 usage。另用[分块与故障用例](../tests/test_chat.py)核对流式工具调用及错误映射。
 
-Fixture 只能证明预设响应可处理。对没有凭据的模型保留未验证状态。完整首版需要四项 LLM 的 Live 证据。真实调用前显式配置服务和预算。
+| LLM | Fixture 模型或部署 | Fixture 通过的能力 | Live 模型或部署 | Live 普通生成（Reply with OK.） | Live 错误类别 |
+| --- | --- | --- | --- | --- | --- |
+| Azure OpenAI | 部署 east | 普通、流、工具 | 未指定 | 未验证 | 未调用 |
+| OpenAI | chat-model | 普通、流、工具、结构化输出 | 未指定 | 未验证 | 未调用 |
+| DeepSeek | deepseek-model | 普通、流、工具 | 未指定 | 未验证 | 未调用 |
+| Ollama | local-model:fixture | 普通、流、工具 | 未指定 | 未验证 | 未调用 |
+
+| 组件 | 真实本地运行通过 | 仅断网 HTTP Fixture 通过，真实服务未验证 |
+| --- | --- | --- |
+| Embedding | BGE | 远端 vector-model |
+| VectorStore | Chroma、内存精确检索 | — |
+| Retriever | Dense、BM25 | — |
+| Reranker | Cross-Encoder | LLM chat-model |
+
+**完整首版缺口**　[Live 清单](../docs/13-testing.md#provider-证据)未配置服务与预算，四个 LLM 均跳过，实测失败 0 项。仍需分别取得四个 LLM、远端 Embedding 和 LLM 重排的真实调用记录。缺凭据或未运行记为未验证，调用失败单列错误类别，替身和关闭开关不计入实现数。
 
 ## 执行入口
 

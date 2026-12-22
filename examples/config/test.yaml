@@ -8,8 +8,11 @@ active:
   embedding: fixed
   vector_store: isolated
 models:
+  reply: {name: fixed-reply, revision: fixture-v1}
   fixture: {name: fixed-vector, revision: fixture-v1}
 providers:
+  llm:
+    fake: {provider: fake, model_ref: reply}
   embedding:
     fixed: {provider: fake, model_ref: fixture}
   vector_store:

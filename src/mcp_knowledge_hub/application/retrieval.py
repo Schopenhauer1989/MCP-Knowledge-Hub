@@ -214,7 +214,7 @@ def search(
                 return error
             deadline = Deadline(route, context)
             vector = None
-            if not hybrid:
+            if not hybrid and route.provider == "dense":
                 vector = root.run(
                     "embed_query",
                     lambda _: deadline.run(lambda: encode(deadline)),
@@ -276,7 +276,11 @@ def search(
         def fuse(span: Span):
             return fusion.fuse(successful, observe=span.record_fusion)
 
-        candidates = root.run("fusion", fuse) if hybrid else successful["dense"]
+        candidates = (
+            root.run("fusion", fuse)
+            if hybrid
+            else successful[policy.routes[0].provider]
+        )
         warnings = ()
         if reranker is not None:
             ranked = reranker.rerank(
