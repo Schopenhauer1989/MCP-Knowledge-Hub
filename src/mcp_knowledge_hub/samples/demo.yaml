@@ -1,0 +1,52 @@
+schema_version: "1"
+profile: demo
+workspace: ./data/demo
+features:
+  generation: false
+  agent: false
+  mcp: true
+  observability: true
+active:
+  llm: null
+  embedding: local_demo
+  vector_store: chroma_local
+  reranker: null
+models:
+  demo_multilingual: {name: Xenova/bge-small-zh-v1.5, revision: 75c43b069aac4d136ba6bc1122f995fedcfd2781}
+providers:
+  embedding:
+    local_demo: {provider: local, model_ref: demo_multilingual}
+  vector_store:
+    chroma_local: {provider: chroma, path: indexes/chroma}
+ingestion:
+  splitter: {provider: structure_aware, chunk_size: 512, overlap: 64, unit: tokens}
+  transform: metadata_enrichment
+  cache: [file, embedding]
+  publish: auto_on_all_success
+retrieval:
+  allowed_collections: [demo]
+  execution: parallel
+  min_successful_routes: 1
+  routes:
+    - {provider: dense, top_k: 30, timeout_ms: 3000, required: false}
+    - {provider: bm25, top_k: 30, timeout_ms: 1000, required: false, tokenizer: cjk_mixed}
+  fusion: {provider: rrf, rank_constant: 60, top_k: 20}
+  reranker: {enabled: false, top_k: 10}
+  context: {top_k: 5, max_tokens: 4096}
+mcp:
+  transport: stdio
+  expose_ask: false
+  host: 127.0.0.1
+evaluation:
+  evaluators:
+    - {provider: custom, enabled: true}
+    - {provider: ragas, enabled: false}
+    - {provider: deepeval, enabled: false}
+  evidence_threshold: 1.0
+  strict_routes: true
+observability:
+  backend: sqlite
+  trace_level: standard
+  capture: {query: redacted, chunk_content: false, prompt: false, response: false}
+  retention_days: 30
+  export_jsonl: false
