@@ -30,7 +30,7 @@ For `implement` and `tdd`, read the ticket's `## 测试边界` before writing te
 
 ## Implementation progress
 
-Start with `uv run --locked python -m tools.progress M4 summary` for the target milestone. It resolves ticket paths by task ID. The ready list includes pending `ready-for-agent` tickets with completed prerequisites and confirmed test boundaries. Check the linked scope before testing.
+Start with `uv run --locked python -m tools.progress M4 summary` for the target milestone. It resolves ticket paths by task ID. The ready list includes pending `ready-for-agent` tickets with completed prerequisites and confirmed test boundaries. Check the linked scope before testing. Counts and readiness belong to this checkout. A separate notice identifies accepted versions in other local worktrees missing here, including blocked prerequisites. Check the indicated branch before scheduling duplicate work.
 
 Keep `Status:` for triage. For milestone tickets, start the title with the ticket number and task ID, as in `# 03: M0-03`. Start with `Progress: pending` and put checkboxes under `## 验收条件`.
 
@@ -72,6 +72,8 @@ Prepare [cached models](../14-deployment.md#本地向量模型) and locked depen
 
 - For a review-fix worktree, use `uv run --locked --extra zh --extra ja python -m tools.progress M3 verify --all --manual PATH` as the helper's verification command. It runs the [CI suites](../13-testing.md#公共契约回归) and prints the draft.
 - On the clean integration tip, run `uv run --locked --extra zh --extra ja python -m tools.progress M3 accept --all --manual PATH`. Add `--dry-run` to preview. Acceptance commits the versioned report and preserves ticket evidence.
+
+For local delivery with an outer worktree, include the destination tip in the integration checkout and review the combined result first. Add `--prepare DIR` to the milestone acceptance command and pass its handoff to [the same finish command](#record-acceptance) from the destination checkout. A changed implementation requires a new review and preparation. The second check accepts only the single evidence commit on the reviewed version. After delivery, run `make docs` in the destination if its local handbook exists, then confirm the version with `M3 summary`.
 
 A successful check or preview can be reused across worktrees of the same repository. The commit, observations, targets, dependency versions, tools and environment must match. Changed inputs trigger another run. Both commands check the tracker and local model cache.
 

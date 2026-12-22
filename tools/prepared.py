@@ -68,9 +68,11 @@ def relative_env_path(entry: str, root: Path) -> str:
     return entry
 
 
-def milestone_inputs(root: Path, task: str, checks: list[str], notes: str) -> str:
+def milestone_inputs(
+    root: Path, task: str, checks: list[str], notes: str, *, portable: bool = True
+) -> str:
     packages = sorted((dist.name, dist.version) for dist in metadata.distributions())
-    inputs = [task, notes, packages, environment(root, checks, portable=True)]
+    inputs = [task, notes, packages, environment(root, checks, portable=portable)]
     return hashlib.sha256(json.dumps(inputs, sort_keys=True).encode()).hexdigest()
 
 
@@ -117,6 +119,7 @@ class PreparedCheck:
     manual: Path
     targets: list[str]
     report: Path
+    milestone_notes: str | None = None
 
     def __post_init__(self) -> None:
         if (
@@ -134,11 +137,14 @@ class PreparedCheck:
         return directory / f"verified-{key}"
 
     def inputs(self) -> str:
-        inputs = [
-            self.task,
-            str(self.root),
-            environment(self.root, self.targets, portable=False),
-        ]
+        context = (
+            milestone_inputs(
+                self.root, self.task, self.targets, self.milestone_notes, portable=False
+            )
+            if self.milestone_notes is not None
+            else environment(self.root, self.targets, portable=False)
+        )
+        inputs = [self.task, str(self.root), context]
         digest = hashlib.sha256(json.dumps(inputs, sort_keys=True).encode())
         for path in (
             self.manual,
@@ -168,8 +174,20 @@ class PreparedCheck:
                 raise ValueError("HEAD changed during tracker validation")
             print(f"Reused checks for {head}, tracker validated", file=sys.stderr)
             return
-        self.receipt.unlink(missing_ok=True)
-        draft = verify(self.root, self.task, checks=self.targets, manual=self.manual)
+        if self.milestone_notes is not None:
+            handoff = json.loads(self.report.with_name("handoff.json").read_bytes())
+            if handoff["head"] != head:
+                raise ValueError(
+                    "Milestone HEAD changed. Review the combined changes and prepare again"
+                )
+            draft = verify_milestone(
+                self.root, self.task, head, self.targets, self.milestone_notes
+            )
+        else:
+            self.receipt.unlink(missing_ok=True)
+            draft = verify(
+                self.root, self.task, checks=self.targets, manual=self.manual
+            )
         if self.inputs() != inputs or clean_head(self.root) != head:
             raise ValueError("verification inputs changed during checks")
         report = draft.encode()
@@ -185,7 +203,12 @@ class PreparedCheck:
         return report.decode()
 
     def recorded(self, parent: str, changes: dict[Path, str], proof: Path) -> None:
-        if proof != self.root / "docs/verification" / f"{self.task}.md":
+        name = (
+            f"{self.task}/{parent}.md"
+            if self.milestone_notes is not None
+            else f"{self.task}.md"
+        )
+        if proof != self.root / "docs/verification" / name:
             return
         head = clean_head(self.root)
         if git(self.root, "show", "-s", "--format=%P", head) != parent:

@@ -6,6 +6,7 @@ from pathlib import Path
 from .verification import (
     CI_EXTRA_CHECKS,
     check_label,
+    git,
     manual_section,
     report_title,
     verified_heads,
@@ -91,3 +92,46 @@ def summary_lines(root: Path, milestone: str) -> Iterable[str]:
         for line in matrix.read_text(encoding="utf-8").splitlines():
             if line.startswith("**完整首版缺口**"):
                 yield re.sub(r"\[([^]]+)\]\([^)]+\)", r"\1", line.replace("**", ""))
+
+
+def other_acceptances(root: Path, wanted: set[str]) -> Iterable[str]:
+    if not (root / ".git").exists():
+        return
+    try:
+        current = git(root, "rev-parse", "--verify", "HEAD")
+        worktrees = git(root, "worktree", "list", "--porcelain")
+    except (OSError, ValueError):
+        return
+    paths = [str(EVIDENCE / name) for name in sorted(wanted)]
+    for entry in worktrees.split("\n\n"):
+        match = re.search(r"^HEAD ([0-9a-f]{40})$", entry, re.M)
+        if not match or (tip := match[1]) == current:
+            continue
+        branch = re.search(r"^branch refs/heads/(.+)$", entry, re.M)
+        label = branch[1] if branch else tip[:12]
+        try:
+            added = git(
+                root,
+                "diff",
+                "--no-renames",
+                "--name-only",
+                "--diff-filter=A",
+                current,
+                tip,
+                "--",
+                *paths,
+            )
+        except ValueError:
+            continue
+        for name in added.splitlines():
+            path = Path(name)
+            if path.parent.name not in wanted or not re.fullmatch(
+                r"[0-9a-f]{40}\.md", path.name
+            ):
+                continue
+            try:
+                validate_report(path, git(root, "show", f"{tip}:{name}"))
+                git(root, "merge-base", "--is-ancestor", path.stem, tip)
+            except ValueError:
+                continue
+            yield f"其他工作区 {label} 有当前提交未包含的 {path.parent.name} 验收记录  {name}"

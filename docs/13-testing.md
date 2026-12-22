@@ -1,6 +1,6 @@
 # 13 · 测试矩阵与持续集成
 
-**测试目标**　证明可替换性、数据一致性、追踪与客户端行为。第一版不按全局覆盖率数字判定质量。[GitHub Actions](../.github/workflows/check.yml) 在 PR 和 main 推送时运行 [`make check`](../Makefile) 和专项检查。后续阶段的验收目标见 [验收矩阵](../planning/acceptance-criteria.md)。
+**测试目标**　证明可替换性、数据一致性、追踪与客户端行为。第一版不按全局覆盖率数字判定质量。[GitHub Actions](../.github/workflows/check.yml) 在 PR 以及向 `main`、`integration/**` 推送时运行 [`make check`](../Makefile) 和专项检查。后续阶段的验收目标见 [验收矩阵](../planning/acceptance-criteria.md)。
 
 | 层次 | 关键测试 | 可重复条件 |
 |---|---|---|

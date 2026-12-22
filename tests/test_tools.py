@@ -662,23 +662,17 @@ def test_failed_acceptance_leaves_no_partial_records(
     assert not (tmp_path / "docs/verification/M0-02.md").exists()
 
 
-@pytest.fixture
-def prepared_checks(tmp_path, verification_repo, tmp_path_factory):
-    git = verification_repo
+def offline_hook_project(tmp_path):
     (tmp_path / "pyproject.toml").write_text(
         '[project]\nname="example"\nversion="1"\nrequires-python=">=3.13"\ndependencies=[]\n'
+        "[project.optional-dependencies]\nzh=[]\nja=[]\n"
     )
     with (tmp_path / ".gitignore").open("a") as ignore:
         ignore.write(".venv/\n")
     subprocess.run(["uv", "lock", "--offline"], cwd=tmp_path, check=True)
-    git("add", ".")
-    args = acceptance_args(tmp_path, git)
-    hooks = tmp_path_factory.mktemp("accept") / "reviewer's files"
-    head = git("rev-parse", "HEAD")
-    result = progress(tmp_path, *args, "--all", "--prepare", str(hooks))
-    assert result.returncode == 0, result.stderr
-    assert git("status", "--porcelain") == "" and git("rev-parse", "HEAD") == head
 
+
+def hook_runner(tmp_path, hooks):
     def run(script, **env):
         return subprocess.run(
             ["bash", str(hooks / script)],
@@ -693,7 +687,22 @@ def prepared_checks(tmp_path, verification_repo, tmp_path_factory):
             text=True,
         )
 
-    return git, hooks, run
+    return run
+
+
+@pytest.fixture
+def prepared_checks(tmp_path, verification_repo, tmp_path_factory):
+    git = verification_repo
+    offline_hook_project(tmp_path)
+    git("add", ".")
+    args = acceptance_args(tmp_path, git)
+    hooks = tmp_path_factory.mktemp("accept") / "reviewer's files"
+    head = git("rev-parse", "HEAD")
+    result = progress(tmp_path, *args, "--all", "--prepare", str(hooks))
+    assert result.returncode == 0, result.stderr
+    assert git("status", "--porcelain") == "" and git("rev-parse", "HEAD") == head
+
+    return git, hooks, hook_runner(tmp_path, hooks)
 
 
 def test_prepare_emits_bound_handoff(tmp_path, prepared_checks):
@@ -812,6 +821,89 @@ def completed_milestone(tmp_path, handbook_repo):
     result = progress(tmp_path, *acceptance_args(tmp_path, git))
     assert result.returncode == 0, result.stderr
     return git
+
+
+@pytest.mark.parametrize("manual", [False, True])
+def test_milestone_handoff_binds_review_and_checks_the_recorded_commit(
+    tmp_path, tmp_path_factory, completed_milestone, manual
+):
+    git = completed_milestone
+    (tmp_path / handbook.OUTPUT).unlink()
+    offline_hook_project(tmp_path)
+    git("add", ".")
+    git("commit", "-qm", "offline environment")
+    args = ["progress", "M0", "accept", "--all"]
+    if manual:
+        args.extend(["--manual", "proof.md"])
+    base = tmp_path_factory.mktemp("milestone handoff")
+
+    def prepare(name):
+        hooks = base / name
+        head = git("rev-parse", "HEAD")
+        result = run_tool(tmp_path, *args, "--prepare", str(hooks))
+        assert result.returncode == 0, result.stderr
+        assert "unstructured" not in result.stderr
+        assert git("status", "--porcelain") == "" and git("rev-parse", "HEAD") == head
+        path = hooks / "handoff.json"
+        assert result.stdout.strip() == str(path)
+        manifest = json.loads(path.read_bytes())
+        assert manifest["head"] == head and manifest["ticket"] == "M0"
+        return hook_runner(tmp_path, hooks)
+
+    stale = prepare("old")
+    git("commit", "--allow-empty", "-qm", "incoming change")
+    head = git("rev-parse", "HEAD")
+    stopped = stale("check.sh")
+    assert stopped.returncode != 0 and "prepare again" in stopped.stderr
+    assert stale("record.sh").returncode != 0
+    run = prepare("reviewed")
+    assert run("record.sh").returncode != 0
+    checked = run("check.sh")
+    assert checked.returncode == 0, checked.stderr
+    assert checked.stderr.count("unstructured") == 3
+    assert run("record.sh", MKH_TEST_ENV="changed").returncode != 0
+    assert git("rev-parse", "HEAD") == head
+    recorded = run("record.sh")
+    assert recorded.returncode == 0, recorded.stderr
+    assert "unstructured" not in recorded.stderr
+    path = f"docs/verification/M0/{head}.md"
+    assert git("diff", "--name-only", head) == path
+    proof = (tmp_path / path).read_text()
+    assert f"Verified-HEAD: {head}" in proof and "M0-02.md" in proof
+    assert ("仅验证本地示例" in proof) == manual
+    assert proof.count("## 集成验收") == 1
+    final = run("check.sh")
+    assert final.returncode == 0, final.stderr
+    assert "tracker validated" in final.stderr and "unstructured" not in final.stderr
+    assert run("record.sh").returncode != 0
+    assert not (tmp_path / handbook.OUTPUT).exists()
+    assert run_tool(tmp_path, "handbook").returncode == 0
+    assert path in (tmp_path / handbook.OUTPUT).read_text()
+    git("commit", "--allow-empty", "-qm", "later change")
+    assert run("check.sh").returncode != 0
+
+
+def test_summary_reports_only_missing_committed_worktree_evidence(
+    tmp_path, tmp_path_factory, completed_milestone
+):
+    git = completed_milestone
+    other = tmp_path_factory.mktemp("side") / "integration branch"
+    git("worktree", "add", "-b", "integration/M0", str(other))
+    result = run_tool(other, "progress", "M0", "accept", "--all")
+    assert result.returncode == 0, result.stderr
+    head = git("rev-parse", "HEAD")
+    path = f"docs/verification/M0/{head}.md"
+    git("switch", "-qc", "prior", "HEAD^")
+    summary = run_tool(tmp_path, "progress", "M0", "summary")
+    assert summary.returncode == 0, summary.stderr
+    assert "已完成 0/1" in summary.stdout
+    assert "其他工作区 integration/M0" in summary.stdout and path in summary.stdout
+    assert not (tmp_path / path).exists()
+    assert git("status", "--porcelain") == ""
+    git("merge", "--ff-only", "integration/M0")
+    published = run_tool(tmp_path, "progress", "M0", "summary")
+    assert "已完成 1/1" in published.stdout and path in published.stdout
+    assert "其他工作区" not in published.stdout
 
 
 def test_milestone_accept_records_integrated_commit_and_distinct_release_gap(

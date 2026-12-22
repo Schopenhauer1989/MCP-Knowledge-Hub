@@ -7,11 +7,11 @@ from pathlib import Path
 
 from .issue_tracker import COMMIT_LIST
 from .verification import (
+    CI_EXTRA_CHECKS,
     check_targets,
     clean_head,
     current_head,
     git,
-    manual_section,
     verified_heads,
 )
 
@@ -82,33 +82,34 @@ def write_handoff(root: Path, directory: Path, ticket: str, head: str) -> Path:
 
 
 def prepare_hooks(
-    root: Path, args: argparse.Namespace, evidence: str, head: str
+    root: Path,
+    args: argparse.Namespace,
+    head: str,
+    observations: str,
+    *,
+    evidence: str | None = None,
 ) -> None:
     directory = args.prepare.resolve()
     if directory.is_relative_to(root):
         raise ValueError("prepare worktree scripts outside the checkout")
-    observations = manual_section(args.task, args.manual)
     targets = check_targets(args.checks)
     directory.mkdir(mode=0o700, parents=True)
     manual = directory / "observations.md"
     manual.write_text(observations + "\n", encoding="utf-8")
     report = directory / "report.md"
-    command = ["uv", "run", "--locked", "python", "-m", "tools.progress", args.task]
-    options = ["--manual", str(manual)]
+    command = ["uv", "run", "--locked"]
+    options = ["--manual", str(manual)] if args.manual else []
+    if evidence is None:
+        command.extend(["--extra", "zh", "--extra", "ja"])
+        options.append("--all")
+        targets = [t for t in targets if t not in CI_EXTRA_CHECKS]
+    command.extend(["python", "-m", "tools.progress", args.task])
     for target in targets[1:]:
         options.extend(["--check", target])
     check = shlex.join([*command, "verify", *options, "--prepared-report", str(report)])
-    record = [
-        *command,
-        "accept",
-        *options,
-        "--from-report",
-        str(report),
-        "--commits",
-        args.commits,
-        "--evidence",
-        evidence,
-    ]
+    record = [*command, "accept", *options, "--from-report", str(report)]
+    if evidence is not None:
+        record.extend(["--commits", args.commits, "--evidence", evidence])
     for name, numbers in (
         ("ticket", args.ticket_items),
         ("milestone", args.milestone_items),

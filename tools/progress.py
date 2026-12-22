@@ -29,6 +29,7 @@ from .verification import (
     OFFLINE_CHECK,
     clean_head,
     current_head,
+    manual_section,
     verified_heads,
     verify,
 )
@@ -329,7 +330,9 @@ def accept(root: Path, files: dict[Path, str], args: argparse.Namespace) -> None
         proof=proof,
     )
     if args.prepare:
-        prepare_hooks(root, args, evidence, head)
+        prepare_hooks(
+            root, args, head, manual_section(args.task, args.manual), evidence=evidence
+        )
         return
     prepared = None
     if args.from_report:
@@ -387,6 +390,7 @@ def summary(root: Path, files: dict[Path, str], milestone: str) -> None:
         for line in milestones.summary_lines(root, milestone):
             print(line)
     tickets = implementation_tickets(files)
+    related = {milestone}
     ready = []
     details = []
     for row in rows:
@@ -395,6 +399,7 @@ def summary(root: Path, files: dict[Path, str], milestone: str) -> None:
         parts = [task, row["status"], title, row["evidence"]]
         missing = unmet_dependencies(row, completed)
         if missing:
+            related.update(key.partition("-")[0] for key in missing)
             parts.append("未完成依赖 " + "、".join(missing))
         if ticket := tickets.get(task):
             header = ticket_parts(ticket.text)[0]
@@ -412,6 +417,8 @@ def summary(root: Path, files: dict[Path, str], milestone: str) -> None:
         else:
             parts.append("缺工单")
         details.append("  ".join(filter(None, parts)))
+    for line in milestones.other_acceptances(root, related):
+        print(line)
     print("可启动工单  " + ("、".join(ready) or "无"))
     print(*details, sep="\n")
 
@@ -425,18 +432,39 @@ def run_milestone(root: Path, files: dict[Path, str], args: argparse.Namespace) 
         not args.all
         or args.ticket_items
         or args.milestone_items
-        or any(
-            option is not None
-            for option in (args.commits, args.evidence, args.prepare, args.from_report)
-        )
+        or args.commits is not None
+        or args.evidence is not None
     ):
         raise ValueError(
-            "use MILESTONE verify --all or MILESTONE accept --all [--manual PATH] [--dry-run]"
+            "use MILESTONE verify --all or MILESTONE accept --all [--manual PATH] [--dry-run | --prepare DIR]"
         )
     head = clean_head(root)
     proof = new_evidence(root, f"{milestones.EVIDENCE}/{args.task}/{head}.md")
     notes = milestones.observations(root, args.task, rows, args.manual)
-    draft = verify_milestone(root, args.task, head, args.checks, notes)
+    if args.prepare:
+        prepare_hooks(
+            root,
+            args,
+            head,
+            manual_section(args.task, args.manual) if args.manual else notes,
+        )
+        return
+    prepared = None
+    if report := args.prepared_report or args.from_report:
+        prepared = PreparedCheck(
+            root,
+            args.task,
+            args.manual or report.with_name("observations.md"),
+            args.checks,
+            report,
+            milestone_notes=notes,
+        )
+        if args.prepared_report:
+            prepared.run()
+            return
+        draft = prepared.read(head)
+    else:
+        draft = verify_milestone(root, args.task, head, args.checks, notes)
     if clean_head(root) != head or verified_heads(draft) != [head]:
         raise ValueError("Verified-HEAD must match the current HEAD")
     if milestones.observations(root, args.task, rows, args.manual) != notes:
@@ -450,6 +478,8 @@ def run_milestone(root: Path, files: dict[Path, str], args: argparse.Namespace) 
         preview(root, files, changes)
         return
     apply(root, files, changes, acceptance=(args.task, head, proof))
+    if prepared:
+        prepared.recorded(head, {proof: draft}, proof)
     print(f"{args.task} accepted at {head}  {proof.relative_to(root)}")
 
 
@@ -526,22 +556,25 @@ def main() -> None:
     args = parser.parse_args()
     if args.all:
         args.checks = [*CI_EXTRA_CHECKS, *args.checks]
+    milestone = re.fullmatch(r"M[0-9]+", args.task)
     if args.prepared_report and (
-        args.progress != "verify" or not args.manual or args.evidence
+        args.progress != "verify"
+        or (not milestone and not args.manual)
+        or args.evidence
     ):
         parser.error(
-            "--prepared-report requires verify with --manual and no --evidence"
+            "--prepared-report requires verify without --evidence and a manual file for tickets"
         )
     if (args.prepare or args.from_report) and args.progress != "accept":
-        parser.error("--prepare and --from-report require TASK accept")
+        parser.error("--prepare and --from-report require accept")
     if args.prepare and args.dry_run:
         parser.error("--prepare cannot be used with --dry-run")
     if not __debug__:
         parser.error("tracker validation requires Python assertions")
     root = Path.cwd()
     files = tracker_files(root)
-    if args.progress in ("verify", "accept") and re.fullmatch(r"M[0-9]+", args.task):
-        if args.prepared_report or (args.progress == "verify" and args.dry_run):
+    if args.progress in ("verify", "accept") and milestone:
+        if args.progress == "verify" and args.dry_run:
             parser.error("use MILESTONE verify --all [--manual PATH]")
         run_milestone(root, files, args)
         return
