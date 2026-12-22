@@ -47,7 +47,11 @@ PYTHON
 
 ## 生成适配器
 
-[cloud 样例](../examples/config/cloud.yaml)的 `endpoint` 指向 Chat Completions 的 API 基址。OpenAI 使用模型清单的 `name`，Azure OpenAI v1 使用实例的 `deployment`。样例的地址与名称仅用于断网测试。把 `capabilities` 按实际模型填写，未声明的流、工具和结构化输出默认关闭。
+[cloud 样例](../examples/config/cloud.yaml)的 `endpoint` 指向 Chat Completions 的 API 基址。Azure OpenAI v1 使用实例的 `deployment`，OpenAI、[DeepSeek](https://api-docs.deepseek.com/api/create-chat-completion/) 和 [Ollama](https://docs.ollama.com/api/openai-compatibility) 使用模型清单的 `name`。样例地址与模型仅用于断网测试。
+
+本地 Ollama 使用 `/v1` 兼容接口。选择本机已安装的模型，端点限回环 IP 或 `localhost`，无需打开 `allow_network`，不要设置 `api_key_env`。适配器只访问选定实例，断连时直接返回错误。若要求完全离线，还需在 Ollama 服务端禁用云端功能。
+
+按模型实例填写 `capabilities`，未声明的流、工具和结构化输出默认关闭。生成实例沿用[阶段能力策略](#本地阶段执行)。例如 `required_capabilities: [tools]` 在解析时拒绝缺少工具的实例。仅显式设置 `optional_capabilities: {streaming: skip}` 才允许缺少流能力时记录原因并使用普通响应。缺少工具或结构化输出时，`skip` 分别省略工具定义或输出约束。需要保证输出结构的调用应将 `structured_output` 设为必需能力。
 
 调用 `await build_llm(config).generate(request)` 时，传入[生成请求](../src/mcp_knowledge_hub/contracts/generation.py)的 `model_alias` 必须与 `active.llm` 一致，`timeout_ms` 为本次调用剩余预算。启用流时，适配器在收到结束原因和流终止标志后返回汇总结果。可通过 `request.context.cancellation.set()` 中止等待。替身调用见[断网 HTTP 用例](../tests/test_chat.py)。
 

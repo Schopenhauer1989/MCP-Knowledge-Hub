@@ -1,7 +1,7 @@
 import asyncio
 import json
 from collections.abc import Coroutine
-from typing import Any
+from typing import Any, Literal
 
 import httpx
 from httpx_sse import EventSource
@@ -50,6 +50,10 @@ class ChatCompletions:
         model: str,
         headers: dict[str, str],
         transport: httpx.AsyncBaseTransport | None,
+        skippable: frozenset[str] = frozenset(),
+        token_field: Literal[
+            "max_tokens", "max_completion_tokens"
+        ] = "max_completion_tokens",
     ):
         self._capabilities = capabilities
         self._alias = alias
@@ -57,6 +61,8 @@ class ChatCompletions:
         self._model = model
         self._headers = headers
         self._transport = transport
+        self._token_field = token_field
+        self._skippable = skippable
 
     def capabilities(self) -> Capabilities:
         return self._capabilities
@@ -67,12 +73,19 @@ class ChatCompletions:
         if request.model_alias != self._alias:
             return _error(request, "MODEL_MISMATCH")
         caps = self.capabilities()
-        if (
-            (request.generation_options.stream and not caps.streaming)
-            or (request.tool_specs and not caps.tools)
-            or (request.output_schema is not None and not caps.structured_output)
-        ):
-            return _error(request, "UNSUPPORTED_CAPABILITY")
+        if request.generation_options.stream and not caps.streaming:
+            if "streaming" not in self._skippable:
+                return _error(request, "UNSUPPORTED_CAPABILITY")
+            options = request.generation_options.model_copy(update={"stream": False})
+            request = request.model_copy(update={"generation_options": options})
+        if request.tool_specs and not caps.tools:
+            if "tools" not in self._skippable:
+                return _error(request, "UNSUPPORTED_CAPABILITY")
+            request = request.model_copy(update={"tool_specs": ()})
+        if request.output_schema is not None and not caps.structured_output:
+            if "structured_output" not in self._skippable:
+                return _error(request, "UNSUPPORTED_CAPABILITY")
+            request = request.model_copy(update={"output_schema": None})
         signal = request.context.cancellation
         if signal.is_set():
             return _error(request, "CANCELLED")
@@ -98,7 +111,7 @@ class ChatCompletions:
         body = {
             "model": self._model,
             "messages": [message.model_dump() for message in request.messages],
-            "max_completion_tokens": options.max_tokens,
+            self._token_field: options.max_tokens,
             "stream": options.stream,
         }
         if request.output_schema is not None:
