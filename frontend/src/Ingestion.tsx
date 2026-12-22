@@ -152,7 +152,7 @@ function FileRow({ doc, repair, busy }: { doc: Entry, repair?: (file?: File) => 
       <span className="badge" data-status={doc.status} data-enabled={doc.status === "published"}>{status[doc.status]}</span>
     </div>
     <div className="ingest-stats">
-      <span>尝试 {doc.attempts ?? 1} 次</span>{doc.reason}
+      <span>本次尝试 {doc.attempts ?? 1} 次</span>{doc.reason}
       <a href={"#/traces/" + encodeURIComponent(doc.trace_id)}>文档 Trace <ArrowUpRight /></a>
     </div>
     {doc.error && <p role="alert">{doc.error.stage} · {doc.error.code} · {doc.error.safe_message}</p>}

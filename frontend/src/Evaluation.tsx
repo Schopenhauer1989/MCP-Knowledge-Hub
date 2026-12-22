@@ -100,6 +100,7 @@ function Result({id}:{id:string}){
     <section className="card">
       <h2>原执行 · case_id</h2>
       {Object.entries(report.cases).map(([name,item])=><p key={name}>
+        {(item.status==="error"||item.status==="timeout")&&<strong>执行失败 · </strong>}
         <a href={"#/traces/"+encodeURIComponent(item.trace_id)}>{name}</a>　{item.status} {item.reason} {report.quality_exclusions[name]} · {item.tokens_used} tokens {item.truncated&&"已截断"}
       </p>)}
     </section>
