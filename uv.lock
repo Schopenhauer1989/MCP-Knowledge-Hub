@@ -806,6 +806,7 @@ zh = [
 dev = [
     { name = "hub-stage-fixture" },
     { name = "mcp-knowledge-hub-agent" },
+    { name = "packaging" },
     { name = "pyright" },
     { name = "pytest" },
     { name = "ruff" },
@@ -845,6 +846,7 @@ provides-extras = ["agent", "zh", "ja", "local", "all"]
 dev = [
     { name = "hub-stage-fixture", editable = "examples/stage_fixture" },
     { name = "mcp-knowledge-hub-agent", editable = "agent" },
+    { name = "packaging", specifier = ">=26.1" },
     { name = "pyright", specifier = ">=1.1.400" },
     { name = "pytest", specifier = ">=9" },
     { name = "ruff", specifier = ">=0.14" },

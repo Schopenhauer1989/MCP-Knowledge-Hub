@@ -7,6 +7,8 @@ from importlib import metadata
 from pathlib import Path
 from tempfile import TemporaryDirectory
 
+from packaging.dependency_groups import resolve_dependency_groups
+
 from .check_diagnostics import OFFLINE_CHECK as OFFLINE_CHECK
 from .check_diagnostics import run_check
 from .issue_tracker import tracker_text
@@ -44,9 +46,10 @@ def clean_head(root: Path) -> str:
 
 def versions(root: Path) -> str:
     config = tomllib.loads((root / "pyproject.toml").read_text(encoding="utf-8"))
-    requirements = config["project"]["dependencies"] + config.get(
-        "dependency-groups", {}
-    ).get("dev", [])
+    groups = config.get("dependency-groups", {})
+    requirements = config["project"]["dependencies"]
+    if "dev" in groups:
+        requirements.extend(resolve_dependency_groups(groups, "dev"))
     packages = []
     for requirement in requirements:
         match = re.match(r"[A-Za-z0-9._-]+", requirement)

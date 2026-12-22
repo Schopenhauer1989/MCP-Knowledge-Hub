@@ -316,6 +316,8 @@ def verification_repo(tmp_path: Path):
     sample_tracker(tmp_path, checklist=" ")
     (tmp_path / "pyproject.toml").write_text(
         '[project]\nname="example"\nversion="1"\ndependencies=["pydantic>=2"]\n'
+        '[dependency-groups]\ndev=[{include-group="install-test"}]\n'
+        'install-test=["pytest>=9"]\n'
     )
     (tmp_path / "test_example.py").write_text(
         "def test_example():\n    print('PRIVATE-CONTENT')\n"
@@ -368,6 +370,7 @@ def test_verify_creates_redacted_evidence_without_deciding_acceptance(
     assert "make check" in draft and "make check-embedding-offline" in draft
     assert draft.count("1 passed") == 2
     assert "Python" in draft and "pydantic" in draft
+    assert f"pytest {pytest.__version__}" in draft
     assert "PRIVATE-CONTENT" not in draft and str(tmp_path) not in draft
     assert "替身" in draft and "失败原因" in draft and "限制" in draft
     assert records(tmp_path) == original
