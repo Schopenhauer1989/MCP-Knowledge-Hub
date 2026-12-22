@@ -2,7 +2,7 @@ import asyncio
 import json
 from abc import ABC, abstractmethod
 from collections.abc import Coroutine
-from typing import Any, Literal
+from typing import Any
 
 import httpx
 from httpx_sse import EventSource
@@ -94,19 +94,29 @@ class ChatCompletions(_Generation):
         alias: str,
         endpoint: str,
         model: str,
-        headers: dict[str, str],
+        provider: str,
+        api_key: str | None,
+        deployment: str | None = None,
         transport: httpx.AsyncBaseTransport | None,
         skippable: frozenset[str] = frozenset(),
-        token_field: Literal[
-            "max_tokens", "max_completion_tokens"
-        ] = "max_completion_tokens",
     ):
         super().__init__(alias, capabilities, skippable)
         self._url = endpoint.rstrip("/") + "/chat/completions"
-        self._model = model
-        self._headers = headers
         self._transport = transport
-        self._token_field = token_field
+        self._token_field = (
+            "max_tokens"
+            if provider in {"deepseek", "ollama"}
+            else "max_completion_tokens"
+        )
+        self._model = model
+        self._headers: dict[str, str] = {}
+        if provider == "azure_openai":
+            assert deployment and api_key
+            self._model = deployment
+            self._headers["api-key"] = api_key
+        elif provider != "ollama":
+            assert api_key
+            self._headers["Authorization"] = f"Bearer {api_key}"
 
     async def _generate(
         self, request: GenerationRequest

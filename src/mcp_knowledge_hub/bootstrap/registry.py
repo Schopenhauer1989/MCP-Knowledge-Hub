@@ -238,7 +238,8 @@ class Registry(AbstractContextManager["Registry"]):
                     alias=alias,
                     endpoint=component.endpoint,
                     model=model.name,
-                    headers={"Authorization": f"Bearer {key}"},
+                    provider=component.provider,
+                    api_key=key,
                     transport=self._rerank_transport,
                 )
                 order = LLMOrder(chat, alias)

@@ -6,6 +6,7 @@ import pytest
 from mcp_knowledge_hub.bootstrap import Registry, resolve_config
 from mcp_knowledge_hub.contracts import ContractError
 
+from .redaction import assert_redacted
 from .test_rerank import CANDIDATES, EXAMPLES, TEXTS, run
 
 ENV = {"HUB_JUDGE_KEY": "judge-key"}
@@ -112,11 +113,11 @@ def test_provider_timeout_preserves_retryable_error_and_stage():
         raise httpx.ReadTimeout("private")
 
     with judge(respond) as registry:
-        result, _ = run(registry.reranker())
+        result, end = run(registry.reranker())
         assert isinstance(result, ContractError)
         assert (result.stage, result.code, result.retryable) == (
             "rerank",
             "TIMEOUT",
             True,
         )
-        assert "private" not in result.safe_message
+        assert_redacted(result, end, sentinels=("private", "judge-key"))

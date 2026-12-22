@@ -7,6 +7,8 @@ import pytest
 from mcp_knowledge_hub.bootstrap import Registry, resolve_config
 from mcp_knowledge_hub.contracts import ContractError, ExecutionContext
 
+from .redaction import assert_redacted
+
 EXAMPLES = Path(__file__).resolve().parents[1] / "examples"
 PROFILE = EXAMPLES / "config/cloud.yaml"
 ENV = {"HUB_EMBED_KEY": "fixture-key"}
@@ -95,7 +97,7 @@ def test_malformed_batch_never_returns_partial_vectors(change):
         error = registry.embedding().embed_documents(DOCS[:2], CTX)
         assert isinstance(error, ContractError)
         assert error.code in {"INVALID_OUTPUT", "DIMENSION_MISMATCH"}
-        assert "fixture-key" not in error.model_dump_json()
+        assert_redacted(error, sentinels=("fixture-key",))
 
 
 @pytest.mark.parametrize(
@@ -121,8 +123,7 @@ def test_remote_http_errors_are_safe(status, code, retryable):
             code,
             retryable,
         )
-        assert "private" not in error.model_dump_json()
-        assert "fixture-key" not in error.model_dump_json()
+        assert_redacted(error, sentinels=("private", "fixture-key"))
 
 
 @pytest.mark.parametrize(

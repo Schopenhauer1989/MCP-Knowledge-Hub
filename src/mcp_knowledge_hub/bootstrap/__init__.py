@@ -228,26 +228,16 @@ def build_llm(
     if component.provider not in {"openai", "azure_openai", "deepseek", "ollama"}:
         raise ConfigError(f"{path}.provider", "unknown generation provider")
     assert component.model_ref and component.endpoint
-    model = config.models[component.model_ref].name
-    headers = {}
-    if component.provider != "ollama":
-        assert component.api_key_env
-        key = _credential(env, component.api_key_env, path)
-        if component.provider == "azure_openai":
-            assert component.deployment
-            model = component.deployment
-            headers = {"api-key": key}
-        else:
-            headers = {"Authorization": f"Bearer {key}"}
     return ChatCompletions(
         capabilities=component.capabilities,
         alias=alias,
         endpoint=component.endpoint,
-        model=model,
-        headers=headers,
+        model=config.models[component.model_ref].name,
+        deployment=component.deployment,
+        provider=component.provider,
+        api_key=_credential(env, component.api_key_env, path)
+        if component.api_key_env
+        else None,
         transport=transport,
         skippable=skippable,
-        token_field="max_tokens"
-        if component.provider in {"deepseek", "ollama"}
-        else "max_completion_tokens",
     )
