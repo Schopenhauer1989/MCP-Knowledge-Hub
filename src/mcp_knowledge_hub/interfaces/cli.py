@@ -17,6 +17,7 @@ from ..bootstrap.sources import ENV_PREFIX
 from ..contracts import ContractError, ExecutionContext
 from ..contracts.storage import JobError
 from ..infrastructure.model_files import BGE_FILES, MODELS, ModelFiles
+from ..infrastructure.workspace import writer_lock
 from ..observability import TraceHistory
 from ..observability.events import Subscriber, read_trace
 from ..observability.redaction import safe_version
@@ -212,15 +213,11 @@ def main(*, subscribers: tuple[Subscriber, ...] = ()) -> int:
                     )
                     return 0
                 if args.action == "cleanup":
-                    print(
-                        json.dumps(
-                            {
-                                "expired": history.cleanup(
-                                    retention_days=config.observability.retention_days
-                                )
-                            }
+                    with writer_lock(Path(config.workspace)):
+                        expired = history.cleanup(
+                            retention_days=config.observability.retention_days
                         )
-                    )
+                    print(json.dumps({"expired": expired}))
                     return 0
                 record = read_trace(config.workspace, args.trace_id)
                 if args.chunk_id is not None:
@@ -228,6 +225,9 @@ def main(*, subscribers: tuple[Subscriber, ...] = ()) -> int:
                 else:
                     print(record.model_dump_json(exclude_none=True))
                 return int(not record.events)
+            except BlockingIOError:
+                print(json.dumps({"error": "workspace or trace history is busy"}))
+                return 2
             except FileExistsError:
                 print(json.dumps({"error": "trace export already exists"}))
                 return 2

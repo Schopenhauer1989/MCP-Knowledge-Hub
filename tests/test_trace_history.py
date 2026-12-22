@@ -286,6 +286,13 @@ def test_local_export_and_cleanup_follow_configured_retention(
     assert main() == 0
     assert json.loads(capsys.readouterr().out) == {"events": 4}
     monkeypatch.setattr(sys, "argv", ["knowledge-hub", "trace", "cleanup"])
+    from mcp_knowledge_hub.bootstrap import Registry, resolve_config
+
+    config = resolve_config(tmp_path / "config.yaml", environ={})
+    with Registry(config) as registry, registry.workspace():
+        assert main() == 2
+        assert "busy" in capsys.readouterr().out
+        assert history.query()
     assert main() == 0
     assert json.loads(capsys.readouterr().out) == {"expired": 1}
     assert not history.query()
@@ -359,3 +366,55 @@ def test_unwritable_log_does_not_roll_back_deletion_in_history(tmp_path, monkeyp
     assert history.query()[0].events[-1].ingest is None
     history.cleanup(retention_days=30, now=NOW)
     assert "b" * 64 not in (tmp_path / "events.jsonl").read_text()
+
+
+def test_cleanup_cannot_restore_deleted_ids_or_lose_concurrent_appends(
+    tmp_path, monkeypatch
+):
+    from concurrent.futures import ThreadPoolExecutor
+    from pathlib import Path
+    from threading import Event
+
+    from mcp_knowledge_hub.contracts.execution import IngestProgress
+    from mcp_knowledge_hub.observability.events import local_dispatcher
+
+    writer = local_dispatcher(str(tmp_path), (), jsonl=True)
+    for event in operation("removed"):
+        writer.publish(
+            event.model_copy(update={"ingest": IngestProgress(document_id="b" * 64)})
+        )
+    replace = Path.replace
+    replacing, resume = Event(), Event()
+
+    def pause_first_replace(path, target):
+        if not replacing.is_set():
+            replacing.set()
+            assert resume.wait(5)
+        return replace(path, target)
+
+    def publish_changes():
+        TraceHistory(tmp_path).forget_documents({"b" * 64})
+        for event in operation("new"):
+            assert writer.publish(event)
+
+    monkeypatch.setattr(Path, "replace", pause_first_replace)
+    with ThreadPoolExecutor(max_workers=2) as pool:
+        cleanup = pool.submit(TraceHistory(tmp_path).cleanup, retention_days=1, now=NOW)
+        assert replacing.wait(5)
+        try:
+            assert TraceHistory(tmp_path).query()[0].status == "success"
+            writing = pool.submit(publish_changes)
+            try:
+                writing.result(timeout=0.2)
+            except TimeoutError:
+                pass
+        finally:
+            resume.set()
+        cleanup.result()
+        writing.result()
+
+    log = (tmp_path / "events.jsonl").read_text()
+    assert_redacted(log, *TraceHistory(tmp_path).query(), sentinels=("b" * 64,))
+    assert [
+        TraceEvent.model_validate_json(line).trace_id for line in log.splitlines()
+    ] == ["removed"] * 4 + ["new"] * 4

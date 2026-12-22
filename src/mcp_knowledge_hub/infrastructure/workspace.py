@@ -177,7 +177,7 @@ class Workspace:
 
 
 @contextmanager
-def _writer_lock(root: Path) -> Iterator[None]:
+def writer_lock(root: Path) -> Iterator[None]:
     root.mkdir(parents=True, exist_ok=True)
     owner = os.getpid()
     with (root / ".writer.lock").open("a+b") as handle:
@@ -196,7 +196,7 @@ def _writer_lock(root: Path) -> Iterator[None]:
 def open_workspace(root: Path | None, chroma_path: Path | None) -> Iterator[Workspace]:
     with ExitStack() as stack:
         if root is not None:
-            stack.enter_context(_writer_lock(root))
+            stack.enter_context(writer_lock(root))
         path = (
             root / "manifest.sqlite3"
             if root is not None and chroma_path is not None
@@ -207,7 +207,7 @@ def open_workspace(root: Path | None, chroma_path: Path | None) -> Iterator[Work
         )
         client = None
         if chroma_path is not None:
-            stack.enter_context(_writer_lock(chroma_path))
+            stack.enter_context(writer_lock(chroma_path))
             from chromadb.api.client import Client
             from chromadb.config import Settings
 

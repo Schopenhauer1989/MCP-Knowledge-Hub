@@ -5,6 +5,8 @@ from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from tempfile import NamedTemporaryFile
 
+import portalocker
+
 from ..contracts import Trace, TraceEvent
 from .redaction import identifier, safe_event
 
@@ -130,26 +132,40 @@ class TraceHistory:
 
     def __call__(self, event: TraceEvent) -> None:
         event = safe_event(event)
-        with self._connect() as db:
-            if not _insert(db, event):
-                return
-            _index(db, event.trace_id)
-        if self._log:
-            try:
-                self._log(event)
-            except OSError:
-                with self._connect() as db:
-                    db.execute(
-                        "UPDATE events SET incomplete=1, payload=? WHERE event_id=?",
-                        (
-                            event.model_copy(
-                                update={"incomplete": True}
-                            ).model_dump_json(exclude_none=True),
-                            event.event_id,
-                        ),
-                    )
-                    _index(db, event.trace_id)
-                raise
+        with self._writer():
+            with self._connect() as db:
+                if not _insert(db, event):
+                    return
+                _index(db, event.trace_id)
+            if self._log:
+                try:
+                    self._log(event)
+                except OSError:
+                    with self._connect() as db:
+                        db.execute(
+                            "UPDATE events SET incomplete=1, payload=? WHERE event_id=?",
+                            (
+                                event.model_copy(
+                                    update={"incomplete": True}
+                                ).model_dump_json(exclude_none=True),
+                                event.event_id,
+                            ),
+                        )
+                        _index(db, event.trace_id)
+                    raise
+
+    @contextmanager
+    def _writer(self) -> Iterator[None]:
+        try:
+            with portalocker.Lock(
+                self._path.with_suffix(".lock"),
+                mode="a+b",
+                timeout=5,
+                check_interval=0.01,
+            ):
+                yield
+        except portalocker.LockException:
+            raise BlockingIOError("trace history is busy") from None
 
     def query(
         self,
@@ -225,7 +241,7 @@ class TraceHistory:
         if retention_days < 1:
             raise ValueError("Expected positive retention days")
         cutoff = _utc((now or datetime.now(UTC)) - timedelta(days=retention_days))
-        with self._connect() as db:
+        with self._writer(), self._connect() as db:
             db.execute("BEGIN IMMEDIATE")
             db.execute(
                 "DELETE FROM events WHERE trace_id IN (SELECT trace_id FROM traces WHERE started < ?)",
@@ -241,7 +257,7 @@ class TraceHistory:
     def forget_documents(self, document_ids: Set[str]) -> None:
         if not document_ids or not (self._path.exists() or self._log_path.is_file()):
             return
-        with self._connect() as db:
+        with self._writer(), self._connect() as db:
             db.execute("BEGIN IMMEDIATE")
             ids = {
                 key
