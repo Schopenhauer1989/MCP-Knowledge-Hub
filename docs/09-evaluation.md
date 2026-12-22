@@ -32,7 +32,33 @@
 
 ## 对照流程
 
-使用 [样例](../examples/cases.jsonl) 生成结果，再用同一输入与另一配置运行 `evaluate --baseline`。记录 dataset_hash、snapshot_id、组件/配置指纹、Git revision（可用时）、指标版本、逐题状态、trace_id 和共同样本数。默认只比较同一题、标注、条件与预算，声明的实验变量除外。分母变化要报告新增失败与缺失题，禁止静默求差。比例用百分点，耗时按毫秒。先列退化题，再列改善和无变化。真实模型阈值本期不阻断合并。
+在仓库根目录用 Bash 运行。临时工作区用固定向量、持久化 Chroma 和单路 Dense。两次运行复用同一份[样例](../examples/cases.jsonl)和已发布快照，只把上下文预算改为 32 Token。
+
+```bash
+set -eu
+root=$PWD
+uv sync --locked
+work=$(mktemp -d)
+cd "$work"
+hub="$root/.venv/bin/knowledge-hub"
+"$hub" init
+sed -i 's/provider: memory/provider: chroma/' config.yaml
+"$hub" ingest "$root/examples/corpus" --collection demo
+args=(evaluate --dataset "$root/examples/cases.jsonl" --manifest "$root/examples/manifest.json" --collection demo)
+"$hub" "${args[@]}" --variant-id control > base.json
+MKH__RETRIEVAL__CONTEXT__MAX_TOKENS=32 "$hub" "${args[@]}" --variant-id short \
+  --baseline base.json --variable retrieval.context.max_tokens > short.json
+python3 - <<'PY'
+import json
+report = json.load(open("short.json"))
+print(report["comparison"]["metrics"]["custom.context.evidence.hit_rate"])
+PY
+```
+
+- 集合默认 `default`，直接标注文档版本时可省略 `--manifest`。保留 Trace 采集。每题独立纯检索，`--retry` 只对可重试错误再试一次。按运行、变体和 `cases` 中的题号定位，`attempts` 保留每次根 ID，只有最后一次计入指标。题号和变体请使用不含敏感信息的短标识。
+- 报告可直接作为下一轮 `--baseline`。用 `--variable` 声明一个配置叶字段，支持 `retrieval`、`active`、`evaluation` 下的路径，列表下标从 0 开始。其余配置、重试策略、快照或指标版本不同，见 `comparison.incompatible`。数据集哈希变化时按题核对请求和解析后的标注，差异见 `excluded`。Git 修订仅供追溯。
+- 按 `cutoffs` 核对各阶段 Top-K，另查 `max_tokens` 和每题的 `tokens_used`、`truncated`。分阶段有效分数见 `metrics` 的 `case_values`。按 `issues`、`quality_exclusions`、`new_failures` 和各指标的 `baseline_only`、`current_only` 核对分母。无共同有效样本时差值为 null。
+- 各指标按退化、改善、无变化排序。差值是当前减基线，比例用百分点（pp），耗时用毫秒。用 `baseline_trace_id`、`trace_id`，以及原报告中 `cases` → 题号 → `stages` → 阶段 → `hits` → `chunks` 的 `chunk_id` 分别[回查排名与可见区间](10-observability.md#按-id-复盘)。淘汰记录只解释证据在哪一步消失。真实模型的 CI 质量门槛暂缓。
 
 ---
 

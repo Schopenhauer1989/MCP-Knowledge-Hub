@@ -93,10 +93,18 @@ def store_error(trace_id: str, stage: str, message: str) -> ContractError:
 
 
 def pin_snapshot(
-    workspace: Workspace, collection_id: str, allowed: list[str] | None, trace_id: str
+    workspace: Workspace,
+    collection_id: str,
+    allowed: list[str] | None,
+    trace_id: str,
+    pinned: Snapshot | None = None,
 ) -> Snapshot | ContractError:
     if denied := check_access(collection_id, allowed, trace_id):
         return denied
+    if pinned is not None:
+        if pinned.build.collection_id != collection_id:
+            return store_error(trace_id, "snapshot", "Collection mismatch")
+        return pinned
     try:
         snapshot = workspace.manifest.active_snapshot(collection_id)
     except Exception:
@@ -128,9 +136,10 @@ def search(
     dispatcher: EventDispatcher,
     cancellation: Event | None = None,
     run_id: str | None = None,
+    pinned: Snapshot | None = None,
 ) -> QueryResult | ContractError:
     trace_id = uuid4().hex
-    snapshot = pin_snapshot(workspace, collection_id, allowed, trace_id)
+    snapshot = pin_snapshot(workspace, collection_id, allowed, trace_id, pinned)
     if isinstance(snapshot, ContractError):
         return tracer.trace(
             ExecutionContext(trace_id=trace_id, run_id=run_id),

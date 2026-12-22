@@ -96,11 +96,12 @@ trace=$(python3 -c 'import json; print(json.load(open("result.json"))["trace_id"
 
 在同一配置目录运行 `knowledge-hub mcp` 即可使用 [Stdio 与工作区诊断](08-mcp-server.md#本地-stdio)。
 
+用 `knowledge-hub evaluate --dataset PATH` 批跑并保存逐题报告。参见[Baseline 对照流程](09-evaluation.md#对照流程)。
+
 ## 拟定命令
 
 ```bash
 knowledge-hub demo
-knowledge-hub evaluate --dataset ./datasets/test.jsonl
 knowledge-hub start
 knowledge-hub mcp --transport http
 knowledge-hub diagnostics export

@@ -1,0 +1,210 @@
+from statistics import fmean
+from typing import Annotated, Literal, Self
+
+from pydantic import Field, model_validator
+
+from ..contracts.base import Contract, decode_json
+from ..contracts.dataset import DatasetIssue
+from ..contracts.evaluation import MetricResult, StageResult
+from ..observability.redaction import identifier
+
+TraceId = Annotated[str, Field(pattern="^[a-f0-9]{32}$")]
+Fingerprint = Annotated[str, Field(pattern="^[a-f0-9]{64}$")]
+
+
+class Attempt(Contract):
+    attempt: int
+    trace_id: TraceId
+    reason: str | None
+
+
+class CaseResult(Contract):
+    attempts: tuple[Attempt, ...]
+    request: Fingerprint
+    annotation: Fingerprint
+    status: Literal["success", "degraded", "error", "skipped", "timeout"]
+    trace_id: TraceId
+    reason: str | None
+    stages: dict[str, StageResult]
+    tokens_used: int
+    truncated: bool
+
+
+class Report(Contract):
+    run_id: TraceId
+    variant_id: str
+    total: int
+    issues: tuple[DatasetIssue, ...]
+    settings: dict[str, Fingerprint]
+    dataset_hash: str
+    snapshot_id: str
+    build_fingerprint: str
+    space_id: str
+    sparse_fingerprint: str | None
+    git_revision: str | None
+    components: dict[str, str]
+    config_fingerprint: str
+    metric_version: str
+    evidence_threshold: float
+    cutoffs: dict[str, int]
+    max_tokens: int
+    cases: dict[str, CaseResult]
+    quality_exclusions: dict[
+        str, Literal["strict_routes", "error", "timeout", "unanswerable", "skipped"]
+    ]
+    metrics: dict[Annotated[str, Field(pattern=r"^custom\.[a-z0-9_.]+$")], MetricResult]
+
+    @model_validator(mode="after")
+    def check_cases(self) -> Self:
+        if (
+            self.total != len(self.cases) + len(self.issues)
+            or identifier(self.variant_id) != self.variant_id
+        ):
+            raise ValueError("inconsistent batch")
+        if not self.quality_exclusions.keys() <= self.cases.keys():
+            raise ValueError("invalid exclusion")
+        for key, row in self.cases.items():
+            if (
+                identifier(key) != key
+                or not row.attempts
+                or row.attempts[-1].trace_id != row.trace_id
+            ):
+                raise ValueError("inconsistent attempt")
+        for metric in self.metrics.values():
+            if (
+                metric.unit not in ("ratio", "ms", "count")
+                or not metric.case_values.keys() <= self.cases.keys()
+            ):
+                raise ValueError("invalid metric")
+            if metric.unit != "count" and len(metric.case_values) != metric.n_valid:
+                raise ValueError("missing scores")
+        return self
+
+    @classmethod
+    def load(cls, raw: bytes) -> Self:
+        data = decode_json(raw)
+        if isinstance(data, dict):
+            data.pop("comparison", None)
+        return cls.model_validate(data)
+
+
+def _compare_metric(before: Report, after: Report, key: str, eligible: set[str]):
+    schema = after.metrics[key] if key in after.metrics else before.metrics[key]
+    missing = MetricResult(
+        unit=schema.unit,
+        higher_is_better=schema.higher_is_better,
+        stage=schema.stage,
+        status="skipped",
+        reason="not_evaluated",
+        value=None,
+        n_valid=0,
+        case_values={},
+    )
+    left, right = before.metrics.get(key, missing), after.metrics.get(key, missing)
+    a, b = left.case_values, right.case_values
+    common = a.keys() & b.keys() & eligible
+    scale = 100 if right.unit == "ratio" else 1
+    cases: list[dict] = []
+    for case in sorted(common):
+        delta = (b[case] - a[case]) * scale
+        gain = delta if right.higher_is_better else -delta
+        cases.append(
+            dict(
+                case_id=case,
+                baseline_trace_id=before.cases[case].trace_id,
+                trace_id=after.cases[case].trace_id,
+                baseline=a[case],
+                current=b[case],
+                delta=delta,
+                change="regression"
+                if gain < 0
+                else "improvement"
+                if gain > 0
+                else "unchanged",
+            )
+        )
+
+    def aggregate(metric: MetricResult):
+        if not common:
+            return None
+        values = [metric.case_values[c] for c in common]
+        return (
+            sorted(values)[(99 * len(values) - 1) // 100]
+            if key == "custom.request.latency_p99_ms"
+            else fmean(values)
+        )
+
+    old, new = aggregate(left), aggregate(right)
+    order = ["regression", "improvement", "unchanged"]
+    return dict(
+        baseline_reason=identifier(left.reason) if left.reason else None,
+        current_reason=right.reason,
+        baseline_valid=left.n_valid,
+        current_valid=right.n_valid,
+        common=len(common),
+        baseline_only=sorted(a.keys() - b.keys()),
+        current_only=sorted(b.keys() - a.keys()),
+        baseline=old,
+        current=new,
+        delta=(new - old) * scale if new is not None and old is not None else None,
+        unit="pp" if scale == 100 else right.unit,
+        higher_is_better=right.higher_is_better,
+        cases=sorted(cases, key=lambda row: order.index(row["change"])),
+    )
+
+
+def compare(before: Report, after: Report, variable: str | None):
+    changed = sorted(
+        key
+        for key in before.settings.keys() | after.settings.keys()
+        if before.settings.get(key) != after.settings.get(key)
+    )
+    changed = [
+        name if name in after.settings else "removed_setting" for name in changed
+    ]
+    incompatible = [name for name in changed if name != variable]
+    for field in ("snapshot_id", "metric_version"):
+        if getattr(before, field) != getattr(after, field):
+            changed.append(field)
+            incompatible.append(field)
+    shared = before.cases.keys() & after.cases.keys()
+    if before.dataset_hash != after.dataset_hash:
+        changed.append("dataset_hash")
+    excluded = {}
+    for key in sorted(shared):
+        old, new = before.cases[key], after.cases[key]
+        reasons = [
+            name
+            for name in ("annotation", "request")
+            if getattr(old, name) != getattr(new, name)
+        ]
+        if reasons:
+            excluded[key] = reasons
+    eligible = shared - excluded.keys() if not incompatible else set()
+    return dict(
+        baseline_only=sorted(before.cases.keys() - after.cases.keys()),
+        current_only=sorted(after.cases.keys() - before.cases.keys()),
+        excluded=excluded,
+        baseline_quality_exclusions=before.quality_exclusions,
+        baseline_run_id=before.run_id,
+        baseline_variant_id=before.variant_id,
+        changed=changed,
+        incompatible=incompatible,
+        variable=variable,
+        baseline_total=before.total,
+        current_total=after.total,
+        new_failures=sorted(
+            k
+            for k in shared
+            if after.cases[k].status in ("error", "timeout")
+            and before.cases[k].status not in ("error", "timeout")
+        ),
+        metrics={
+            key: _compare_metric(before, after, key, eligible)
+            for key in sorted(before.metrics.keys() | after.metrics.keys())
+            if (
+                after.metrics[key] if key in after.metrics else before.metrics[key]
+            ).unit
+            != "count"
+        },
+    )

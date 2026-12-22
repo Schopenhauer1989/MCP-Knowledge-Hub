@@ -2918,7 +2918,32 @@ PYTHON
 <li>P99 采用成功或降级请求的升序耗时的第 <code>ceil(0.99 × n)</code> 项。注明样本量、缓存状态、预热与并发，超时和错误独立计数。严格模式下 degraded、error 和 skipped 不混入常规质量均值，同时列出总题数、各原因和有效分母。停用的阶段无分数。</li>
 </ul>
 <h2 id="page23-对照流程">对照流程</h2>
-<p>使用 <a href="#page36">样例</a> 生成结果，再用同一输入与另一配置运行 <code>evaluate --baseline</code>。记录 dataset_hash、snapshot_id、组件/配置指纹、Git revision（可用时）、指标版本、逐题状态、trace_id 和共同样本数。默认只比较同一题、标注、条件与预算，声明的实验变量除外。分母变化要报告新增失败与缺失题，禁止静默求差。比例用百分点，耗时按毫秒。先列退化题，再列改善和无变化。真实模型阈值本期不阻断合并。</p>
+<p>在仓库根目录用 Bash 运行。临时工作区用固定向量、持久化 Chroma 和单路 Dense。两次运行复用同一份<a href="#page36">样例</a>和已发布快照，只把上下文预算改为 32 Token。</p>
+<pre><code class="language-bash">set -eu
+root=$PWD
+uv sync --locked
+work=$(mktemp -d)
+cd &quot;$work&quot;
+hub=&quot;$root/.venv/bin/knowledge-hub&quot;
+&quot;$hub&quot; init
+sed -i 's/provider: memory/provider: chroma/' config.yaml
+&quot;$hub&quot; ingest &quot;$root/examples/corpus&quot; --collection demo
+args=(evaluate --dataset &quot;$root/examples/cases.jsonl&quot; --manifest &quot;$root/examples/manifest.json&quot; --collection demo)
+&quot;$hub&quot; &quot;${args[@]}&quot; --variant-id control &gt; base.json
+MKH__RETRIEVAL__CONTEXT__MAX_TOKENS=32 &quot;$hub&quot; &quot;${args[@]}&quot; --variant-id short \
+  --baseline base.json --variable retrieval.context.max_tokens &gt; short.json
+python3 - &lt;&lt;'PY'
+import json
+report = json.load(open(&quot;short.json&quot;))
+print(report[&quot;comparison&quot;][&quot;metrics&quot;][&quot;custom.context.evidence.hit_rate&quot;])
+PY
+</code></pre>
+<ul>
+<li>集合默认 <code>default</code>，直接标注文档版本时可省略 <code>--manifest</code>。保留 Trace 采集。每题独立纯检索，<code>--retry</code> 只对可重试错误再试一次。按运行、变体和 <code>cases</code> 中的题号定位，<code>attempts</code> 保留每次根 ID，只有最后一次计入指标。题号和变体请使用不含敏感信息的短标识。</li>
+<li>报告可直接作为下一轮 <code>--baseline</code>。用 <code>--variable</code> 声明一个配置叶字段，支持 <code>retrieval</code>、<code>active</code>、<code>evaluation</code> 下的路径，列表下标从 0 开始。其余配置、重试策略、快照或指标版本不同，见 <code>comparison.incompatible</code>。数据集哈希变化时按题核对请求和解析后的标注，差异见 <code>excluded</code>。Git 修订仅供追溯。</li>
+<li>按 <code>cutoffs</code> 核对各阶段 Top-K，另查 <code>max_tokens</code> 和每题的 <code>tokens_used</code>、<code>truncated</code>。分阶段有效分数见 <code>metrics</code> 的 <code>case_values</code>。按 <code>issues</code>、<code>quality_exclusions</code>、<code>new_failures</code> 和各指标的 <code>baseline_only</code>、<code>current_only</code> 核对分母。无共同有效样本时差值为 null。</li>
+<li>各指标按退化、改善、无变化排序。差值是当前减基线，比例用百分点（pp），耗时用毫秒。用 <code>baseline_trace_id</code>、<code>trace_id</code>，以及原报告中 <code>cases</code> → 题号 → <code>stages</code> → 阶段 → <code>hits</code> → <code>chunks</code> 的 <code>chunk_id</code> 分别<a href="#page24-按-id-复盘">回查排名与可见区间</a>。淘汰记录只解释证据在哪一步消失。真实模型的 CI 质量门槛暂缓。</li>
+</ul>
 <hr />
 <p><a href="#page0">返回总览</a> · <a href="#page6">决策记录</a> · <a href="#page4">验收矩阵</a></p>
 
@@ -3295,9 +3320,9 @@ trace=$(python3 -c 'import json; print(json.load(open(&quot;result.json&quot;))[
 <p>本地配置的 <code>retrieval.allowed_collections</code> 可限制搜索和回读范围。省略时允许工作区内所有集合，空列表拒绝全部访问。每次调用按当前配置检查，超出范围返回 <code>ACCESS_DENIED</code>。这项限制依赖本机配置和文件系统访问权。</p>
 <p><code>trace show</code> 读取<a href="#page24-数据保留与回溯">本地历史</a>。<code>incomplete</code> 表示有记录缺失或观测故障，业务结果以搜索响应为准。没有匹配事件时返回 <code>not_found</code>。如需关闭采集，设置 <code>features.observability: false</code>。</p>
 <p>在同一配置目录运行 <code>knowledge-hub mcp</code> 即可使用 <a href="#page22-本地-stdio">Stdio 与工作区诊断</a>。</p>
+<p>用 <code>knowledge-hub evaluate --dataset PATH</code> 批跑并保存逐题报告。参见<a href="#page23-对照流程">Baseline 对照流程</a>。</p>
 <h2 id="page28-拟定命令">拟定命令</h2>
 <pre><code class="language-bash">knowledge-hub demo
-knowledge-hub evaluate --dataset ./datasets/test.jsonl
 knowledge-hub start
 knowledge-hub mcp --transport http
 knowledge-hub diagnostics export

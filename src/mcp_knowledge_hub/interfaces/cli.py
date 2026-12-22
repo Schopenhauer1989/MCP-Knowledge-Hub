@@ -153,6 +153,14 @@ def main(*, subscribers: tuple[Subscriber, ...] = ()) -> int:
     export.add_argument("--trace-id")
     trace.add_parser("cleanup")
     commands.add_parser("read").add_argument("evidence_id")
+    batch = commands.add_parser("evaluate", allow_abbrev=False)
+    batch.add_argument("--dataset", type=Path, required=True)
+    batch.add_argument("--manifest", type=Path)
+    batch.add_argument("--baseline", type=Path)
+    batch.add_argument("--variable")
+    batch.add_argument("--retry", action="store_true")
+    batch.add_argument("--variant-id", default="default")
+    batch.add_argument("--collection", default="default")
     search = commands.add_parser("search")
     search.add_argument("query")
     search.add_argument("--collection", default="default")
@@ -227,6 +235,52 @@ def main(*, subscribers: tuple[Subscriber, ...] = ()) -> int:
                 print(json.dumps({"error": "cannot access trace history"}))
                 return 2
         with Registry(config) as registry:
+            if args.command == "evaluate":
+                from ..application.catalog import Unavailable
+                from ..application.comparison import Report, compare
+                from ..bootstrap.benchmark import benchmark
+                from ..observability.redaction import identifier
+
+                try:
+                    baseline = (
+                        Report.load(args.baseline.read_bytes())
+                        if args.baseline
+                        else None
+                    )
+                except (OSError, ValueError, RecursionError):
+                    print(json.dumps({"error": "invalid baseline"}))
+                    return 2
+                try:
+                    report = benchmark(
+                        registry,
+                        config,
+                        args.dataset,
+                        args.manifest,
+                        args.collection,
+                        subscribers,
+                        identifier(args.variant_id),
+                        args.retry,
+                        args.variable,
+                    )
+                except ConfigError:
+                    raise
+                except (
+                    OSError,
+                    ValueError,
+                    RecursionError,
+                    Unavailable,
+                    sqlite3.Error,
+                ):
+                    print(json.dumps({"error": "invalid evaluation input"}))
+                    return 2
+                if isinstance(report, ContractError):
+                    print(report.model_dump_json())
+                    return 1
+                output = report.model_dump(mode="json")
+                if baseline:
+                    output["comparison"] = compare(baseline, report, args.variable)
+                print(json.dumps(output))
+                return 0
             if args.command == "job":
                 with (
                     registry.workspace() as workspace,

@@ -15,6 +15,7 @@ from pydantic import ValidationError
 
 from ..contracts import Resources, Stage, StageDescription, StageParams
 from ..contracts.execution import PipelineLink
+from ..contracts.storage import Snapshot
 from ..core.stages import StageBinding, StageRunner
 from ..infrastructure import ResourcePool
 from ..infrastructure.model_files import BGE_FILES, CROSS_ENCODER, ModelFiles
@@ -361,6 +362,7 @@ class Registry(AbstractContextManager["Registry"]):
         max_tokens: int | None = None,
         cancellation: Event | None = None,
         pipeline: PipelineLink | None = None,
+        pinned: Snapshot | None = None,
         debug: LocalDebug | None = None,
     ):
         started = monotonic(), datetime.now(UTC)
@@ -419,6 +421,7 @@ class Registry(AbstractContextManager["Registry"]):
                 ),
                 cancellation,
                 run_id=pipeline.run_id if pipeline else None,
+                pinned=pinned,
             )
 
     def runner(self, *, input_fields: set[str]) -> StageRunner:
