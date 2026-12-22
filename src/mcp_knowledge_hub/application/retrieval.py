@@ -26,6 +26,9 @@ from .routes import Deadline, RetrievalPolicy, Route
 
 
 class QueryEncoder(Protocol):
+    @property
+    def space(self) -> EmbeddingSpace: ...
+
     def fit_prefix(self, text: str, max_tokens: int) -> tuple[int, int]: ...
 
     def embed_query(
@@ -199,6 +202,8 @@ def search(
         return index.retrieve(normalized, limit=deadline.route.top_k, domain=domain)
 
     def execute(root: Span):
+        if mismatch := encoder.space.check_index(build.space, "embed_query", trace_id):
+            return mismatch
         hybrid = len(policy.routes) > 1
 
         def run_route(route: Route):

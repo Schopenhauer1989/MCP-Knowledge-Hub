@@ -71,13 +71,19 @@ class Component(Settings):
         return self.provider in {"openai", "azure_openai", "deepseek", "remote", "llm"}
 
 
+class EmbeddingComponent(Component):
+    dimension: PositiveInt | None = Field(
+        default=None, exclude_if=lambda value: value is None
+    )
+
+
 class LLMComponent(Component):
     capabilities: Capabilities = Capabilities()
     deployment: str | None = Field(default=None, exclude_if=lambda value: value is None)
 
 
 class Providers(Settings):
-    embedding: dict[str, Component]
+    embedding: dict[str, EmbeddingComponent]
     vector_store: dict[str, Component]
     llm: dict[str, LLMComponent] = {}
     reranker: dict[str, Component] = {}

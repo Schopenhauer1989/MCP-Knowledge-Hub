@@ -1,4 +1,6 @@
 import logging
+import os
+from collections.abc import Mapping
 from contextlib import AbstractContextManager
 from functools import partial
 from importlib import import_module
@@ -20,6 +22,8 @@ from .schema import Config, Plugin
 from .sources import ConfigError
 
 if TYPE_CHECKING:
+    import httpx
+
     from ..plugins.embedding import Embedding
 
 
@@ -107,7 +111,15 @@ def _check_capabilities(
 
 
 class Registry(AbstractContextManager["Registry"]):
-    def __init__(self, config: Config):
+    def __init__(
+        self,
+        config: Config,
+        *,
+        environ: Mapping[str, str] | None = None,
+        embedding_transport: "httpx.BaseTransport | None" = None,
+    ):
+        self._env = os.environ if environ is None else environ
+        self._embedding_transport = embedding_transport
         self._pool = ResourcePool()
         self._config = config.model_copy(deep=True)
         fingerprint = config.fingerprint
@@ -161,11 +173,30 @@ class Registry(AbstractContextManager["Registry"]):
         from ..plugins.embedding import BGE, FIXED, Embedding, load_bge, load_fixed
 
         config = self._config
-        component = config.components["embedding"]
+        component = config.providers.embedding[config.active.embedding]
         resources = self._pool.scope(
             workspace=config.workspace, configuration=f"{config.fingerprint}:embedding"
         )
         field = f"providers.embedding.{config.active.embedding}"
+        if component.provider == "remote":
+            from ..plugins.embedding import remote_embedding
+            from . import _credential
+
+            if component.dimension is None:
+                raise ConfigError(
+                    f"{field}.dimension", "declare the remote vector dimension"
+                )
+            assert component.model_ref and component.endpoint and component.api_key_env
+            model = config.models[component.model_ref]
+            return remote_embedding(
+                model.name,
+                model.revision,
+                component.dimension,
+                component.endpoint,
+                _credential(self._env, component.api_key_env, field),
+                resources,
+                self._embedding_transport,
+            )
         if component.provider == "local":
             cache = model_cache(BGE_FILES, component.path, f"{field}.path")
             encoder = Embedding(

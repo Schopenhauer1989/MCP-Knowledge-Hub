@@ -5,6 +5,7 @@ from typing import Literal, Self
 from pydantic import PositiveInt, model_validator
 
 from .base import Contract
+from .execution import ContractError
 
 
 class EmbeddingSpace(Contract):
@@ -13,6 +14,21 @@ class EmbeddingSpace(Contract):
     preprocessing: str
     dimension: PositiveInt
     normalization: Literal["l2"] = "l2"
+
+    def check_index(
+        self, expected: Self, stage: str, trace_id: str
+    ) -> ContractError | None:
+        if self == expected:
+            return None
+        return ContractError(
+            code="DIMENSION_MISMATCH"
+            if self.dimension != expected.dimension
+            else "SPACE_MISMATCH",
+            stage=stage,
+            trace_id=trace_id,
+            retryable=False,
+            safe_message="Incompatible embedding space, rebuild the dense index by re-ingesting the full collection",
+        )
 
     @property
     def id(self) -> str:
