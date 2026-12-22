@@ -82,7 +82,7 @@ from pathlib import Path
 import mcp_knowledge_hub
 
 assert Path(mcp_knowledge_hub.__file__).is_relative_to(sys.prefix)
-for name in ("mcp_knowledge_hub.agent", "agents", "openai", "azure", "hub_stage_fixture"):
+for name in ("mcp_knowledge_hub.agent", "mcp_knowledge_hub_agent", "agents", "openai", "azure", "hub_stage_fixture"):
     assert find_spec(name) is None, name
 """,
         ],

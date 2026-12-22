@@ -34,7 +34,7 @@ def invoke(root: Path, *args: str):
 import sys
 from mcp_knowledge_hub.interfaces.cli import main
 status = main()
-assert not any(name.split('.')[0] in ('agents', 'openai') or
+assert not any(name.split('.')[0] in ('agents', 'openai', 'mcp_knowledge_hub_agent') or
                name.startswith('mcp_knowledge_hub.agent') for name in sys.modules)
 sys.exit(status)
 """,

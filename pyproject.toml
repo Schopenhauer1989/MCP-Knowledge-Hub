@@ -23,6 +23,7 @@ dependencies = [
 ]
 
 [project.optional-dependencies]
+agent = ["mcp-knowledge-hub-agent==0.1.0"]
 zh = ["jieba>=0.42.1,<1"]
 ja = ["sudachipy>=0.7,<1", "sudachidict-core"]
 
@@ -32,6 +33,7 @@ knowledge-hub = "mcp_knowledge_hub.interfaces.cli:main"
 [dependency-groups]
 dev = [
     "hub-stage-fixture",
+    "mcp-knowledge-hub-agent",
     "pyright>=1.1.400",
     "pytest>=9",
     "ruff>=0.14",
@@ -50,7 +52,7 @@ markers = [
 ]
 
 [tool.pyright]
-include = ["src", "tests", "examples", "tools"]
+include = ["agent", "src", "tests", "examples", "tools"]
 venvPath = "."
 venv = ".venv"
 
@@ -58,4 +60,5 @@ venv = ".venv"
 select = ["E4", "E7", "E9", "F", "I", "UP", "B"]
 
 [tool.uv.sources]
+mcp-knowledge-hub-agent = { path = "agent", editable = true }
 hub-stage-fixture = { path = "examples/stage_fixture", editable = true }

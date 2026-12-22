@@ -32,7 +32,13 @@ flowchart TD
 | conflicting | 明确展示相互冲突的来源，不擅自消解 |
 | error | 工具、模型或服务故障，保留诊断标识 |
 
-Basic RAG 可在关闭 Agent 时单次检索与生成，不运行补检循环。`search_knowledge` 始终直达检索。`ask_knowledge` 要求 Agent 已开启且 MCP 明确允许。发布测试应分别验证关闭后零 Agent 事件、开启后仅能补检一次、引用均能回查。
+## Basic RAG
+
+关闭 Agent 时，应用调用 `Registry.search` 取得纯检索结果。启用 [generation](02-configuration.md) 并选好 `active.llm` 后，用相同的工作区、问题和集合调用 `Registry.ask` 可做一次检索和一次生成。空证据直接返回 `insufficient`。模型故障或引用无效时返回带根 `trace_id` 的 `ContractError`，可据此定位失败阶段。
+
+生成模型只收到最终可见证据。它必须按[回答契约](../src/mcp_knowledge_hub/contracts/answer.py)输出 JSON，逐条复制所引证据的完整引用字段。引用只对应合并、截断后的可见区间，可用 `read` 按 `evidence_id` 回查。此校验不能证明回答在语义上得到原文支持。可运行[离线示例](../tests/test_basic_rag.py)检查请求和回读。
+
+`search_knowledge` 始终直达检索。`ask_knowledge` 要求 Agent 已开启且 MCP 明确允许。发布测试应分别验证关闭后零 Agent 事件、开启后仅能补检一次、引用均能回查。
 
 ---
 
