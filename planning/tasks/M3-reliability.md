@@ -64,7 +64,7 @@
 
 ## M3-04
 
-**补齐 Embedding 和 Reranker 替换**　模型 · 完整首版 · 第 6 批 · 进行中
+**补齐 Embedding 和 Reranker 替换**　模型 · 完整首版 · 第 6 批 · 待验证
 
 **前置**　[M3-02](../tasks/M3-reliability.md#m3-02)、[M2-04](../tasks/M2-hybrid-mcp.md#m2-04)
 
