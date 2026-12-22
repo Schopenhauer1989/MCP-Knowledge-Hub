@@ -1,3 +1,4 @@
+from collections.abc import Callable
 from concurrent.futures import ThreadPoolExecutor
 from threading import Event
 from typing import Literal, Protocol
@@ -120,7 +121,7 @@ def pin_snapshot(
     return snapshot
 
 
-def search(
+def search[T = QueryResult](
     workspace: Workspace,
     encoder: QueryEncoder,
     text: str,
@@ -137,7 +138,9 @@ def search(
     cancellation: Event | None = None,
     run_id: str | None = None,
     pinned: Snapshot | None = None,
-) -> QueryResult | ContractError:
+    *,
+    finalize: Callable[[QueryResult, ExecutionContext, Span], T] | None = None,
+) -> QueryResult | T | ContractError:
     trace_id = uuid4().hex
     snapshot = pin_snapshot(workspace, collection_id, allowed, trace_id, pinned)
     if isinstance(snapshot, ContractError):
@@ -244,14 +247,10 @@ def search(
                 safe_message="A search result has been deleted",
             )
 
-    def checked(result: QueryResult | ContractError, *, delivery: bool = False):
-        if isinstance(result, QueryResult) and (error := revoked(result.candidates)):
-            if delivery:
-                dispatcher.record_delivery_failure(error)
-            return error
-        return result
+    visible_candidates: tuple[Candidate, ...] = ()
 
     def execute(root: Span):
+        nonlocal visible_candidates
         if mismatch := encoder.space.check_index(build.space, "embed_query", trace_id):
             return mismatch
         hybrid = len(policy.routes) > 1
@@ -374,7 +373,16 @@ def search(
                 tokens_used=sum(hit.tokens_used for hit in progress.hits),
             )
 
-        return checked(root.run("context", assemble))
+        retrieved = root.run("context", assemble)
+        if isinstance(retrieved, ContractError):
+            return retrieved
+        visible_candidates = retrieved.candidates
+        if error := revoked(visible_candidates):
+            return error
+        return finalize(retrieved, context, root) if finalize is not None else retrieved
 
     result = tracer.trace(context, dispatcher, execute, query=original)
-    return checked(result, delivery=True)
+    if not isinstance(result, ContractError) and (error := revoked(visible_candidates)):
+        dispatcher.record_delivery_failure(error)
+        return error
+    return result
