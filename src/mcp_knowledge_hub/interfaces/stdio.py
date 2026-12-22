@@ -2,6 +2,7 @@ import hashlib
 import json
 import os
 import select
+import signal
 import socket
 import subprocess
 import sys
@@ -16,11 +17,7 @@ INTERFACE_VERSION = "1"
 
 def settings(profile: Path) -> Config:
     config = local_config(profile)
-    if (
-        not config.features.mcp
-        or config.mcp.transport != "stdio"
-        or config.workspace == ":temporary:"
-    ):
+    if config.workspace == ":temporary:":
         raise ValueError
     config.workspace = str(Path(config.workspace).resolve())
     return config
@@ -76,9 +73,13 @@ def connect(
     workspace_id: str | None,
     interface_version: str | None,
     ready_timeout_ms: int,
+    listener: str | None = None,
+    port: int | None = None,
 ) -> int:
     try:
         config = settings(profile)
+        if not config.features.mcp and not status and listener != "start":
+            raise ValueError
         address = endpoint(config)
         deadline = time.monotonic() + ready_timeout_ms / 1000
         child = None
@@ -144,6 +145,29 @@ def connect(
                     return 2
                 if status:
                     print(json.dumps(hello))
+                elif listener:
+                    request = {
+                        "command": listener,
+                        "port": config.mcp.port if port is None else port,
+                        "token": os.getenv("HUB_MCP_TOKEN", ""),
+                    }
+                    channel.sendall(json.dumps(request).encode() + b"\n")
+                    with channel.makefile("rb") as reader:
+                        ready = json.loads(reader.readline(4096))
+                    if "error" in ready:
+                        print(ready["error"], file=sys.stderr)
+                        return 2
+                    channel.settimeout(None)
+                    signal.signal(signal.SIGTERM, signal.default_int_handler)
+                    print(ready["url"], flush=True)
+                    try:
+                        channel.recv(1)
+                    except KeyboardInterrupt:
+                        channel.shutdown(socket.SHUT_WR)
+                        while channel.recv(1):
+                            pass
+                        return 0
+                    return 2
                 else:
                     channel.sendall(b"stdio\n")
                     relay(channel)

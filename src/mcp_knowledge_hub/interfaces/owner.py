@@ -18,12 +18,13 @@ async def serve(config: Config, registry: Registry, workspace: Workspace):
 
     slots = anyio.CapacityLimiter(4)
     server = create_server(PROFILE, config, registry, workspace, slots)
+    jobs = None
     stopped = asyncio.Event()
     clients = 0
     idle = asyncio.get_running_loop().call_later(20, stopped.set)
 
     async def handle(reader: asyncio.StreamReader, writer: asyncio.StreamWriter):
-        nonlocal clients
+        nonlocal clients, jobs
         try:
             try:
                 current = await asyncio.to_thread(current_policy, PROFILE, config)
@@ -42,11 +43,20 @@ async def serve(config: Config, registry: Registry, workspace: Workspace):
             }
             writer.write(json.dumps(hello).encode() + b"\n")
             action = await asyncio.wait_for(reader.readline(), timeout=5)
-            if action == b"stdio\n" and not stopped.is_set():
+            if action and not stopped.is_set():
                 idle.cancel()
                 clients += 1
                 try:
-                    await session(server, reader, writer)
+                    if action == b"stdio\n":
+                        if config.features.mcp:
+                            await session(server, reader, writer)
+                    else:
+                        from .http import listen
+                        from .jobs import Jobs
+
+                        if jobs is None:
+                            jobs = Jobs(config, registry, workspace)
+                        await listen(jobs, server, json.loads(action), reader, writer)
                 finally:
                     clients -= 1
                     if clients == 0:
@@ -58,6 +68,8 @@ async def serve(config: Config, registry: Registry, workspace: Workspace):
     address.unlink(missing_ok=True)
     async with await asyncio.start_unix_server(handle, address, limit=1024 * 1024):
         await stopped.wait()
+    if jobs is not None:
+        await asyncio.to_thread(jobs.close)
 
 
 def main():

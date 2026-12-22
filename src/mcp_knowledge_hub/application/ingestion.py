@@ -2,6 +2,7 @@ from collections.abc import Callable, Iterator, Sequence
 from dataclasses import dataclass, field
 from hashlib import sha256
 from pathlib import Path, PurePosixPath
+from threading import Event
 from time import monotonic
 from typing import Literal, Protocol
 from uuid import uuid4
@@ -203,6 +204,7 @@ class Ingestion:
     fingerprint: str
     tokenizer: Tokenizer | None
     cache: frozenset[str]
+    cancellation: Event | None = None
 
     @property
     def _pinned(self) -> bool:
@@ -257,6 +259,32 @@ class Ingestion:
                     yield planned
                     continue
             yield PlannedDocument(document)
+
+    def delete(
+        self, collection_id: str, document_id: str, version: str, generation: str
+    ) -> IngestReport:
+        with self.workspace.lease():
+            current = self.workspace.manifest.active_snapshot(collection_id)
+            if (
+                not current
+                or current.build.generation != generation
+                or not any(
+                    m.document.id == document_id
+                    and m.chunk_set.document_version_id == version
+                    for m in current.members
+                )
+            ):
+                raise JobError("Active snapshot changed")
+            scan = SyncScan(
+                current,
+                self.open_source(collection_id, Path.cwd()),
+                [],
+                frozenset([document_id]),
+            )
+            report = self._run(
+                Path.cwd(), collection_id, scan=scan, report=IngestReport()
+            )
+        return self._finish(report)
 
     def sync(self, source: Path, collection_id: str, *, dry_run: bool) -> SyncReport:
         with self.workspace.lease():
@@ -545,7 +573,10 @@ class Ingestion:
 
     def run(self, source: Path, collection_id: str) -> IngestReport:
         report = IngestReport()
-        with self.workspace.lease(), self.workspace.manifest.executing(report.run_id):
+        with (
+            self.workspace.lease(),
+            self.workspace.manifest.executing(report.run_id, self.cancellation),
+        ):
             report = self._run(source, collection_id, report=report)
             self.workspace.manifest.finish_job(report.run_id, report.error)
         return self._finish(report)
@@ -598,7 +629,7 @@ class Ingestion:
         self, run_id: str, *, retry: str | None = None, confirmation: str | None = None
     ) -> IngestJob:
         manifest = self.workspace.manifest
-        with self.workspace.lease(), manifest.executing(run_id):
+        with self.workspace.lease(), manifest.executing(run_id, self.cancellation):
             job = manifest.job(run_id)
             if job.status == "discarded":
                 raise JobError("Draft discarded")

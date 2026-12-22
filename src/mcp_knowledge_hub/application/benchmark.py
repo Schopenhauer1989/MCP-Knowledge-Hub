@@ -154,6 +154,7 @@ def run_cases(
     retry: bool,
     retriever: Retrieval,
     trace_for: Callable[[str], Trace],
+    progress: Callable[[int], None] | None = None,
 ) -> Run:
     cases = {}
     exclusions = {}
@@ -217,6 +218,8 @@ def run_cases(
                 h.truncated for e in trace.events if e.context for h in e.context.hits
             ),
         )
+        if progress:
+            progress(len(samples))
     batch = EvaluationBatch(
         dataset_hash=dataset.dataset_hash,
         snapshot_id=snapshot.build.generation,

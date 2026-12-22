@@ -177,6 +177,7 @@ class Retrieval(Settings):
 
 
 class MCP(Settings):
+    port: int = Field(default=8000, ge=1, le=65535)
     transport: Literal["stdio", "http"] = "stdio"
     expose_ask: bool = False
     host: str = "127.0.0.1"

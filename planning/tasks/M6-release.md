@@ -4,7 +4,7 @@
 
 ## M6-01
 
-**本地 API 与 HTTP MCP**　接口 · 完整首版 · 第 13 批 · 待开发
+**本地 API 与 HTTP MCP**　接口 · 完整首版 · 第 13 批 · 待验证
 
 **前置**　[M2-06](../tasks/M2-hybrid-mcp.md#m2-06)、[M3-08](../tasks/M3-reliability.md#m3-08)、[M3-09](../tasks/M3-reliability.md#m3-09)、[M4-05](../tasks/M4-evaluation.md#m4-05)、[M5-04](../tasks/M5-agent.md#m5-04)
 

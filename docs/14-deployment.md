@@ -102,8 +102,6 @@ trace=$(python3 -c 'import json; print(json.load(open("result.json"))["trace_id"
 
 ```bash
 knowledge-hub demo
-knowledge-hub start
-knowledge-hub mcp --transport http
 knowledge-hub diagnostics export
 ```
 
@@ -112,7 +110,7 @@ knowledge-hub diagnostics export
 ## 构建与启动
 
 - 源码以 uv 管理 Python 依赖，pnpm 管理前端开发依赖。前端构建在 wheel 构建前完成，资源、图标、字体和脚本随包提供。安装检查在仓库外运行。
-- `start` 提供本地 Core、API 与 Dashboard。`mcp` 复用现有工作区核心或按需启动，默认 Stdio。HTTP 的建议初始端口为 8000，可由配置覆盖。端口占用时提供诊断，不静默切换工作区。
+- [本机 HTTP](08-mcp-server.md#本机-http) 与 Stdio 共用核心。端口被占用时选择其他端口，工作区仍由当前配置决定。
 - Dockerfile 采用独立前端构建阶段，运行阶段使用非特权用户和可持久化数据卷。若容器内部需绑定全部接口，仅显式容器模式允许，宿主示例限制到回环，服务端校验 Origin 与访问授权。重建容器后数据可恢复。
 
 ## doctor 与自愿反馈

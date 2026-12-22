@@ -122,10 +122,14 @@ def main(*, subscribers: tuple[Subscriber, ...] = ()) -> int:
         workspace_id=None, interface_version=None, ready_timeout_ms=20000
     )
     mcp = commands.add_parser("mcp")
-    mcp.add_argument("--transport", choices=["stdio"])
-    mcp.add_argument("--workspace-id")
-    mcp.add_argument("--interface-version")
-    mcp.add_argument("--ready-timeout-ms", type=int, default=20000)
+    start = commands.add_parser("start")
+    start.set_defaults(transport="http")
+    mcp.add_argument("--transport", choices=["stdio", "http"], default="stdio")
+    for entry in (mcp, start):
+        entry.add_argument("--port", type=int)
+        entry.add_argument("--workspace-id")
+        entry.add_argument("--interface-version")
+        entry.add_argument("--ready-timeout-ms", type=int, default=20000)
     commands.add_parser("doctor")
     commands.add_parser("run").add_argument("text")
 
@@ -179,7 +183,7 @@ def main(*, subscribers: tuple[Subscriber, ...] = ()) -> int:
         help="fail if cached files are missing or invalid",
     )
     args = parser.parse_args()
-    if args.command in ("mcp", "core-status"):
+    if args.command in ("mcp", "start", "core-status"):
         from .stdio import connect
 
         return connect(
@@ -188,6 +192,10 @@ def main(*, subscribers: tuple[Subscriber, ...] = ()) -> int:
             workspace_id=args.workspace_id,
             interface_version=args.interface_version,
             ready_timeout_ms=args.ready_timeout_ms,
+            listener=args.command
+            if getattr(args, "transport", None) == "http"
+            else None,
+            port=getattr(args, "port", None),
         )
     try:
         if args.command == "prepare-model":
