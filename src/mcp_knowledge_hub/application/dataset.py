@@ -1,0 +1,231 @@
+from collections import Counter
+from collections.abc import Iterable, Mapping
+from dataclasses import dataclass
+from hashlib import sha256
+from pathlib import Path
+from types import MappingProxyType
+from typing import Literal, Protocol
+
+from pydantic import StrictBool, TypeAdapter, ValidationError
+
+from ..contracts.base import Contract, decode_json
+from ..contracts.dataset import Annotation, Evidence, NonBlank
+from ..contracts.documents import ChunkSet, DocumentVersion
+from ..contracts.query import SearchFilters
+
+
+class _Fingerprint(Contract):
+    relative_path: NonBlank
+    normalized_sha256: NonBlank
+
+
+class Retriever[T](Protocol):
+    def __call__(
+        self,
+        text: str,
+        collection_id: str,
+        /,
+        *,
+        filters: dict[str, str],
+        top_k: int | None,
+        max_tokens: int | None,
+    ) -> T: ...
+
+
+@dataclass(frozen=True)
+class Case:
+    id: str
+    query: str
+    user_filters: SearchFilters
+    annotation: Annotation
+
+    def retrieve[T](
+        self,
+        search: Retriever[T],
+        collection_id: str,
+        *,
+        top_k: int | None = None,
+        max_tokens: int | None = None,
+    ) -> T:
+        return search(
+            self.query,
+            collection_id,
+            filters=self.user_filters.model_dump(exclude_none=True),
+            top_k=top_k,
+            max_tokens=max_tokens,
+        )
+
+
+@dataclass(frozen=True)
+class DatasetIssue:
+    line: int
+    case_id: str | None
+    reason: str
+    status: Literal["invalid", "stale", "pending"] = "invalid"
+
+
+@dataclass(frozen=True)
+class Dataset:
+    dataset_hash: str
+    cases: tuple[Case, ...]
+    issues: tuple[DatasetIssue, ...]
+    aliases: Mapping[str, str]
+
+
+class _Input(Contract):
+    id: NonBlank
+    query: NonBlank
+    user_filters: SearchFilters = SearchFilters()
+    origin: Literal["manual", "trace"] = "manual"
+    reviewed: StrictBool | None = None
+
+
+def export_pending(
+    path: Path, queries: Mapping[str, str], *, authorized: bool = False
+) -> None:
+    if authorized is not True:
+        raise PermissionError("query export requires authorization")
+    lines = [
+        _Input(id=key, query=query, origin="trace", reviewed=False).model_dump_json(
+            exclude_unset=True
+        )
+        for key, query in queries.items()
+    ]
+    with path.open("x", encoding="utf-8") as output:
+        for line in lines:
+            print(line, file=output)
+
+
+def _read_row(line: bytes) -> dict[str, object] | None:
+    try:
+        value = decode_json(line.decode("utf-8"))
+    except (ValueError, RecursionError):
+        return None
+    return value if isinstance(value, dict) else None
+
+
+class _Stale(ValueError):
+    pass
+
+
+class _Catalog:
+    def __init__(
+        self,
+        versions: Mapping[str, DocumentVersion],
+        manifest: bytes,
+        chunk_sets: Iterable[ChunkSet],
+    ):
+        self.by_id = {version.id: version for version in versions.values()}
+        self.chunks = {
+            group.id: {chunk.id for chunk in group.chunks}
+            for group in chunk_sets
+            if group.document_version_id in self.by_id
+        }
+        self.aliases: dict[str, str] = {}
+        self.stale: dict[str, str] = {}
+        entries = TypeAdapter(dict[NonBlank, _Fingerprint]).validate_python(
+            decode_json(manifest)
+        )
+        for alias, entry in entries.items():
+            version = versions.get(entry.relative_path)
+            if version is None:
+                self.stale[alias] = "missing_source"
+            elif alias in self.by_id and alias != version.id:
+                self.stale[alias] = "ambiguous_version"
+            elif version.normalized_text_hash != entry.normalized_sha256:
+                self.stale[alias] = "fingerprint_mismatch"
+            else:
+                self.aliases[alias] = version.id
+
+    def version(self, key: str) -> DocumentVersion:
+        if key in self.stale:
+            raise _Stale(self.stale[key])
+        version = self.by_id.get(self.aliases.get(key, key))
+        if version is None:
+            raise ValueError("unknown_version")
+        return version
+
+    def evidence(self, span: Evidence) -> Evidence:
+        version = self.version(span.document_version_id)
+        try:
+            actual = span.read(version.normalized_text)
+        except ValueError:
+            raise ValueError("range_out_of_bounds") from None
+        if span.text is not None and span.text != actual:
+            raise ValueError("evidence_text_mismatch")
+        return span.model_copy(update={"document_version_id": version.id})
+
+
+def _parse_case(row: dict[str, object], catalog: _Catalog) -> Case | None:
+    request = _Input.model_validate(
+        {key: row.pop(key) for key in _Input.model_fields if key in row}
+    )
+    if request.reviewed is False or (
+        request.origin == "trace" and not request.reviewed
+    ):
+        return None
+    annotation = Annotation.model_validate(row)
+    chunks = annotation.relevant_chunks
+    targets = annotation.evidence or annotation.relevant_documents or chunks
+    if annotation.answerable and not targets:
+        raise ValueError("missing_target")
+    if not annotation.answerable and targets:
+        raise ValueError("unexpected_target")
+    for target in chunks:
+        active = catalog.chunks.get(target.chunk_set_id)
+        if active is None:
+            raise _Stale("inactive_chunk_set")
+        if target.chunk_id not in active:
+            raise ValueError("unknown_chunk")
+    evidence = tuple(catalog.evidence(span) for span in annotation.evidence)
+    documents = tuple(catalog.version(key).id for key in annotation.relevant_documents)
+    resolved = annotation.model_copy(
+        update={"evidence": evidence, "relevant_documents": documents}
+    )
+    return Case(request.id, request.query, request.user_filters, resolved)
+
+
+def load_dataset(
+    path: Path,
+    *,
+    versions: Mapping[str, DocumentVersion],
+    manifest: Path | None = None,
+    chunk_sets: Iterable[ChunkSet] = (),
+) -> Dataset:
+    raw = path.read_bytes()
+    fingerprints = manifest.read_bytes() if manifest else b"{}"
+    dataset_hash = sha256(sha256(raw).digest() + fingerprints).hexdigest()
+    catalog = _Catalog(versions, fingerprints, chunk_sets)
+    rows = [_read_row(line) for line in raw.splitlines()]
+    counts = Counter(
+        row["id"] for row in rows if row and isinstance(row.get("id"), str)
+    )
+    cases: list[Case] = []
+    issues: list[DatasetIssue] = []
+    for line, row in enumerate(rows, 1):
+        if row is None:
+            issues.append(DatasetIssue(line, None, "invalid_json"))
+            continue
+        raw_id = row.get("id")
+        case_id = raw_id if isinstance(raw_id, str) else None
+        if case_id and counts[case_id] > 1:
+            issues.append(DatasetIssue(line, case_id, "duplicate_id"))
+            continue
+        try:
+            case = _parse_case(row, catalog)
+            if case is None:
+                issues.append(DatasetIssue(line, case_id, "needs_review", "pending"))
+            else:
+                cases.append(case)
+        except ValidationError as exc:
+            for error in exc.errors():
+                field = ".".join(map(str, error["loc"]))
+                cause = error.get("ctx", {}).get("error", error["type"])
+                issues.append(DatasetIssue(line, case_id, f"{field}: {cause}"))
+        except _Stale as exc:
+            issues.append(DatasetIssue(line, case_id, str(exc), "stale"))
+        except ValueError as exc:
+            issues.append(DatasetIssue(line, case_id, str(exc)))
+    return Dataset(
+        dataset_hash, tuple(cases), tuple(issues), MappingProxyType(catalog.aliases)
+    )
