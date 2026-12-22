@@ -6,7 +6,7 @@
 
 Status: ready-for-agent
 
-Progress: pending
+Progress: verifying
 
 [原任务与模块规格 02、03](../../../planning/tasks/M3-reliability.md#m3-02)　｜　**设计决策**　[R05](../../../planning/decision-record.md#r05)　｜　**验收场景**　[AC09 Provider](../../../planning/acceptance-criteria.md)
 

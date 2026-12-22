@@ -24,7 +24,7 @@
 
 ## M3-02
 
-**适配 OpenAI 与 Azure OpenAI**　模型 · 完整首版 · 第 4 批 · 待开发
+**适配 OpenAI 与 Azure OpenAI**　模型 · 完整首版 · 第 4 批 · 待验证
 
 **前置**　[M0-03](../tasks/M0-foundation.md#m0-03)
 
