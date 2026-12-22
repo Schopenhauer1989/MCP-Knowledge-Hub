@@ -458,3 +458,35 @@ def test_retained_encoding_shares_the_import_retry_budget(tmp_path, failures, ex
                 assert search(updated, workspace, "Paris").context[0].text == "Paris"
             else:
                 assert report.error and report.error.code == "RATE_LIMITED"
+
+
+def test_resume_rejects_changed_input_before_reusing_a_dense_index(tmp_path):
+    config = profile(tmp_path)
+    source = tmp_path / "docs"
+    source.mkdir()
+    (source / "a.txt").write_text("first")
+    pending = source / "b.txt"
+    pending.write_text("second")
+    with Registry(config) as registry, registry.workspace() as workspace:
+        registry.ingest(workspace, source)
+    route = config.retrieval.routes[1]
+    route.tokenizer = "jieba"
+    route.tokenizer_fallback = "cjk_mixed"
+    with Registry(config) as registry, registry.workspace() as workspace:
+
+        def cancel(event):
+            if event.kind == "staged":
+                workspace.manifest.cancel_job(event.run_id)
+
+        report = registry.ingest(workspace, source, subscribers=(cancel,))
+        before = workspace.manifest.job(report.run_id)
+        assert before.status == "cancelled"
+    pending.write_text("changed")
+    with Registry(config) as registry, registry.workspace() as workspace:
+        service = registry.ingestion(workspace)
+        with pytest.raises(ValueError, match="changed"):
+            service.resume(report.run_id)
+        assert workspace.manifest.job(report.run_id) == before
+        pending.write_text("second")
+        assert service.resume(report.run_id).status == "published"
+        assert search(registry, workspace, "second").context[0].text == "second"

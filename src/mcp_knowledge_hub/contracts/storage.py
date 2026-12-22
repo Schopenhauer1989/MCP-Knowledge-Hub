@@ -1,4 +1,4 @@
-from typing import Literal
+from typing import Literal, NamedTuple
 
 from pydantic import Field
 
@@ -62,13 +62,19 @@ class JobDocument(Checkpoint):
     reason: SkipReason | None = None
 
 
+class ProcessingFingerprints(NamedTuple):
+    embedding: str
+    splitter: str
+    tokenizer: str | None
+
+
 class IngestJob(Contract):
     run_id: str
     trace_id: str
     generation: str
     collection_id: str
     parent: str | None
-    processing: tuple[str, str, str | None]
+    processing: ProcessingFingerprints
     status: Literal[
         "discarded",
         "interrupted",

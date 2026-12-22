@@ -90,9 +90,7 @@ class Workspace:
                 index_ref=uuid4().hex,
             )
             with self._manifest:
-                if self._manifest.execute(
-                    "SELECT 1 FROM dense_aliases WHERE generation = ?", (generation,)
-                ).fetchone():
+                if self.manifest.shares_dense(generation):
                     raise ValueError("Index generation already exists")
                 try:
                     self._manifest.execute(
@@ -136,9 +134,7 @@ class Workspace:
             build = self.manifest.draft_build(run_id)
             index = self._bind(build, create=False)
             members = self.manifest.resume_members(run_id)
-            if self._manifest.execute(
-                "SELECT 1 FROM dense_aliases WHERE generation = ?", (build.generation,)
-            ).fetchone():
+            if self.manifest.shares_dense(build.generation):
                 index.seal()
                 return index, True
             staged = {c.id for m in members for c in m.chunk_set.chunks}

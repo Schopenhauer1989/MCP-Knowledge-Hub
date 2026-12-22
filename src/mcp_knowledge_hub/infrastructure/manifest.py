@@ -307,6 +307,15 @@ class Manifest:
             else:
                 self._version_path(version_id).unlink(missing_ok=True)
 
+    def shares_dense(self, generation: str) -> bool:
+        with self._writer.access():
+            return (
+                self._db.execute(
+                    "SELECT 1 FROM dense_aliases WHERE generation = ?", (generation,)
+                ).fetchone()
+                is not None
+            )
+
     def reuse_dense(self, run_id: str, generation: str, parent: DenseIndexRef) -> None:
         with self._writer.access(), self._db:
             if self.build(parent.collection_id, parent.generation) != (parent, True):

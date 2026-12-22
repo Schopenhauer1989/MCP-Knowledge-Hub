@@ -28,6 +28,7 @@ from ..contracts.storage import (
     JobError,
     ParentConflict,
     PartialPublication,
+    ProcessingFingerprints,
     Snapshot,
     SnapshotMember,
     VectorStoreError,
@@ -623,10 +624,10 @@ class Ingestion:
         scan: SyncScan | None,
     ) -> tuple[Source, list[PlannedDocument], dict[str, JobDocument]]:
         manifest = self.workspace.manifest
-        processing = (
-            self.encoder.space.id,
-            self.splitter.fingerprint,
-            self.tokenizer.fingerprint if self.tokenizer else None,
+        processing = ProcessingFingerprints(
+            embedding=self.encoder.space.id,
+            splitter=self.splitter.fingerprint,
+            tokenizer=self.tokenizer.fingerprint if self.tokenizer else None,
         )
         initial = job or IngestJob(
             run_id=report.run_id,
@@ -668,6 +669,10 @@ class Ingestion:
                     )
                     if version != doc.version_id:
                         raise JobError("Staged input changed")
+            if manifest.shares_dense(job.generation) and any(
+                not item.reason and not item.can_reuse(self.splitter) for item in plan
+            ):
+                raise JobError("Input changed for shared Dense index")
             manifest.resume_job(report.run_id, report.trace_id)
         else:
             if (
