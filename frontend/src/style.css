@@ -46,7 +46,7 @@ svg.lucide { width: 19px; height: 19px; flex-shrink: 0; stroke-width: 1.8; verti
   align-items: center;
   gap: 9px;
 }
-.brand { padding-inline: 6px; color: white; font-size: 18px; font-weight: 650; letter-spacing: -.5px; }
+.brand { padding-inline: 6px; color: white; font-size: 16px; font-weight: 650; letter-spacing: -.5px; }
 .brand svg { width: 28px; height: 28px; color: #8be4de; }
 .shell > aside a {
   color: inherit;

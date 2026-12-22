@@ -21,7 +21,8 @@ function Dashboard() {
     return () => window.removeEventListener("hashchange", navigate)
   }, [])
   if (!session.data) return <Notice resource={session} />
-  const path = hash.split("/")[1] || "overview"
+  const [, section, id] = hash.split("/")
+  const path = section || "overview"
   const route = routes.find(entry => entry.path === path)
   return <div className="shell">
     <aside>
@@ -31,7 +32,7 @@ function Dashboard() {
       )}</nav>
       <div className="workspace"><Monitor />{session.data.workspace_id}</div>
     </aside>
-    <main>{path === "traces" && hash.split("/")[2] ? <TraceMetrics id={hash.split("/")[2]} /> : route ? <route.page /> : <h1>页面不存在</h1>}</main>
+    <main>{path === "traces" && id ? <TraceMetrics id={id} /> : route ? <route.page /> : <h1>页面不存在</h1>}</main>
   </div>
 }
 

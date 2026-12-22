@@ -51,7 +51,8 @@ export function useResource<T>(path: string, interval = 0) {
       document.removeEventListener("visibilitychange", onVisibility)
     }
   }, [path, interval, attempt])
-  return { ...sample.path === path ? sample : { path }, retry: () => refresh(n => n + 1) }
+  const current = sample.path === path ? sample : { path }
+  return { ...current, retry: () => refresh(n => n + 1) }
 }
 
 export function Notice({ resource }: { resource: Sample<unknown> & { retry: () => void } }) {

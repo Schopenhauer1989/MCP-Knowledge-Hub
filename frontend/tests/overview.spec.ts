@@ -199,3 +199,17 @@ test("long identifiers stay readable on narrow screens", async ({ page }) => {
   await expect(page.getByRole("heading", { name })).toBeVisible()
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(360)
 })
+
+test("invalid metric types fall back to raw values without hiding the next component", async ({ page }) => {
+  await page.route("**/api/v1/components", route => route.fulfill({ json: [
+    {
+      ...plugin, metrics: { miss: 0.75, ...metrics },
+      display_schema: { display: { miss: { type: "integer", unit: "count" }, ...display } },
+    },
+    { ...plugin, name: "optional", parameters: null, metrics: null, status: "unavailable" },
+  ] }))
+  await page.goto("/#/components")
+  await expect(page.getByText("0.75", { exact: true })).toBeVisible()
+  await expect(page.getByText("87%", { exact: true })).toBeVisible()
+  await expect(page.getByText("未安装或不可用")).toBeVisible()
+})

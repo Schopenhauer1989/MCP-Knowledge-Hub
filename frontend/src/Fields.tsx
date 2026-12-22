@@ -2,9 +2,10 @@ import { useState } from "react"
 import { z } from "zod"
 
 const record = z.record(z.string(), z.unknown())
+const types = z.object({ number: z.number(), integer: z.int(), boolean: z.boolean() })
 const hint = z.object({
   label: z.string().optional(),
-  type: z.enum(["integer", "number", "boolean"]).optional(),
+  type: types.keyof().optional(),
   unit: z.string().optional(),
   display: z.literal("percentage").optional(),
 })
@@ -17,7 +18,8 @@ export function Fields({ values, schema }: { values: unknown, schema?: unknown }
   const description = record.safeParse(schema).data
   const hints = record.safeParse(description?.properties ?? description?.display).data
   return <dl>{Object.entries(fields).map(([name, value]) => {
-    const format = hint.safeParse(hints?.[name]).data
+    const parsed = hint.safeParse(hints?.[name]).data
+    const format = parsed?.type && !types.shape[parsed.type].safeParse(value).success ? undefined : parsed
     return <div key={name}>
       <dt>{format?.label ?? name}</dt>
       <dd><Value value={value} format={format} /></dd>
