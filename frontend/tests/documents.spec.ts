@@ -101,3 +101,158 @@ test("upload follows the same job across refresh, pausing while hidden and stopp
     files: files.map(({ name, buffer }) => ({ name, content_base64: buffer.toString("base64") })),
   }])
 })
+
+test("cancel preserves a resumable draft and publication failure leaves the previous generation active", async ({ page }) => {
+  const actions: string[] = []
+  await page.route("**/api/v1/jobs/**", route => {
+    const request = route.request()
+    const path = new URL(request.url()).pathname
+    if (request.method() === "POST") {
+      actions.push(path)
+      return route.fulfill({ status: 202, json: { job_id: path.endsWith("cancel") ? "job1" : "job2" } })
+    }
+    const json = path.endsWith("/job2") ? {
+      ...draft, job_id: "job2", error_code: "PUBLISH_FAILED",
+      ingestion: { ...batch, status: "failed", documents: [staged] },
+    } : actions.length ? {
+      job_id: "job1", status: "cancelled", active_generation: "gen-1",
+      ingestion: { ...batch, status: "cancelled", documents: [staged] },
+    } : { job_id: "job1", status: "running" }
+    return route.fulfill({ json })
+  })
+  await page.goto("/#/ingestion/job1")
+  await page.getByRole("button", { name: "取消任务" }).click()
+  await expect(page.getByText("已取消")).toBeVisible()
+  await expect(page.getByText(/草稿代次/)).toContainText("gen-2")
+  await page.getByRole("button", { name: "继续导入" }).click()
+  await expect(page.getByRole("alert")).toContainText("PUBLISH_FAILED")
+  await expect(page.getByText(/生效代次/)).toContainText("gen-1")
+  await expect(page.getByRole("article")).toContainText("已暂存")
+  await expect(page.getByText("已发布")).toHaveCount(0)
+  expect(actions).toEqual(["/api/v1/jobs/job1/cancel", "/api/v1/jobs/job1/retry"])
+})
+
+test("repair retries only the selected file and refreshing follows the newly published generation", async ({ page }) => {
+  const writes: unknown[] = []
+  await page.route("**/api/v1/jobs/job1", route => route.fulfill({
+    json: { ...draft, ingestion: { ...draft.ingestion, documents: [staged, failed] } },
+  }))
+  await page.route("**/api/v1/jobs/job1/retry", route => {
+    writes.push(route.request().postDataJSON())
+    return route.fulfill({ status: 202, json: { job_id: "job2" } })
+  })
+  await page.route("**/api/v1/jobs/job2", route => route.fulfill({ json: {
+    job_id: "job2", status: "succeeded", active_generation: "gen-2",
+    ingestion: { ...batch, status: "published", documents: [
+      { ...staged, status: "published" },
+      { ...failed, attempts: 2, version_id: "version-3", status: "published", error: null },
+    ] },
+  } }))
+  await page.goto("/#/ingestion/job1")
+  const row = page.getByRole("article").filter({ hasText: "old.txt" })
+  await row.getByLabel("修复文件").setInputFiles({ name: "old.txt", mimeType: "text/plain", buffer: Buffer.from("OK") })
+  await row.getByRole("button", { name: "单独重试" }).click()
+  await expect(page).toHaveURL(/ingestion\/job2$/)
+  await page.reload()
+  await expect(page.getByText(/生效代次/)).toContainText("gen-2")
+  await expect(row).toContainText("尝试 2 次")
+  await expect(row).toContainText("已发布")
+  await expect(row.getByRole("button")).toHaveCount(0)
+  expect(writes).toEqual([{ document_id: "old", file: { name: "old.txt", content_base64: "T0s=" } }])
+})
+
+test("partial publication requires explicit consent to the latest impact after a conflict", async ({ page }) => {
+  const writes: unknown[] = []
+  await page.route("**/api/v1/jobs/job1", route => route.fulfill({ json: draft }))
+  await page.route("**/api/v1/ingestions/job1/preview", route => route.fulfill({ json: {
+    publish: ["guide.md"], retain: ["old.txt"], exclude: ["new.txt"],
+    confirmation: writes.length ? "current" : "expired",
+  } }))
+  await page.route("**/api/v1/ingestions/job1/publish", route => {
+    writes.push(route.request().postDataJSON())
+    return writes.length === 1 ? route.fulfill({ status: 409, json: { code: "VERSION_CONFLICT" } })
+      : route.fulfill({ status: 202, json: { job_id: "job2" } })
+  })
+  await page.route("**/api/v1/jobs/job2", route => route.fulfill({ json: {
+    job_id: "job2", status: "succeeded", active_generation: "gen-2",
+    ingestion: { ...draft.ingestion, status: "partial", documents: [
+      { ...staged, status: "published" }, ...draft.ingestion.documents.slice(1),
+    ] },
+  } }))
+  await page.goto("/#/ingestion/job1")
+  const open = page.getByRole("button", { name: "预览部分发布" })
+  const dialog = page.getByRole("dialog")
+  await open.click()
+  for (const label of ["将上线", "guide.md", "保留旧版", "old.txt", "排除首次失败", "new.txt"]) {
+    await expect(dialog).toContainText(label)
+  }
+  await dialog.getByRole("button", { name: "取消" }).click()
+  await expect(dialog).toBeHidden()
+  expect(writes).toEqual([])
+  await open.click()
+  const confirm = dialog.getByRole("button", { name: "确认部分发布" })
+  await confirm.click()
+  await expect(dialog).toContainText("冲突")
+  await confirm.click()
+  await expect(page.getByText("部分发布", { exact: true })).toBeVisible()
+  await expect(page.getByRole("article").filter({ hasText: "old.txt" })).toContainText("失败")
+  expect(writes).toEqual([{ confirmation: "expired" }, { confirmation: "current" }])
+})
+
+test("deletion uses the previewed version and generation and never auto-retries against a newer version", async ({ page }) => {
+  let active = guide
+  const writes: unknown[] = []
+  await page.route("**/api/v1/documents", route => route.fulfill({ json: writes.length < 2 ? [active] : [] }))
+  await page.route("**/api/v1/documents/guide*", route => {
+    const request = route.request()
+    if (request.method() === "GET") return route.fulfill({ json: { document: active, text, chunks: [] } })
+    writes.push({ method: request.method(), ...request.postDataJSON() })
+    active = { ...guide, generation: "gen-2", document_version_id: "version-2" }
+    return writes.length === 1 ? route.fulfill({ status: 409, json: { code: "VERSION_CONFLICT" } })
+      : route.fulfill({ json: { generation: "gen-3" } })
+  })
+  await page.goto("/#/documents")
+  const guideButton = page.getByRole("button", { name: /Guide/ })
+  await guideButton.click()
+  const remove = page.getByRole("button", { name: "删除文档" })
+  await remove.click()
+  const dialog = page.getByRole("dialog")
+  for (const value of ["guide.md", "version-1", "gen-1", guide.collection, "1 个 Chunk", "历史引用"]) {
+    await expect(dialog).toContainText(value)
+  }
+  await dialog.getByRole("button", { name: "取消" }).click()
+  await expect(dialog).toBeHidden()
+  expect(writes).toEqual([])
+  await remove.click()
+  const confirm = dialog.getByRole("button", { name: "确认删除" })
+  await confirm.click()
+  await expect(page.getByRole("alert")).toContainText("冲突")
+  await expect(dialog).toBeHidden()
+  await expect(page.getByRole("main")).toContainText("version-2")
+  expect(writes).toEqual([{ method: "DELETE", confirm: true, document_version_id: "version-1", generation: "gen-1" }])
+  await remove.click()
+  await expect(dialog).toContainText("version-2")
+  await confirm.click()
+  await expect(guideButton).toBeHidden()
+  await expect(page.getByRole("main")).toContainText("gen-3")
+})
+
+test("incomplete scans report the failure and never propose or submit inferred deletion", async ({ page }) => {
+  const writes: string[] = []
+  await page.route("**/api/v1/**", async route => {
+    const request = route.request()
+    if (request.method() !== "GET") writes.push(request.method())
+    const path = new URL(request.url()).pathname
+    if (!path.includes("/jobs/")) return route.fallback()
+    const id = path.split("/").pop()
+    return route.fulfill({ json: { job_id: id, status: "failed", error_code: id, active_generation: "gen-1" } })
+  })
+  for (const error of ["ACCESS_DENIED", "EXECUTION_FAILED", "SOURCE_UNREADABLE"]) {
+    await page.goto("/#/ingestion/" + error)
+    await expect(page.getByRole("alert")).toContainText(error)
+    await expect(page.getByRole("main")).not.toContainText("删除")
+    await expect(page.getByRole("main")).toContainText("gen-1")
+    await expect(page.getByRole("main").getByRole("link", { name: "返回知识库" })).toBeVisible()
+  }
+  expect(writes).toEqual([])
+})

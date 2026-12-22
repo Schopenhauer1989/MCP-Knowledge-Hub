@@ -1,5 +1,6 @@
 import { ArrowUpRight, CloudUpload, Files } from "lucide-react"
 import { useState } from "react"
+import { Confirmation } from "./Confirmation"
 import { Notice, type Schema, useResource } from "./resource"
 
 type Job = Schema["Job"]
@@ -20,22 +21,28 @@ async function readFile(file: File): Promise<Schema["Upload"]> {
   return { name: file.name, content_base64: content }
 }
 
-function useSubmit() {
+function useSubmit(refresh?: () => void, conflict?: () => void) {
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState("")
-  async function submit(path: string, prepare: () => Promise<Schema["Import"]>) {
+  async function submit(path: string, prepare?: () => Promise<Schema["Import"] | Schema["Retry"] | Schema["Publish"]>) {
     setBusy(true)
     setError("")
     try {
-      const body = await prepare()
+      const body = await prepare?.()
       const response = await fetch("/api/v1" + path, {
         method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body),
       })
       if (!response.ok) throw response
       const { job_id }: Schema["Submitted"] = await response.json()
-      location.hash = "#/ingestion/" + encodeURIComponent(job_id)
+      const next = "#/ingestion/" + encodeURIComponent(job_id)
+      if (next === location.hash) refresh?.()
+      else location.hash = next
     } catch (reason) {
-      setError(reason instanceof Response ? "提交失败 " + reason.status : "读取或上传失败，请检查文件及连接")
+      if (reason instanceof Response && reason.status === 409) {
+        setError("版本冲突，请重新核对影响范围")
+        conflict?.()
+        refresh?.()
+      } else setError(reason instanceof Response ? "提交失败 " + reason.status : "读取或上传失败，请检查文件及连接")
     } finally {
       setBusy(false)
     }
@@ -80,9 +87,12 @@ export function Ingestion() {
 }
 
 function Batch({ id }: { id: string }) {
+  const [preview, show] = useState(0)
   const resource = useResource<Job>("/jobs/" + id, 2000, finished)
   const { data: job } = resource
+  const { busy, error, submit } = useSubmit(resource.retry, () => show(n => n && n + 1))
   const batch = job?.ingestion
+  const draft = batch && (job?.status === "failed" || job?.status === "cancelled")
   const progress = job?.progress
   return <>
     <Notice resource={resource} />
@@ -105,16 +115,34 @@ function Batch({ id }: { id: string }) {
             {progress.status && <span>{status[progress.status]} {progress.failure_stage}</span>}
           </div>
         </>}
+        {!preview && error && <p role="alert">{error}</p>}
+        <div className="job-actions">
+        {!finished(job) && <button disabled={busy} onClick={() => submit("/jobs/" + id + "/cancel")}>取消任务</button>}
+        {draft && <button className="primary" disabled={busy}
+          onClick={() => submit("/jobs/" + id + "/retry", async () => ({}))}>继续导入</button>}
+        {draft && batch.documents.some(doc => doc.status === "failed")
+          && batch.documents.some(doc => doc.status === "staged")
+          && batch.documents.every(doc => ["failed", "staged", "skipped"].includes(doc.status))
+          && <button disabled={busy} onClick={() => show(1)}>预览部分发布</button>}
+        </div>
+        {preview > 0 && <Publish key={preview} id={id} busy={busy} error={error}
+          cancel={() => show(0)} publish={confirmation =>
+            submit("/ingestions/" + id + "/publish", async () => ({ confirmation }))} />}
       </section>
       {batch && <section className="card">
         <h2>文档 · {batch.documents.length}</h2>
-        {batch.documents.map(doc => <FileRow key={doc.document_id} doc={doc} />)}
+        {batch.documents.map(doc => <FileRow key={doc.document_id} doc={doc}
+          busy={busy} repair={draft && doc.status === "failed" ? file =>
+            submit("/jobs/" + id + "/retry", async () => ({
+              document_id: doc.document_id, file: file && await readFile(file),
+            })) : undefined} />)}
       </section>}
     </div>}
   </>
 }
 
-function FileRow({ doc }: { doc: Entry }) {
+function FileRow({ doc, repair, busy }: { doc: Entry, repair?: (file?: File) => void, busy: boolean }) {
+  const [file, select] = useState<File>()
   return <article className="job-file">
     <div className="row">
       <strong>{doc.source_key}</strong>
@@ -125,5 +153,33 @@ function FileRow({ doc }: { doc: Entry }) {
       <a href={"#/traces/" + encodeURIComponent(doc.trace_id)}>文档 Trace <ArrowUpRight /></a>
     </div>
     {doc.error && <p role="alert">{doc.error.stage} · {doc.error.code} · {doc.error.safe_message}</p>}
+    {repair && <div className="repair">
+      <label>修复文件（可选，需同名）<input type="file" onChange={e => select(e.target.files?.[0])} /></label>
+      <button disabled={busy || !!file && file.name !== doc.source_key} onClick={() => repair(file)}>单独重试</button>
+    </div>}
   </article>
+}
+
+interface Preview {
+  id: string
+  busy: boolean
+  error: string
+  cancel: () => void
+  publish: (confirmation: string) => void
+}
+
+function Publish({ id, busy, error, cancel, publish }: Preview) {
+  const preview = useResource<Schema["PartialPublication"]>("/ingestions/" + id + "/preview")
+  const impact = preview.error ? undefined : preview.data
+  return <Confirmation title="部分发布影响范围" busy={busy} cancel={cancel}
+    action={impact && <button className="primary" disabled={busy}
+      onClick={() => publish(impact.confirmation)}>确认部分发布</button>}>
+    {error && <p role="alert">{error}</p>}
+    <Notice resource={preview} />
+    {impact && <dl>
+      <dt>将上线</dt><dd>{impact.publish.join("、") || "无"}</dd>
+      <dt>保留旧版</dt><dd>{impact.retain.join("、") || "无"}</dd>
+      <dt>排除首次失败</dt><dd>{impact.exclude.join("、") || "无"}</dd>
+    </dl>}
+  </Confirmation>
 }

@@ -26,3 +26,15 @@ button.primary:hover { background: #283da9; }
 .job-file { border-top: 1px solid var(--line); margin-top: 16px; padding-top: 16px; }
 .job-file strong { color: #15203a; }
 .job-file [role=alert] { margin: 10px 0 0; }
+.repair { display: flex; align-items: end; flex-wrap: wrap; gap: 12px; margin-top: 12px; }
+.repair label { display: grid; gap: 6px; color: var(--muted); min-width: 0; }
+.repair input { width: 100%; }
+.job-actions { display: flex; flex-wrap: wrap; gap: 12px; }
+.job-actions:not(:empty) { margin-top: 18px; }
+.impact { border: none; border-radius: 16px; padding: 24px; color: inherit; width: min(94%, 480px); }
+.impact::backdrop { background: #141f376f; }
+.impact h2 { margin-bottom: 18px; }
+.impact dt { font-size: 13px; margin-top: 14px; }
+.impact dd { font-weight: 600; }
+.impact .job-actions { justify-content: end; }
+button.danger { color: #a13928; background: #fff2ee; border-color: #f6c4bc; }
