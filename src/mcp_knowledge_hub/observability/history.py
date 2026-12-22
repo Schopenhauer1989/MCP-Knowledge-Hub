@@ -1,5 +1,6 @@
 import json
 import sqlite3
+from collections import Counter
 from collections.abc import Callable, Iterator, Mapping, Set
 from contextlib import closing, contextmanager
 from datetime import UTC, datetime, timedelta
@@ -11,6 +12,17 @@ import portalocker
 from ..contracts import Trace, TraceEvent
 from ..infrastructure.manifest import pending_trace_cleanup
 from .redaction import identifier, safe_event
+
+_TERMINAL = {
+    "success",
+    "degraded",
+    "failed",
+    "timeout",
+    "cancelled",
+    "published",
+    "partial",
+    "skipped",
+}
 
 _SCHEMA = """
 CREATE TABLE IF NOT EXISTS events (
@@ -57,17 +69,7 @@ def _index(db: sqlite3.Connection, key: str) -> None:
         and end.parent_span_id is None
         and end.span_id == start.span_id
         and end.stage == start.stage
-        and end.kind
-        in {
-            "success",
-            "degraded",
-            "failed",
-            "timeout",
-            "cancelled",
-            "published",
-            "partial",
-            "skipped",
-        }
+        and end.kind in _TERMINAL
     )
     db.execute(
         "INSERT OR REPLACE INTO traces VALUES (?, ?, ?, ?)",
@@ -168,6 +170,25 @@ class TraceHistory:
                 yield
         except portalocker.LockException:
             raise BlockingIOError("trace history is busy") from None
+
+    def summary(self) -> tuple[dict[str, int], dict[str, int]]:
+        if not self._path.is_file() and not self._log_path.is_file():
+            return {}, {}
+        with self._connect() as db:
+            db.execute("BEGIN")
+            counts = Counter()
+            for status, total in db.execute(
+                "SELECT status,count(*) FROM traces GROUP BY status"
+            ):
+                counts[status if status in _TERMINAL else "incomplete"] += total
+            errors = Counter()
+            for (payload,) in db.execute(
+                "SELECT payload FROM events WHERE json_extract(payload,'$.error') IS NOT NULL"
+            ):
+                error = safe_event(TraceEvent.model_validate_json(payload)).error
+                if error:
+                    errors[error.code] += 1
+            return dict(counts), dict(errors)
 
     def query(
         self,

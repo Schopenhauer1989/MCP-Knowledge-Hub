@@ -7,6 +7,8 @@ from http.server import BaseHTTPRequestHandler, HTTPServer
 from pathlib import Path
 from threading import Thread
 
+import yaml
+
 
 def invoke(root: Path, *args, status=0, **env):
     result = subprocess.run(
@@ -167,3 +169,103 @@ def test_doctor_only_probes_the_selected_api_with_explicit_consent(tmp_path: Pat
     assert len(requests) == 1
     assert requests[0][0] == "/v1/chat/completions"
     assert requests[0][1]["messages"] == [{"role": "user", "content": "Reply with OK."}]
+
+
+def test_export_previews_scope_and_requires_confirmation(tmp_path: Path):
+    invoke(tmp_path, "init")
+    target = tmp_path / "support.json"
+    args = ("diagnostics", "export", "--output", str(target))
+    preview = invoke(tmp_path, *args)
+    assert not target.exists()
+    assert set(preview["scope"]) == {
+        "versions",
+        "system",
+        "components",
+        "errors",
+        "traces",
+        "evaluation",
+    }
+    assert "--confirm" in preview["hint"]
+
+
+def test_confirmed_export_drops_private_labels_and_refuses_overwrite(tmp_path: Path):
+    invoke(tmp_path, "init")
+    profile = tmp_path / "config.yaml"
+    profile.write_text(profile.read_text().replace("fixed", "label-sentinel"))
+    target = tmp_path / "secret-sentinel.json"
+    args = ("diagnostics", "export", "--output", str(target), "--confirm")
+    result = invoke(tmp_path, *args)
+    assert result["written"]
+    assert "sentinel" not in json.dumps(result)
+    body = target.read_text()
+    data = json.loads(body)
+    assert set(data) == set(invoke(tmp_path, "diagnostics", "export")["scope"])
+    assert data["versions"]["knowledge-hub"] and data["system"]
+    assert data["components"] == {"embedding": "fake", "vector_store": "memory"}
+    assert "sentinel" not in body and str(tmp_path) not in body
+    failed = invoke(tmp_path, *args, status=2)
+    assert failed == {"code": "OUTPUT_EXISTS"}
+    assert body == target.read_text()
+
+
+def test_export_separates_degraded_evaluation_and_failed_trace(tmp_path: Path):
+    examples = Path(__file__).parents[1] / "examples"
+    invoke(tmp_path, "init")
+    profile = tmp_path / "config.yaml"
+    config = yaml.safe_load(profile.read_text())
+    config["providers"]["vector_store"]["isolated"]["provider"] = "chroma"
+    module = yaml.safe_load((examples / "rerank.yaml").read_text())
+    for name in ("active", "providers", "models"):
+        config[name].update(module[name])
+    config["retrieval"]["reranker"] = {"enabled": True, "on_error": "fallback"}
+    profile.write_text(yaml.safe_dump(config))
+    (tmp_path / "private.txt").write_text("body-sentinel")
+    invoke(tmp_path, "ingest", "private.txt")
+    invoke(tmp_path, "ingest", "missing-sentinel.txt", status=1)
+    cases = tmp_path / "cases.jsonl"
+    cases.write_text(
+        json.dumps(
+            {
+                "id": "label-sentinel",
+                "query": "query-sentinel",
+                "answerable": False,
+                "tags": ["tag-sentinel"],
+            }
+        )
+    )
+    report = invoke(tmp_path, "evaluate", "--dataset", str(cases), HOME=str(tmp_path))
+    assert report["cases"]["label-sentinel"]["status"] == "degraded"
+    report["cases"]["label-sentinel"]["reason"] = "Authorization: Bearer hint-sentinel"
+    (tmp_path / "report.json").write_text(json.dumps(report))
+    invoke(tmp_path, "diagnostics", "export", "--report", "report.json", "--confirm")
+    raw = (tmp_path / "diagnostics.json").read_text()
+    assert (
+        "sentinel" not in raw
+        and "Authorization" not in raw
+        and str(tmp_path) not in raw
+    )
+    summary = json.loads(raw)
+    assert summary["evaluation"] == {"degraded": 1}
+    assert summary["traces"]["degraded"] == 1
+    assert summary["traces"]["failed"] == 2
+    assert summary["traces"]["published"] == 2
+    assert "success" not in summary["traces"]
+    assert summary["errors"]
+
+
+def test_diagnostic_failures_do_not_echo_config_labels_or_request_metadata(
+    tmp_path: Path,
+):
+    invoke(tmp_path, "init")
+    profile = tmp_path / "config.yaml"
+    profile.write_text(profile.read_text().replace("fixed", "sk-label-sentinel"))
+    report = invoke(tmp_path, "doctor")
+    assert "sentinel" not in json.dumps(report)
+    profile.write_text(
+        profile.read_text() + '"Authorization: Bearer header-sentinel": hint-sentinel\n'
+    )
+    for args in (("doctor",), ("diagnostics", "export", "--confirm")):
+        failed = invoke(tmp_path, *args, status=2)
+        assert "sentinel" not in json.dumps(failed)
+        assert "Authorization" not in json.dumps(failed)
+    assert not (tmp_path / "diagnostics.json").exists()
