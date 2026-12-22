@@ -1,7 +1,7 @@
 import json
 import platform
 import unicodedata
-from collections.abc import Iterator
+from collections.abc import Callable, Iterator
 from hashlib import file_digest, sha256
 from io import BytesIO, StringIO
 from itertools import groupby
@@ -167,9 +167,17 @@ PARSERS = {
 
 
 class Loader:
-    def __init__(self, *, collection_id: str, source_root: Path):
+    def __init__(
+        self,
+        *,
+        collection_id: str,
+        source_root: Path,
+        revocation_count: Callable[[str], int] | None = None,
+    ):
+        self.revocation_count = revocation_count
         self.collection_id = collection_id
         self.root = source_root.resolve(strict=True)
+        self.source_id = _identity(str(self.root))
 
     def discover(self) -> Iterator[tuple[Path, SkipReason | None]]:
         for directory, subdirs, files in self.root.walk(on_error=_scan_error):
@@ -186,11 +194,10 @@ class Loader:
                 yield path.relative_to(self.root), reason
 
     def identify(self, source: Path) -> Document:
-        source_id = _identity(str(self.root))
         return Document(
-            id=_identity(self.collection_id, source_id, source.as_posix()),
+            id=_identity(self.collection_id, self.source_id, source.as_posix()),
             collection_id=self.collection_id,
-            source_id=source_id,
+            source_id=self.source_id,
             source_key=source.as_posix(),
         )
 
@@ -208,11 +215,17 @@ class Loader:
         parser_fingerprint += f"+ucd/{unicodedata.unidata_version}"
         return self.identify(relative), path, parser_fingerprint, parse
 
+    def _version(self, document: Document, file_hash: str, fingerprint: str) -> str:
+        parts = (document.id, file_hash, fingerprint)
+        if self.revocation_count and (count := self.revocation_count(document.id)):
+            return _identity(*parts, str(count))
+        return _identity(*parts)
+
     def version_id(self, source: Path) -> str:
         document, path, fingerprint, _ = self._input(source)
         with path.open("rb") as stream:
-            return _identity(
-                document.id, file_digest(stream, "sha256").hexdigest(), fingerprint
+            return self._version(
+                document, file_digest(stream, "sha256").hexdigest(), fingerprint
             )
 
     def load(self, source: str | Path) -> tuple[Document, DocumentVersion]:
@@ -221,7 +234,7 @@ class Loader:
         text, blocks = parse(raw)
         file_hash = sha256(raw).hexdigest()
         version = DocumentVersion(
-            id=_identity(document.id, file_hash, parser_fingerprint),
+            id=self._version(document, file_hash, parser_fingerprint),
             document_id=document.id,
             file_hash=file_hash,
             parser_fingerprint=parser_fingerprint,

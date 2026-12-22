@@ -25,6 +25,10 @@ def judge(respond, *, policy="fail", **overrides):
         },
     )
 
+    return Registry(config, environ=ENV, rerank_transport=judge_transport(respond))
+
+
+def judge_transport(respond):
     def post(request):
         body = json.loads(request.content)
         assert str(request.url) == "https://judge.example.invalid/v1/chat/completions"
@@ -39,7 +43,7 @@ def judge(respond, *, policy="fail", **overrides):
             },
         )
 
-    return Registry(config, environ=ENV, rerank_transport=httpx.MockTransport(post))
+    return httpx.MockTransport(post)
 
 
 def test_rerank_only_validates_whole_order_before_cutoff():

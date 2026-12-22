@@ -299,11 +299,9 @@ class Registry(AbstractContextManager["Registry"]):
             name = item.provider
             if name not in ("dense", "bm25") or name in routes:
                 raise ConfigError(
-                    "retrieval.routes", "expected Dense and optionally BM25"
+                    "retrieval.routes", "expected unique Dense or BM25 routes"
                 )
             routes[name] = Route(name, item.top_k, item.timeout_ms, item.required)
-        if "dense" not in routes:
-            raise ConfigError("retrieval.routes", "missing Dense route")
         tokenizer = build_tokenizer(self._config) if "bm25" in routes else None
         return tuple(routes.values()), tokenizer
 
@@ -334,7 +332,11 @@ class Registry(AbstractContextManager["Registry"]):
         return Ingestion(
             workspace,
             encoder,
-            lambda collection, root: Loader(collection_id=collection, source_root=root),
+            lambda collection, root: Loader(
+                collection_id=collection,
+                source_root=root,
+                revocation_count=workspace.manifest.revocation_count,
+            ),
             build_splitter(config, encoder),
             dispatcher,
             config.fingerprint,

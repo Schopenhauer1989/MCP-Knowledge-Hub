@@ -227,9 +227,17 @@ class VectorStore:
             for entries in source._checked_batches(ids):
                 self._index.upsert(entries)
 
-    def validate(self, expected: Sequence[str], context: ExecutionContext) -> None:
+    def validate(
+        self,
+        expected: Sequence[str],
+        context: ExecutionContext,
+        *,
+        allow_empty: bool = False,
+    ) -> None:
         with self._operation(context, "validate"):
-            if not expected or len(set(expected)) != len(expected):
+            if (not expected and not allow_empty) or len(set(expected)) != len(
+                expected
+            ):
                 raise ValueError("Invalid chunk IDs")
             verified = sum(map(len, self._checked_batches(expected)))
             if self._index.count() != verified:

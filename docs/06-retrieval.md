@@ -53,6 +53,8 @@ unshare -Urn env UV_OFFLINE=1 uv run --locked python examples/check_rerank.py
 
 ## 单路 BM25
 
+将 `retrieval.routes` 设为 `[{provider: bm25, top_k: 30, timeout_ms: 1000}]`。仅做 BM25 召回时，查询不请求向量。导入仍构建 Dense 索引，查询时仍检查快照的向量空间并按当前编码器计上下文预算。已有双路索引可以直接切换，只有 Dense 的快照需重新导入。
+
 在 BM25 路线的 `tokenizer` 选择 `cjk_mixed`（默认）、`jieba`（安装 `zh` 扩展）或 `sudachipy`（安装 `ja` 扩展，含核心词典）。缺少所选插件依赖时组装失败。显式配置 `tokenizer_fallback: cjk_mixed` 可允许回退并记录警告。通过 `build_tokenizer(config)` 返回的 `requested` 与 `effective` 核对实际选择。专用分词只处理连续的中日文，英文与标识符统一忽略大小写。
 
 在持久工作区用 `workspace.sparse.build(collection_id, generation, chunks, tokenizer)` 对检索文本建库。重开时用 `workspace.sparse.open(collection_id, generation, tokenizer)`，再调用 `index.retrieve(text, limit=route.top_k)`。分词配置、实际插件或词典内容变化时，需另建代次。安装原先缺失的插件也会触发这项检查。

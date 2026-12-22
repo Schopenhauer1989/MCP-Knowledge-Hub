@@ -137,6 +137,10 @@ def main(*, subscribers: tuple[Subscriber, ...] = ()) -> int:
     ingest = commands.add_parser("ingest")
     ingest.add_argument("source", type=Path)
     ingest.add_argument("--collection", default="default")
+    sync = commands.add_parser("sync")
+    sync.add_argument("source", type=Path)
+    sync.add_argument("--collection", default="default")
+    sync.add_argument("--dry-run", action="store_true")
     trace = commands.add_parser("trace").add_subparsers(required=True)
     trace.add_parser("show").add_argument("trace_id")
     commands.add_parser("read").add_argument("evidence_id")
@@ -210,6 +214,13 @@ def main(*, subscribers: tuple[Subscriber, ...] = ()) -> int:
                         args.action in ("retry", "resume", "publish")
                         and job.status not in ("published", "partial")
                     )
+            if args.command == "sync":
+                with registry.workspace() as workspace:
+                    result = registry.ingestion(workspace, subscribers).sync(
+                        args.source, args.collection, dry_run=args.dry_run
+                    )
+                print(result.model_dump_json())
+                return int(result.status == "failed")
             if args.command == "ingest":
                 with (
                     registry.workspace() as workspace,

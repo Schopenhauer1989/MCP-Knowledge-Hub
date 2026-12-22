@@ -71,6 +71,10 @@ YAML
 
 返回的 `loaded` 按文档计，`split`、`encoded` 和 `written` 分别按本次切分、编码和写入的 Chunk 计，`copied` 单列从父代次复制的向量。用 `knowledge-hub job status RUN` 查看文档检查点。导入失败时，之前的发布继续可读。详见[恢复与部分发布命令](05-ingestion.md#失败与恢复)。
 
+## 同步目录
+
+先运行 `knowledge-hub sync ./documents --collection default --dry-run`，核对来源根和 `changes.missing` 列出的相对路径。去掉 `--dry-run` 会重新扫描，按本次结果发布。空目录也能移除同一来源的全部文档。扫描失败时 `scan_complete=false`，查看 `error.code` 排查原因。详见[同步与引用撤销规则](05-ingestion.md#缓存失效与同步)。
+
 ## 搜索和回读原文
 
 在上一步的工作区继续执行。重新打开终端后，回到同一个含 `config.yaml` 的目录，用同一条 `read` 命令可复查原文。
@@ -96,7 +100,6 @@ trace=$(python3 -c 'import json; print(json.load(open("result.json"))["trace_id"
 
 ```bash
 knowledge-hub demo
-knowledge-hub sync ./documents --dry-run
 knowledge-hub evaluate --dataset ./datasets/test.jsonl
 knowledge-hub start
 knowledge-hub mcp --transport http

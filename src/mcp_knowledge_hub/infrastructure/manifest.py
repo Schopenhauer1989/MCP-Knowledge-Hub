@@ -84,6 +84,15 @@ class Manifest:
                 generation TEXT NOT NULL, document_id TEXT NOT NULL, set_id TEXT NOT NULL,
                 PRIMARY KEY (generation, document_id)
             );
+            CREATE INDEX IF NOT EXISTS members_by_document ON members(document_id);
+            CREATE TABLE IF NOT EXISTS revoked_versions (
+                version_id TEXT PRIMARY KEY, document_id TEXT NOT NULL
+            );
+            CREATE INDEX IF NOT EXISTS revocations_by_document ON revoked_versions(document_id);
+            CREATE VIEW IF NOT EXISTS readable_members AS
+                SELECT set_id, collection_id, version_id, data FROM members
+                JOIN snapshots USING(generation) JOIN chunk_sets USING(set_id)
+                WHERE published_at IS NOT NULL AND version_id NOT IN (SELECT version_id FROM revoked_versions);
         """)
 
     @contextmanager
@@ -438,13 +447,28 @@ class Manifest:
             raise ValueError("Version mismatch")
         return version
 
+    def any_revoked(self, versions: set[str]) -> bool:
+        with self._writer.access():
+            return any(
+                self._db.execute(
+                    "SELECT 1 FROM revoked_versions WHERE version_id = ?", (version,)
+                ).fetchone()
+                for version in versions
+            )
+
+    def revocation_count(self, document_id: str) -> int:
+        with self._writer.access():
+            return self._db.execute(
+                "SELECT COUNT(*) FROM revoked_versions WHERE document_id = ?",
+                (document_id,),
+            ).fetchone()[0]
+
     def published_member(self, set_id: str) -> SnapshotMember:
         with self._writer.access():
             row = self._db.execute(
                 """
-                SELECT data, collection_id FROM chunk_sets JOIN members USING(set_id)
-                JOIN snapshots USING(generation)
-                WHERE set_id = ? AND published_at IS NOT NULL
+                SELECT data, collection_id FROM readable_members
+                WHERE set_id = ?
             """,
                 (set_id,),
             ).fetchone()
@@ -459,9 +483,8 @@ class Manifest:
         with self._writer.access():
             row = self._db.execute(
                 """
-                SELECT 1 FROM chunk_sets JOIN members USING(set_id)
-                JOIN snapshots USING(generation)
-                WHERE version_id = ? AND published_at IS NOT NULL
+                SELECT 1 FROM readable_members
+                WHERE version_id = ?
             """,
                 (version_id,),
             ).fetchone()
@@ -531,6 +554,7 @@ class Manifest:
         context: ExecutionContext,
         tokenizer: Tokenizer | None = None,
         *,
+        removed: frozenset[str] = frozenset(),
         approved_failures: frozenset[str] = frozenset(),
     ) -> None:
         build = index.build
@@ -561,42 +585,42 @@ class Manifest:
             }
             failed = {cp.document_id for cp in checkpoints if cp.status == "failed"}
             if (
-                not staged
+                (not staged and not removed)
+                or (removed and approved_failures)
                 or failed != approved_failures
                 or len(checkpoints) != len(staged) + len(failed)
             ):
                 raise ValueError("Incomplete draft")
             members = self._members(generation)
+            previous = (
+                {m.document.id: m.chunk_set.id for m in self._members(parent)}
+                if parent
+                else {}
+            )
+            if not removed <= previous.keys() or removed & staged.keys():
+                raise ValueError("Unexpected sync removals")
+            retained = {
+                key: value
+                for key, value in previous.items()
+                if key not in staged and key not in removed
+            }
+            if retained != {
+                m.document.id: m.chunk_set.id
+                for m in members
+                if m.document.id not in staged
+            } or staged != {
+                m.document.id: m.chunk_set.document_version_id
+                for m in members
+                if m.document.id in staged
+            }:
+                raise ValueError("Draft manifest mismatch")
             if approved_failures:
-                retained = (
-                    {
-                        m.document.id: m.chunk_set.id
-                        for m in self._members(parent)
-                        if m.document.id not in staged
-                    }
-                    if parent
-                    else {}
-                )
                 expected = {
                     d.document_id
                     for d in self.job(context.run_id).documents
                     if not d.reason
                 }
-                if (
-                    expected != staged.keys() | failed
-                    or retained
-                    != {
-                        m.document.id: m.chunk_set.id
-                        for m in members
-                        if m.document.id not in staged
-                    }
-                    or staged
-                    != {
-                        m.document.id: m.chunk_set.document_version_id
-                        for m in members
-                        if m.document.id in staged
-                    }
-                ):
+                if expected != staged.keys() | failed:
                     raise ValueError("Partial manifest mismatch")
             ids: list[str] = []
             for member in members:
@@ -604,7 +628,7 @@ class Manifest:
                 for chunk in member.chunk_set.chunks:
                     chunk.verify_source(version)
                     ids.append(chunk.id)
-            index.validate(ids, context)
+            index.validate(ids, context, allow_empty=bool(removed))
             if tokenizer is not None:
                 self.sparse.validate(build.collection_id, generation, tokenizer, ids)
                 self._db.execute(
@@ -624,6 +648,15 @@ class Manifest:
             self._db.execute(
                 "UPDATE snapshots SET published_at = CURRENT_TIMESTAMP WHERE generation = ?",
                 (generation,),
+            )
+            self._db.executemany(
+                """
+                INSERT OR IGNORE INTO revoked_versions
+                SELECT version_id, document_id FROM members JOIN snapshots USING(generation)
+                JOIN chunk_sets USING(set_id)
+                WHERE document_id = ? AND published_at IS NOT NULL
+                """,
+                ((document_id,) for document_id in removed),
             )
             index.seal()
 
@@ -655,7 +688,7 @@ class Manifest:
                 for cp in (Checkpoint.model_validate_json(data),)
             )
 
-    def inherit(self, run_id: str) -> None:
+    def inherit(self, run_id: str, removed: frozenset[str] = frozenset()) -> None:
         with self._writer.access(), self._db:
             generation, parent, _ = self._draft(run_id)
             self._db.execute(
@@ -664,4 +697,8 @@ class Manifest:
                 SELECT ?, document_id, set_id FROM members WHERE generation = ?
             """,
                 (generation, parent),
+            )
+            self._db.executemany(
+                "DELETE FROM members WHERE generation = ? AND document_id = ?",
+                ((generation, document_id) for document_id in removed),
             )

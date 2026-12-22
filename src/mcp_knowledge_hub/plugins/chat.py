@@ -1,5 +1,6 @@
 import asyncio
 import json
+from abc import ABC, abstractmethod
 from collections.abc import Coroutine
 from typing import Any, Literal
 
@@ -40,28 +41,12 @@ def _error(request: GenerationRequest, code: str) -> ContractError:
     )
 
 
-class ChatCompletions:
+class _Generation(ABC):
     def __init__(
-        self,
-        *,
-        capabilities: Capabilities,
-        alias: str,
-        endpoint: str,
-        model: str,
-        headers: dict[str, str],
-        transport: httpx.AsyncBaseTransport | None,
-        skippable: frozenset[str] = frozenset(),
-        token_field: Literal[
-            "max_tokens", "max_completion_tokens"
-        ] = "max_completion_tokens",
+        self, alias: str, capabilities: Capabilities, skippable: frozenset[str]
     ):
-        self._capabilities = capabilities
         self._alias = alias
-        self._url = endpoint.rstrip("/") + "/chat/completions"
-        self._model = model
-        self._headers = headers
-        self._transport = transport
-        self._token_field = token_field
+        self._capabilities = capabilities
         self._skippable = skippable
 
     def capabilities(self) -> Capabilities:
@@ -89,6 +74,46 @@ class ChatCompletions:
         signal = request.context.cancellation
         if signal.is_set():
             return _error(request, "CANCELLED")
+        return await self._generate(request)
+
+    @abstractmethod
+    async def _generate(
+        self, request: GenerationRequest
+    ) -> GenerationResult | ContractError: ...
+
+
+class FixedReply(_Generation):
+    async def _generate(self, request: GenerationRequest) -> GenerationResult:
+        return GenerationResult(
+            text="OK", finish_reason="stop", provider_request_id=None
+        )
+
+
+class ChatCompletions(_Generation):
+    def __init__(
+        self,
+        *,
+        capabilities: Capabilities,
+        alias: str,
+        endpoint: str,
+        model: str,
+        headers: dict[str, str],
+        transport: httpx.AsyncBaseTransport | None,
+        skippable: frozenset[str] = frozenset(),
+        token_field: Literal[
+            "max_tokens", "max_completion_tokens"
+        ] = "max_completion_tokens",
+    ):
+        super().__init__(alias, capabilities, skippable)
+        self._url = endpoint.rstrip("/") + "/chat/completions"
+        self._model = model
+        self._headers = headers
+        self._transport = transport
+        self._token_field = token_field
+
+    async def _generate(
+        self, request: GenerationRequest
+    ) -> GenerationResult | ContractError:
         return await _within_budget(self._checked_response(request), request)
 
     async def _checked_response(

@@ -129,6 +129,10 @@ def _check_components(config: Config, env: Mapping[str, str]) -> None:
                 raise ConfigError(f"{path}.path", "test forbids persistent storage")
         if isinstance(component, LLMComponent):
             supported = component.capabilities.model_dump(exclude_defaults=True)
+            if component.provider == "fake" and supported:
+                raise ConfigError(
+                    f"{path}.capabilities", "fake only supports plain text"
+                )
             for reason in component.check_capabilities(path, supported):
                 logging.getLogger(__name__).warning(reason)
         key = component.api_key_env
@@ -204,7 +208,7 @@ def build_llm(
     environ: Mapping[str, str] | None = None,
     transport: "httpx.AsyncBaseTransport | None" = None,
 ) -> "BaseLLM":
-    from ..plugins.chat import ChatCompletions
+    from ..plugins.chat import ChatCompletions, FixedReply
 
     alias = config.active.llm
     if not config.features.generation or not alias:
@@ -214,6 +218,13 @@ def build_llm(
     component = config.providers.llm[alias]
     path = f"providers.llm.{alias}"
     env = os.environ if environ is None else environ
+    skippable = frozenset(
+        name
+        for name, policy in component.optional_capabilities.items()
+        if policy == "skip"
+    )
+    if component.provider == "fake" and config.profile == "test":
+        return FixedReply(alias, component.capabilities, skippable)
     if component.provider not in {"openai", "azure_openai", "deepseek", "ollama"}:
         raise ConfigError(f"{path}.provider", "unknown generation provider")
     assert component.model_ref and component.endpoint
@@ -235,11 +246,7 @@ def build_llm(
         model=model,
         headers=headers,
         transport=transport,
-        skippable=frozenset(
-            name
-            for name, policy in component.optional_capabilities.items()
-            if policy == "skip"
-        ),
+        skippable=skippable,
         token_field="max_tokens"
         if component.provider in {"deepseek", "ollama"}
         else "max_completion_tokens",

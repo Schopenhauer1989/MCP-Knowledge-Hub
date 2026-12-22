@@ -77,7 +77,7 @@ li:has(>input[type=checkbox]){list-style:none}li>input[type=checkbox]{margin-rig
 <article id="page0" data-name="使用总览"><div class="eyebrow">阅读指南　 /　 README.md</div>
 <h1 id="page0-mcp-knowledge-hub">MCP Knowledge Hub</h1>
 <p><strong>可插拔、可追溯的本地 RAG 框架</strong>　技术规格与开发计划 · v0.1 · 2026-12-18</p>
-<div class="stats"><a href="#page14"><b>17</b>模块规格</a><a href="#page6"><b>57</b>设计决策</a><a href="#page40"><b>24/45</b>任务通过</a><a href="#page4"><b>19</b>验收场景</a></div>
+<div class="stats"><a href="#page14"><b>17</b>模块规格</a><a href="#page6"><b>57</b>设计决策</a><a href="#page40"><b>26/45</b>任务通过</a><a href="#page4"><b>19</b>验收场景</a></div>
 <p>先让使用 Codex 或 Claude Code 的人能在本地文档中找到依据，打开原文核实，再解释为什么检索到了它。项目内的 Agent 可单独关闭，项目外的导航 Skill 可单独安装。</p>
 <p><a href="#page0">离线开发手册</a> 汇集规格、任务进度和公开样例。各阶段的验收范围和实测结果见<a href="#page4">验收矩阵</a>。</p>
 <h2 id="page0-从这里开始">从这里开始</h2>
@@ -847,48 +847,85 @@ li:has(>input[type=checkbox]){list-style:none}li>input[type=checkbox]{margin-rig
 </table></div>
 <p>M2 验收 Codex 无指南 Stdio。M6 覆盖两个客户端、两种传输，分别测试有无指南。每项保留连接、工具发现、检索、回读、Trace ID 和关闭 Agent 后的结果。</p>
 <h2 id="page4-模型验收记录">模型验收记录</h2>
+<p>2026-12-22，<a href="#page10-m3-05">M3-05</a> 按<a href="tests/test_provider_matrix.py">公共契约</a>切换实例。Fake 单独运行一次，<code>fixed-reply</code> 对 Tokyo 返回 OK。四个生成适配器在断网 HTTP Fixture 中对同一请求均返回 Tokyo、stop，未提供 usage。另用<a href="tests/test_chat.py">分块与故障用例</a>核对流式工具调用及错误映射。</p>
 <div class="table"><table>
 <thead>
 <tr>
-<th>LLM 后端</th>
-<th>Fake</th>
-<th>Fixture</th>
-<th>Live</th>
-<th>需记录</th>
+<th>LLM</th>
+<th>Fixture 模型或部署</th>
+<th>Fixture 通过的能力</th>
+<th>Live 模型或部署</th>
+<th>Live 普通生成（Reply with OK.）</th>
+<th>Live 错误类别</th>
 </tr>
 </thead>
 <tbody>
 <tr>
 <td>Azure OpenAI</td>
-<td>待测</td>
-<td>待测</td>
-<td>待测</td>
-<td>模型或部署、日期、能力、用例、错误类别</td>
+<td>部署 east</td>
+<td>普通、流、工具</td>
+<td>未指定</td>
+<td>未验证</td>
+<td>未调用</td>
 </tr>
 <tr>
 <td>OpenAI</td>
-<td>待测</td>
-<td>待测</td>
-<td>待测</td>
-<td>模型或部署、日期、能力、用例、错误类别</td>
+<td>chat-model</td>
+<td>普通、流、工具、结构化输出</td>
+<td>未指定</td>
+<td>未验证</td>
+<td>未调用</td>
 </tr>
 <tr>
 <td>DeepSeek</td>
-<td>待测</td>
-<td>待测</td>
-<td>待测</td>
-<td>模型或部署、日期、能力、用例、错误类别</td>
+<td>deepseek-model</td>
+<td>普通、流、工具</td>
+<td>未指定</td>
+<td>未验证</td>
+<td>未调用</td>
 </tr>
 <tr>
 <td>Ollama</td>
-<td>待测</td>
-<td>待测</td>
-<td>待测</td>
-<td>模型或部署、日期、能力、用例、错误类别</td>
+<td>local-model:fixture</td>
+<td>普通、流、工具</td>
+<td>未指定</td>
+<td>未验证</td>
+<td>未调用</td>
 </tr>
 </tbody>
 </table></div>
-<p>Fixture 只能证明预设响应可处理。对没有凭据的模型保留未验证状态。完整首版需要四项 LLM 的 Live 证据。真实调用前显式配置服务和预算。</p>
+<div class="table"><table>
+<thead>
+<tr>
+<th>组件</th>
+<th>真实本地运行通过</th>
+<th>仅断网 HTTP Fixture 通过，真实服务未验证</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Embedding</td>
+<td>BGE</td>
+<td>远端 vector-model</td>
+</tr>
+<tr>
+<td>VectorStore</td>
+<td>Chroma、内存精确检索</td>
+<td>—</td>
+</tr>
+<tr>
+<td>Retriever</td>
+<td>Dense、BM25</td>
+<td>—</td>
+</tr>
+<tr>
+<td>Reranker</td>
+<td>Cross-Encoder</td>
+<td>LLM chat-model</td>
+</tr>
+</tbody>
+</table></div>
+<p><strong>完整首版缺口</strong>　<a href="#page27-provider-证据">Live 清单</a>未配置服务与预算，四个 LLM 均跳过，实测失败 0 项。仍需分别取得四个 LLM、远端 Embedding 和 LLM 重排的真实调用记录。缺凭据或未运行记为未验证，调用失败单列错误类别，替身和关闭开关不计入实现数。</p>
 <h2 id="page4-执行入口">执行入口</h2>
 <ul>
 <li>本规格包可直接执行 <code>python examples/check_fixture.py</code>。</li>
@@ -1470,14 +1507,14 @@ li:has(>input[type=checkbox]){list-style:none}li>input[type=checkbox]{margin-rig
 <p><strong>决策</strong>　<a href="#page6-r08">R08</a></p>
 <p><strong>直接后续</strong>　<a href="#page10-m3-05">M3-05</a></p>
 <h2 id="page10-m3-05">M3-05</h2>
-<p><strong>验证插件替换与真实连接</strong>　测试 · 完整首版 · 第 9 批 · 待开发</p>
+<p><strong>验证插件替换与真实连接</strong>　测试 · 完整首版 · 第 9 批 · <a href="docs/verification/M3-05.md">通过</a></p>
 <p><strong>前置</strong>　<a href="#page10-m3-03">M3-03</a>、<a href="#page10-m3-04">M3-04</a>、<a href="#page9-m2-05">M2-05</a></p>
 <p><strong>输入</strong>　生成结果满足统一 DTO 和 usage 语义。两类组件各有两个真实实现可配置。分别返回 RetrievalResult 与 ContextResult。</p>
 <p><strong>实现</strong>　同一管线切换所有核心后端，记录四个生成 Provider 的实际结果。</p>
 <ul>
-<li><input type="checkbox" disabled>交付 契约、替身、真实记录分别归档。</li>
-<li><input type="checkbox" disabled>验收 无需改业务代码，未运行的 Live 项不得显示成功。</li>
-<li><input type="checkbox" disabled>留存可复现的命令、环境、结果与已知限制。</li>
+<li><input type="checkbox" disabled checked>交付 契约、替身、真实记录分别归档。</li>
+<li><input type="checkbox" disabled checked>验收 无需改业务代码，未运行的 Live 项不得显示成功。</li>
+<li><input type="checkbox" disabled checked>留存可复现的命令、环境、结果与已知限制。</li>
 </ul>
 <p><strong>规格</strong>　<a href="#page17">03 · 插件接口与模型适配</a> · <a href="#page27">13 · 测试矩阵与持续集成</a></p>
 <p><strong>决策</strong>　<a href="#page6-r06">R06</a>、<a href="#page6-r08">R08</a>、<a href="#page6-r48">R48</a>、<a href="#page6-r49">R49</a></p>
@@ -1509,14 +1546,14 @@ li:has(>input[type=checkbox]){list-style:none}li>input[type=checkbox]{margin-rig
 <p><strong>决策</strong>　<a href="#page6-r19">R19</a></p>
 <p><strong>直接后续</strong>　<a href="#page10-m3-08">M3-08</a>、<a href="#page10-m3-09">M3-09</a></p>
 <h2 id="page10-m3-08">M3-08</h2>
-<p><strong>实现目录同步与删除预览</strong>　应用 · 完整首版 · 第 9 批 · 待开发</p>
+<p><strong>实现目录同步与删除预览</strong>　应用 · 完整首版 · 第 9 批 · <a href="docs/verification/M3-08.md">通过</a></p>
 <p><strong>前置</strong>　<a href="#page10-m3-07">M3-07</a></p>
 <p><strong>输入</strong>　所有读请求始终固定在可用快照。</p>
 <p><strong>实现</strong>　区分 ingest 与 sync，添加 dry-run、删除和清理。</p>
 <ul>
-<li><input type="checkbox" disabled>交付 仅同步来源内明确失效的内容。</li>
-<li><input type="checkbox" disabled>验收 目录不可读或扫描中断无批量删除，成功同步后旧内容不在当前结果中。</li>
-<li><input type="checkbox" disabled>留存可复现的命令、环境、结果与已知限制。</li>
+<li><input type="checkbox" disabled checked>交付 仅同步来源内明确失效的内容。</li>
+<li><input type="checkbox" disabled checked>验收 目录不可读或扫描中断无批量删除，成功同步后旧内容不在当前结果中。</li>
+<li><input type="checkbox" disabled checked>留存可复现的命令、环境、结果与已知限制。</li>
 </ul>
 <p><strong>规格</strong>　<a href="#page19">05 · 文档摄取与增量同步</a> · <a href="#page26">12 · 持久化、发布与故障恢复</a></p>
 <p><strong>决策</strong>　<a href="#page6-r18">R18</a></p>
@@ -2436,7 +2473,7 @@ PYTHON
 </table></div>
 <p>文件缓存用文件 Hash 加解析、切分及相关处理指纹。向量缓存对 <code>retrieval_text + provider + model_revision + preprocess + dimension + normalization</code> 做规范化指纹。未知模型修订只在同一次导入中复用。切换向量空间时，未选中但仍保留的来源也要按新空间重新编码，避免同一索引混入不同空间的向量。</p>
 <p><code>ingest</code> 报告中，<code>skipped</code> 按文件计，文档 Trace 的 <code>reason=unchanged</code> 区分未变文件和不支持的输入。全部有效输入均未变时沿用原代次。<code>cache_hits</code> 按复用向量的 Chunk 计，包含同批重复项，不含跳过的文件。<code>encoded</code> 和 <code>tokenized</code> 分别计实际编码和分词的检索文本数，<code>written</code> 与 <code>copied</code> 分别计写入和继承的向量条目。</p>
-<p><code>import</code> 语义由 <code>ingest</code> 命令提供，源文件移除不触发自动删除。<code>sync --dry-run</code> 展示差异，正式同步仅对绑定来源的完整成功扫描处理删除。根目录不可访问、扫描中断或权限异常时禁止推导批量删除。重命名首版按新增和失效处理，内容缓存可复用。</p>
+<p><code>import</code> 语义由 <code>ingest</code> 命令提供，源文件移除不触发自动删除。<code>sync --dry-run</code> 展示差异，正式同步仅对绑定来源的完整成功扫描处理删除。根目录不可访问、扫描中断或权限异常时禁止推导批量删除。重命名首版按新增和失效处理，内容缓存可复用。跳过的路径及其子项不计入缺失。正式删除在切换活动代次时撤销该文档全部历史引用。工作区保存已撤销的版本和文档 ID，原路径重新导入相同内容也会生成新版本。</p>
 <h2 id="page19-失败与恢复">失败与恢复</h2>
 <p>使用持久化 Chroma 工作区才能跨进程恢复。导入期间按 Ctrl+C 在检查点取消。重开同一工作区，用 <code>knowledge-hub job list</code> 找到最近的 <code>run_id</code>。以下命令均接在 <code>knowledge-hub job</code> 后，适用于 <code>ingest</code>。目录同步需要重新扫描。</p>
 <div class="table"><table>
@@ -2603,6 +2640,7 @@ PYTHON
 <pre><code class="language-bash">unshare -Urn env UV_OFFLINE=1 uv run --locked python examples/check_rerank.py
 </code></pre>
 <h2 id="page20-单路-bm25">单路 BM25</h2>
+<p>将 <code>retrieval.routes</code> 设为 <code>[{provider: bm25, top_k: 30, timeout_ms: 1000}]</code>。仅做 BM25 召回时，查询不请求向量。导入仍构建 Dense 索引，查询时仍检查快照的向量空间并按当前编码器计上下文预算。已有双路索引可以直接切换，只有 Dense 的快照需重新导入。</p>
 <p>在 BM25 路线的 <code>tokenizer</code> 选择 <code>cjk_mixed</code>（默认）、<code>jieba</code>（安装 <code>zh</code> 扩展）或 <code>sudachipy</code>（安装 <code>ja</code> 扩展，含核心词典）。缺少所选插件依赖时组装失败。显式配置 <code>tokenizer_fallback: cjk_mixed</code> 可允许回退并记录警告。通过 <code>build_tokenizer(config)</code> 返回的 <code>requested</code> 与 <code>effective</code> 核对实际选择。专用分词只处理连续的中日文，英文与标识符统一忽略大小写。</p>
 <p>在持久工作区用 <code>workspace.sparse.build(collection_id, generation, chunks, tokenizer)</code> 对检索文本建库。重开时用 <code>workspace.sparse.open(collection_id, generation, tokenizer)</code>，再调用 <code>index.retrieve(text, limit=route.top_k)</code>。分词配置、实际插件或词典内容变化时，需另建代次。安装原先缺失的插件也会触发这项检查。</p>
 <h2 id="page20-本地混合检索">本地混合检索</h2>
@@ -3140,11 +3178,11 @@ PYTHON
 </ul>
 <h2 id="page27-provider-证据">Provider 证据</h2>
 <ul>
-<li>Fake 阶段提供最小确定性向量与生成响应。HTTP Fixture 阶段覆盖格式、分块流、429、超时、取消和错误脱敏。所有普通测试装好依赖后可断网运行。</li>
+<li><a href="examples/config/test.yaml">test Profile</a> 提供确定性向量。设置 <code>features.generation: true</code>、<code>active.llm: fake</code> 可用纯文本生成替身，固定返回 OK。HTTP Fixture 阶段覆盖格式、分块流、429、超时、取消和错误脱敏。所有普通测试装好依赖后可断网运行。</li>
 <li>需要缓存权重时使用<a href="tests/conftest.py">共享 fixture</a> <code>local_model</code> 获取配置路径。替身和本地模型共用的契约测试使用 <code>embedding_profile</code>，只有真实模型参数会归入 <code>local_model</code>。远程 Provider 标记 <code>remote</code>。两类测试都自动归入 <code>live</code>。</li>
 <li>AC04 持久化场景标记为 <code>ac04</code>。CI 先校验或补齐固定版本的模型缓存，再运行<a href="#page28-本地向量模型">断网验收入口</a>。漏选、跳过本地模型用例或未收集到用例都会使检查失败。使用 <code>tools.progress</code> 的 <code>--offline</code> 选项时，验收记录会从 JUnit 读取重排模型、修订、批量大小、耗时和输出 ID。</li>
 <li>Live 通过显式标记运行，逐一验证 Azure OpenAI、OpenAI、DeepSeek、本地 Ollama。记录模型或部署、日期、结果与错误种类，密钥缺失记录未验证。每个模型只对声明的能力验收。两种向量编码器、存储、召回、重排也分别验证真实切换。</li>
-<li><code>uv run --locked pytest -q -rs -m remote tests/test_chat_live.py</code> 独立检查两种云端生成服务。按服务显式设置前缀 <code>HUB_LIVE_OPENAI</code> 或 <code>HUB_LIVE_AZURE_OPENAI</code> 的 <code>_PROFILE</code>（本地配置路径）和 <code>_MAX_TOKENS</code>（单次输出预算）。每个已配置服务发送一次固定短提示，另计输入费用。</li>
+<li><code>uv run --locked pytest -q -rs -m remote tests/test_chat_live.py</code> 独立检查四个生成服务。按服务显式设置前缀 <code>HUB_LIVE_OPENAI</code>、<code>HUB_LIVE_AZURE_OPENAI</code>、<code>HUB_LIVE_DEEPSEEK</code> 或 <code>HUB_LIVE_OLLAMA</code> 的 <code>_PROFILE</code>（本地配置路径）和 <code>_MAX_TOKENS</code>（单次输出预算）。每个已配置服务发送一次固定短提示，另计输入费用。</li>
 <li>测试用独立插件放在内置组件目录之外，仅改本地配置完成注册、执行、Trace、Dashboard 展示与评估。通过依赖图检查阻止 core 引入供应商、网页、Agent 和 MCP 包。最小环境不安装 Agent、Ragas 或 DeepEval。</li>
 </ul>
 <h2 id="page27-持续集成">持续集成</h2>
@@ -3230,6 +3268,8 @@ YAML
 </code></pre>
 <p><code>ingest PATH [--collection default]</code> 可选单个文件或递归目录。目录扫描跳过符号链接和不支持的格式。文件以所在目录为来源根，目录以自身为根，来源根和相对路径共同确定文档身份。导入时请保持来源根一致。未选中的文档保留在新代次中。可选单路 Dense 或<a href="#page20-本地混合检索">本地混合检索</a>，仅在全部成功时自动发布。</p>
 <p>返回的 <code>loaded</code> 按文档计，<code>split</code>、<code>encoded</code> 和 <code>written</code> 分别按本次切分、编码和写入的 Chunk 计，<code>copied</code> 单列从父代次复制的向量。用 <code>knowledge-hub job status RUN</code> 查看文档检查点。导入失败时，之前的发布继续可读。详见<a href="#page19-失败与恢复">恢复与部分发布命令</a>。</p>
+<h2 id="page28-同步目录">同步目录</h2>
+<p>先运行 <code>knowledge-hub sync ./documents --collection default --dry-run</code>，核对来源根和 <code>changes.missing</code> 列出的相对路径。去掉 <code>--dry-run</code> 会重新扫描，按本次结果发布。空目录也能移除同一来源的全部文档。扫描失败时 <code>scan_complete=false</code>，查看 <code>error.code</code> 排查原因。详见<a href="#page19-缓存失效与同步">同步与引用撤销规则</a>。</p>
 <h2 id="page28-搜索和回读原文">搜索和回读原文</h2>
 <p>在上一步的工作区继续执行。重新打开终端后，回到同一个含 <code>config.yaml</code> 的目录，用同一条 <code>read</code> 命令可复查原文。</p>
 <pre><code class="language-bash">hub=&quot;$root/.venv/bin/knowledge-hub&quot;
@@ -3245,7 +3285,6 @@ trace=$(python3 -c 'import json; print(json.load(open(&quot;result.json&quot;))[
 <p>在同一配置目录运行 <code>knowledge-hub mcp</code> 即可使用 <a href="#page22-本地-stdio">Stdio 与工作区诊断</a>。</p>
 <h2 id="page28-拟定命令">拟定命令</h2>
 <pre><code class="language-bash">knowledge-hub demo
-knowledge-hub sync ./documents --dry-run
 knowledge-hub evaluate --dataset ./datasets/test.jsonl
 knowledge-hub start
 knowledge-hub mcp --transport http
@@ -3632,10 +3671,10 @@ print(json.dumps(observed, indent=2))
 <tr><td>M3-02</td><td>适配 OpenAI 与 Azure OpenAI</td><td>M3</td><td>完整首版</td><td>模型</td><td>通过</td><td>4</td><td>M0-03</td><td>M3-04 M5-03</td><td>R05</td><td>docs/02-configuration.md docs/03-plugin-system.md</td><td>封装身份验证、endpoint、deployment、流事件与错误</td><td>两个配置别名可在同一上层调用间切换</td><td>脱敏 Fixture 验证部署映射、流中断和错误类型，另跑真实服务清单</td><td></td><td>docs/verification/M3-02.md</td></tr>
 <tr><td>M3-03</td><td>适配 DeepSeek 与 Ollama</td><td>M3</td><td>完整首版</td><td>模型</td><td>通过</td><td>4</td><td>M0-03</td><td>M3-05</td><td>R05</td><td>docs/02-configuration.md docs/03-plugin-system.md</td><td>复用兼容协议，隔离本地端点与能力声明</td><td>生成结果满足统一 DTO 和 usage 语义</td><td>不支持能力明确处理，未给 usage 不填零，断连可取消</td><td></td><td>docs/verification/M3-03.md</td></tr>
 <tr><td>M3-04</td><td>补齐 Embedding 和 Reranker 替换</td><td>M3</td><td>完整首版</td><td>模型</td><td>通过</td><td>6</td><td>M3-02 M2-04</td><td>M3-05</td><td>R08</td><td>docs/03-plugin-system.md docs/06-retrieval.md</td><td>接远端 Embedding 与 LLM 重排，校验输入 ID 和返回排列</td><td>两类组件各有两个真实实现可配置</td><td>切换向量空间产生重建提示，缺项、重复、伪造 ID 都有可观察的处理</td><td></td><td>docs/verification/M3-04.md</td></tr>
-<tr><td>M3-05</td><td>验证插件替换与真实连接</td><td>M3</td><td>完整首版</td><td>测试</td><td>待开发</td><td>9</td><td>M3-03 M3-04 M2-05</td><td>M5-01 M6-09</td><td>R06 R08 R48 R49</td><td>docs/03-plugin-system.md docs/13-testing.md</td><td>同一管线切换所有核心后端，记录四个生成 Provider 的实际结果</td><td>契约、替身、真实记录分别归档</td><td>无需改业务代码，未运行的 Live 项不得显示成功</td><td></td><td></td></tr>
+<tr><td>M3-05</td><td>验证插件替换与真实连接</td><td>M3</td><td>完整首版</td><td>测试</td><td>通过</td><td>9</td><td>M3-03 M3-04 M2-05</td><td>M5-01 M6-09</td><td>R06 R08 R48 R49</td><td>docs/03-plugin-system.md docs/13-testing.md</td><td>同一管线切换所有核心后端，记录四个生成 Provider 的实际结果</td><td>契约、替身、真实记录分别归档</td><td>无需改业务代码，未运行的 Live 项不得显示成功</td><td></td><td>docs/verification/M3-05.md</td></tr>
 <tr><td>M3-06</td><td>实现文件与向量缓存</td><td>M3</td><td>完整首版</td><td>存储</td><td>通过</td><td>6</td><td>M1-05 M2-01</td><td>M3-07</td><td>R17</td><td>docs/05-ingestion.md docs/12-storage.md</td><td>记录处理指纹和内容指纹，分离计算缓存与来源</td><td>报告 skip、命中和重算数</td><td>相同文本在两份文档中只复用计算，引用仍区分，改模型强制向量重算</td><td></td><td>docs/verification/M3-06.md</td></tr>
 <tr><td>M3-07</td><td>实现代次发布与清理</td><td>M3</td><td>完整首版</td><td>存储</td><td>通过</td><td>8</td><td>M2-03 M3-06</td><td>M3-08 M3-09</td><td>R19</td><td>docs/12-storage.md</td><td>增加草稿校验、租约、条件提交和旧索引清理</td><td>所有读请求始终固定在可用快照</td><td>分别在 Dense、Sparse、切换前后崩溃，重启无混代且不重复写入</td><td></td><td>docs/verification/M3-07.md</td></tr>
-<tr><td>M3-08</td><td>实现目录同步与删除预览</td><td>M3</td><td>完整首版</td><td>应用</td><td>待开发</td><td>9</td><td>M3-07</td><td>M6-01 M6-03</td><td>R18</td><td>docs/05-ingestion.md docs/12-storage.md</td><td>区分 ingest 与 sync，添加 dry-run、删除和清理</td><td>仅同步来源内明确失效的内容</td><td>目录不可读或扫描中断无批量删除，成功同步后旧内容不在当前结果中</td><td></td><td></td></tr>
+<tr><td>M3-08</td><td>实现目录同步与删除预览</td><td>M3</td><td>完整首版</td><td>应用</td><td>通过</td><td>9</td><td>M3-07</td><td>M6-01 M6-03</td><td>R18</td><td>docs/05-ingestion.md docs/12-storage.md</td><td>区分 ingest 与 sync，添加 dry-run、删除和清理</td><td>仅同步来源内明确失效的内容</td><td>目录不可读或扫描中断无批量删除，成功同步后旧内容不在当前结果中</td><td></td><td>docs/verification/M3-08.md</td></tr>
 <tr><td>M3-09</td><td>恢复检查点与草稿操作</td><td>M3</td><td>完整首版</td><td>应用</td><td>待验证</td><td>9</td><td>M3-07 M3-01</td><td>M4-02 M6-01 M6-03</td><td>R19</td><td>docs/05-ingestion.md docs/12-storage.md</td><td>支持文档级重试、取消、继续、手动发布成功部分和丢弃草稿</td><td>恢复命令与任务状态可查询</td><td>导入含损坏文件的一批文档，全成功自动发布，部分发布保留失败更新的旧版</td><td></td><td></td></tr>
 <tr><td>M4-01</td><td>持久化 Trace 与 Schema</td><td>M4</td><td>完整首版</td><td>观测</td><td>待开发</td><td>5</td><td>M0-04 M1-04</td><td>M4-02 M6-02</td><td>R37 R43</td><td>docs/10-observability.md docs/12-storage.md</td><td>提供 SQLite 分页、Schema 快照、JSONL 导出与过期清理</td><td>按 run、trace、状态和组件稳定查询</td><td>导出前检查敏感哨兵值，清理后旧 Trace 仍能显示允许的元数据</td><td></td><td></td></tr>
 <tr><td>M4-02</td><td>采集完整候选轨迹</td><td>M4</td><td>完整首版</td><td>观测</td><td>待开发</td><td>10</td><td>M4-01 M2-05 M3-09</td><td>M4-05 M6-04</td><td>R38 R40</td><td>docs/06-retrieval.md docs/10-observability.md</td><td>补齐各阶段数量、分布、时间、排名、淘汰和发布终态</td><td>从单请求能追到候选从何而来及首次消失位置</td><td>使用受控重排数据，查到跌出 Top-K 的片段，跳过和失败文档有原因</td><td></td><td></td></tr>
