@@ -1,5 +1,5 @@
 from collections import Counter, defaultdict
-from collections.abc import Iterable, Mapping
+from collections.abc import Iterable, Iterator, Mapping
 from dataclasses import dataclass
 from hashlib import sha256
 from pathlib import Path
@@ -7,7 +7,7 @@ from types import MappingProxyType
 from typing import Literal, Protocol, get_args
 
 from pydantic import StrictBool, TypeAdapter, ValidationError
-from pydantic_core import ErrorType
+from pydantic_core.core_schema import ErrorType
 
 from ..contracts.base import Contract, decode_json
 from ..contracts.dataset import (
@@ -150,7 +150,7 @@ class _Stale(ValueError):
     pass
 
 
-type Versions = Mapping[str, DocumentVersion] | Iterable[tuple[str, DocumentVersion]]
+type Versions = Mapping[str, DocumentVersion] | Iterator[tuple[str, DocumentVersion]]
 
 
 class _Catalog:

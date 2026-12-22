@@ -63,6 +63,12 @@ class ContextHit(Contract):
     truncated: bool = False
     reason: Literal["top_k", "max_tokens"] | None = None
 
+    @property
+    def visible_chunk_ids(self) -> tuple[str, ...]:
+        return tuple(
+            chunk for chunk in self.chunk_ids if chunk not in self.omitted_chunk_ids
+        )
+
 
 class ContextProgress(Contract):
     top_k: int = Field(gt=0)
@@ -184,6 +190,14 @@ class TraceEvent(Contract):
 
     query_length: NonNegativeInt | None = None
     source_ranges: tuple[SourceRange, ...] = ()
+
+    @property
+    def route(self) -> RouteProgress | None:
+        return self.dense or self.bm25
+
+    @property
+    def ranked_hits(self) -> tuple[FusionHit, ...] | tuple[RerankHit, ...] | None:
+        return self.rerank.hits if self.rerank else self.fusion
 
 
 class Trace(Contract):

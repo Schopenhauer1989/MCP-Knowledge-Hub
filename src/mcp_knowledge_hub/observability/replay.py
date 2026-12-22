@@ -21,7 +21,7 @@ class CandidateReplay(Contract):
 
 
 def _position(event: TraceEvent, chunk_id: str) -> Position:
-    route = event.dense or event.bm25
+    route = event.route
     if route:
         hit = next((h for h in route.hits if h.chunk_id == chunk_id), None)
         return Position(
@@ -33,7 +33,7 @@ def _position(event: TraceEvent, chunk_id: str) -> Position:
         )
     if event.context:
         group = next((h for h in event.context.hits if chunk_id in h.chunk_ids), None)
-        visible = group and chunk_id not in group.omitted_chunk_ids
+        visible = group and chunk_id in group.visible_chunk_ids
         return Position(
             status=event.kind,
             top_k=event.context.top_k,
@@ -42,7 +42,7 @@ def _position(event: TraceEvent, chunk_id: str) -> Position:
             reason=group.reason if group else None,
             reference=group.reference if group and visible else None,
         )
-    scores = event.rerank.hits if event.rerank else event.fusion or ()
+    scores = event.ranked_hits or ()
     ranked = next((h for h in scores if h.chunk_id == chunk_id), None)
     return Position(
         status=event.kind,

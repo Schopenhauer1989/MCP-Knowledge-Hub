@@ -1,7 +1,7 @@
 import json
 from hashlib import sha256
 from statistics import fmean
-from typing import Annotated, Literal, Self
+from typing import Annotated, Any, Literal, Self
 
 from pydantic import Field, model_validator
 
@@ -46,6 +46,59 @@ def _stage_limits(settings: dict[str, str]) -> dict[str, str]:
     return limits
 
 
+def _settings(value: object, path: str = "") -> dict[str, Any]:
+    if isinstance(value, dict) and value:
+        items = value.items()
+    elif isinstance(value, list) and value:
+        items = enumerate(value)
+    else:
+        return {path: value}
+    leaves = {}
+    for name, item in items:
+        if not path and name not in ("retrieval", "evaluation", "active"):
+            leaves[name] = item
+        else:
+            leaves.update(_settings(item, f"{path}.{name}" if path else str(name)))
+    return leaves
+
+
+class Experiment(Contract):
+    settings: dict[str, Fingerprint]
+    components: dict[str, Fingerprint]
+    config_fingerprint: str
+    evidence_threshold: float
+    cutoffs: dict[str, int]
+    max_tokens: int
+
+    @classmethod
+    def from_config(
+        cls,
+        config: dict[str, Any],
+        components: dict[str, object],
+        config_fingerprint: str,
+        retry: bool,
+    ) -> Self:
+        raw = _settings(config)
+        settings = {key: fingerprint(value) for key, value in raw.items()}
+        return cls(
+            settings=settings | {"retry": fingerprint(retry)},
+            components={
+                key: fingerprint(component) for key, component in components.items()
+            },
+            config_fingerprint=config_fingerprint,
+            evidence_threshold=config["evaluation"]["evidence_threshold"],
+            cutoffs={
+                stage: raw[path] for stage, path in _stage_limits(settings).items()
+            },
+            max_tokens=config["retrieval"]["context"]["max_tokens"],
+        )
+
+    def allows(self, variable: str) -> bool:
+        return variable in self.settings and variable.startswith(
+            ("retrieval.", "active.", "evaluation.")
+        )
+
+
 class Attempt(Contract):
     attempt: int
     trace_id: TraceId
@@ -64,30 +117,23 @@ class CaseResult(Contract):
     truncated: bool
 
 
-class Report(Contract):
+type Exclusion = Literal["strict_routes", "error", "timeout", "unanswerable", "skipped"]
+
+
+class Report(Experiment):
     run_id: TraceId
     variant_id: str
     total: int
     issues: tuple[DatasetIssue, ...]
-    settings: dict[str, Fingerprint]
     dataset_hash: str
     snapshot_id: str
     build_fingerprint: str
     space_id: str
     sparse_fingerprint: str | None
     git_revision: str | None
-    components: dict[
-        Literal["embedding", "vector_store", "reranker", "llm"], Fingerprint
-    ]
-    config_fingerprint: str
     metric_version: str
-    evidence_threshold: float
-    cutoffs: dict[str, int]
-    max_tokens: int
     cases: dict[str, CaseResult]
-    quality_exclusions: dict[
-        str, Literal["strict_routes", "error", "timeout", "unanswerable", "skipped"]
-    ]
+    quality_exclusions: dict[str, Exclusion]
     metrics: dict[Annotated[str, Field(pattern=r"^custom\.[a-z0-9_.]+$")], MetricResult]
 
     @model_validator(mode="after")
@@ -97,6 +143,13 @@ class Report(Contract):
             or identifier(self.variant_id) != self.variant_id
         ):
             raise ValueError("inconsistent batch")
+        if not self.components.keys() <= {
+            "embedding",
+            "vector_store",
+            "llm",
+            "reranker",
+        }:
+            raise ValueError("invalid components")
         for issue in self.issues:
             if issue.reason != safe_issue_reason(issue.reason) or (
                 issue.case_id is not None and identifier(issue.case_id) != issue.case_id
