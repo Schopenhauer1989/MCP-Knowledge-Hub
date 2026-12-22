@@ -2895,7 +2895,8 @@ PYTHON
 <footer><span>←　<a href="#page21">07 · 可选 Agent 与回答策略</a></span><span><a href="#page23">09 · 检索评估与回归比较</a>　→</span></footer></article>
 <article id="page23" data-name="09 · 检索评估与回归比较"><div class="eyebrow">模块规格　 /　 docs/09-evaluation.md</div>
 <h1 id="page23-09--检索评估与回归比较">09 · 检索评估与回归比较</h1>
-<p><strong>输入隔离</strong>　一次评估拆成只供检索使用的请求与仅供评分使用的标注。请求只允许 query、显式 user_filters、集合与实验配置。tags、参考答案、required_evidence、答案可得性和人工筛选条件不传入查询。真实 Trace 可导出为待标注案例，但必须人工核实证据后才参与评分。</p>
+<p><strong>输入隔离</strong>　一次评估拆成只供检索使用的请求与仅供评分使用的标注。请求只允许 query、显式 user_filters、集合与实验配置。tags、参考答案、required_evidence、答案可得性和人工筛选条件不传入查询。</p>
+<p><a href="src/mcp_knowledge_hub/application/dataset.py">评估集加载与导出</a>使用 JSONL 与可选的<a href="#page35">别名清单</a>共同确定数据集版本。文档目标写文档版本 ID 或清单别名，Chunk 目标写 <code>{&quot;chunk_set_id&quot;:&quot;…&quot;,&quot;chunk_id&quot;:&quot;…&quot;}</code>。重复 ID 的所有行都排除。授权后用 <code>export_pending</code> 将真实查询另存到新文件，保留 <code>origin: &quot;trace&quot;</code>。人工核实证据或确认无答案、填好标注后才将 <code>reviewed</code> 设为 <code>true</code>。</p>
 <h2 id="page23-evaluator-契约">Evaluator 契约</h2>
 <pre><code class="language-python">class BaseEvaluator(Protocol):
     def required_fields(self) -&gt; set[str]: ...

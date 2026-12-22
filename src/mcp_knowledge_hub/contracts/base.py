@@ -30,12 +30,17 @@ type FrozenJson = (
 )
 
 
-def _check_unique_fields(pairs: list[tuple[str, object]]) -> None:
-    fields: set[str] = set()
-    for name, _ in pairs:
+def _unique_fields(pairs: list[tuple[str, object]]) -> dict[str, object]:
+    fields: dict[str, object] = {}
+    for name, value in pairs:
         if name in fields:
             raise ValueError(f"duplicate field: {name}")
-        fields.add(name)
+        fields[name] = value
+    return fields
+
+
+def decode_json(data: str | bytes | bytearray) -> object:
+    return json.loads(data, object_pairs_hook=_unique_fields)
 
 
 class Contract(BaseModel):
@@ -45,5 +50,5 @@ class Contract(BaseModel):
     def model_validate_json(
         cls, json_data: str | bytes | bytearray, **kwargs: Any
     ) -> Self:
-        json.loads(json_data, object_pairs_hook=_check_unique_fields)
+        decode_json(json_data)
         return super().model_validate_json(json_data, **kwargs)

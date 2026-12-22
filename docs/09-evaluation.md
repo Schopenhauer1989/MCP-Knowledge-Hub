@@ -1,6 +1,8 @@
 # 09 · 检索评估与回归比较
 
-**输入隔离**　一次评估拆成只供检索使用的请求与仅供评分使用的标注。请求只允许 query、显式 user_filters、集合与实验配置。tags、参考答案、required_evidence、答案可得性和人工筛选条件不传入查询。真实 Trace 可导出为待标注案例，但必须人工核实证据后才参与评分。
+**输入隔离**　一次评估拆成只供检索使用的请求与仅供评分使用的标注。请求只允许 query、显式 user_filters、集合与实验配置。tags、参考答案、required_evidence、答案可得性和人工筛选条件不传入查询。
+
+[评估集加载与导出](../src/mcp_knowledge_hub/application/dataset.py)使用 JSONL 与可选的[别名清单](../examples/manifest.json)共同确定数据集版本。文档目标写文档版本 ID 或清单别名，Chunk 目标写 `{"chunk_set_id":"…","chunk_id":"…"}`。重复 ID 的所有行都排除。授权后用 `export_pending` 将真实查询另存到新文件，保留 `origin: "trace"`。人工核实证据或确认无答案、填好标注后才将 `reviewed` 设为 `true`。
 
 ## Evaluator 契约
 
