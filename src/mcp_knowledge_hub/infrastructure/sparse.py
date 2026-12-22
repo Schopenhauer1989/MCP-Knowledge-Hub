@@ -3,9 +3,11 @@ from collections.abc import Callable, Iterable, Sequence
 from dataclasses import dataclass
 from hashlib import sha256
 from pathlib import Path
+from shutil import copyfile
 from tempfile import NamedTemporaryFile
 
 from ..contracts import Candidate, Chunk
+from ..contracts.storage import Snapshot
 from ..core.bm25 import InvertedIndex, Tokenizer
 from .vectors import Writer
 
@@ -14,6 +16,7 @@ from .vectors import Writer
 class SparseIndex:
     _index: InvertedIndex
     _tokenizer: Tokenizer
+    tokenized: int = 0
 
     @property
     def fingerprint(self) -> str:
@@ -56,6 +59,7 @@ class SparseIndexes:
         generation: str,
         chunks: Iterable[Chunk],
         tokenizer: Tokenizer,
+        previous: Snapshot | None = None,
     ) -> SparseIndex:
         key = self._key(collection_id, generation)
         with self._writer.access():
@@ -63,8 +67,17 @@ class SparseIndexes:
                 self._directory and (self._directory / key).exists()
             ):
                 raise ValueError("Sparse index generation already exists")
-            index = InvertedIndex.build(chunks, tokenizer)
-            bound = SparseIndex(index, tokenizer)
+            reuse = None
+            if previous and previous.sparse_fingerprint == tokenizer.fingerprint:
+                old = self.open(collection_id, previous.build.generation, tokenizer)
+                prior = [
+                    chunk for m in previous.members for chunk in m.chunk_set.chunks
+                ]
+                if old.chunk_ids != {chunk.id for chunk in prior}:
+                    raise ValueError("Sparse chunk ID mismatch")
+                reuse = old._index.frequencies(prior)
+            index, count = InvertedIndex.build(chunks, tokenizer, reuse)
+            bound = SparseIndex(index, tokenizer, count)
             if self._directory is None:
                 self._memory[key] = index
             else:
@@ -84,12 +97,32 @@ class SparseIndexes:
         chunks: Iterable[Chunk],
         tokenizer: Tokenizer,
         ids: Sequence[str],
+        previous: Snapshot | None,
     ) -> SparseIndex:
-        self.build(collection_id, generation, chunks, tokenizer)
+        if (
+            previous
+            and previous.sparse_fingerprint == tokenizer.fingerprint
+            and set(ids)
+            == {chunk.id for m in previous.members for chunk in m.chunk_set.chunks}
+        ):
+            old = self._key(collection_id, previous.build.generation)
+            new = self._key(collection_id, generation)
+            if self._directory:
+                try:
+                    (self._directory / new).hardlink_to(self._directory / old)
+                except FileExistsError:
+                    raise
+                except OSError:
+                    copyfile(self._directory / old, self._directory / new)
+            else:
+                self._memory[new] = self._memory[old]
+            built = self.open(collection_id, previous.build.generation, tokenizer)
+        else:
+            built = self.build(collection_id, generation, chunks, tokenizer, previous)
         index = self._read(collection_id, generation, tokenizer)
         if index.chunk_ids != set(ids):
             raise ValueError("Sparse chunk ID mismatch")
-        return index
+        return built
 
     def open(
         self, collection_id: str, generation: str, tokenizer: Tokenizer

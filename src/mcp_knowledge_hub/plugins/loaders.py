@@ -1,10 +1,11 @@
 import json
+import unicodedata
 from collections.abc import Iterator
-from hashlib import sha256
+from hashlib import file_digest, sha256
 from io import StringIO
 from itertools import groupby
 from pathlib import Path
-from unicodedata import normalize, unidata_version
+from unicodedata import normalize
 
 import markdown_it
 from markdown_it.tree import SyntaxTreeNode
@@ -114,7 +115,7 @@ class Loader:
             source_key=source.as_posix(),
         )
 
-    def load(self, source: str | Path) -> tuple[Document, DocumentVersion]:
+    def _input(self, source: str | Path):
         relative = Path(source)
         if relative.anchor or ".." in relative.parts:
             raise ValueError("expected a relative path within the source root")
@@ -130,9 +131,19 @@ class Loader:
             parse_blocks = _paragraphs
         else:
             raise ValueError("unsupported document format")
-        parser_fingerprint += f"+ucd/{unidata_version}"
+        parser_fingerprint += f"+ucd/{unicodedata.unidata_version}"
+        return self.identify(relative), path, parser_fingerprint, parse_blocks
+
+    def version_id(self, source: Path) -> str:
+        document, path, fingerprint, _ = self._input(source)
+        with path.open("rb") as stream:
+            return _identity(
+                document.id, file_digest(stream, "sha256").hexdigest(), fingerprint
+            )
+
+    def load(self, source: str | Path) -> tuple[Document, DocumentVersion]:
+        document, path, parser_fingerprint, parse_blocks = self._input(source)
         raw = path.read_bytes()
-        document = self.identify(relative)
         text = normalize(
             "NFC", raw.decode("utf-8").replace("\r\n", "\n").replace("\r", "\n")
         )

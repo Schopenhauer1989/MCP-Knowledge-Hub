@@ -24,7 +24,7 @@ class ContractError(Contract):
     trace_id: str
 
 
-type SkipReason = Literal["unsupported_format", "symlink", "not_file"]
+type SkipReason = Literal["unchanged", "unsupported_format", "symlink", "not_file"]
 
 
 class IngestProgress(Contract):

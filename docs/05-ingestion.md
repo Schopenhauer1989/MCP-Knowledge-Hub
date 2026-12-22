@@ -37,7 +37,9 @@
 | 分词器或词典变化 | Sparse，保留 Dense |
 | RRF、候选数、Reranker 变化 | 只改查询配置 |
 
-文件缓存用文件 Hash 加解析、切分及相关处理指纹。向量缓存对 `retrieval_text + provider + model_revision + preprocess + dimension + normalization` 做规范化指纹。未知模型修订不宣称跨版本可复用。
+文件缓存用文件 Hash 加解析、切分及相关处理指纹。向量缓存对 `retrieval_text + provider + model_revision + preprocess + dimension + normalization` 做规范化指纹。未知模型修订只在同一次导入中复用。切换向量空间时，未选中但仍保留的来源也要按新空间重新编码，避免同一索引混入不同空间的向量。
+
+`ingest` 报告中，`skipped` 按文件计，文档 Trace 的 `reason=unchanged` 区分未变文件和不支持的输入。全部有效输入均未变时沿用原代次。`cache_hits` 按复用向量的 Chunk 计，包含同批重复项，不含跳过的文件。`encoded` 和 `tokenized` 分别计实际编码和分词的检索文本数，`written` 与 `copied` 分别计写入和继承的向量条目。
 
 `import` 语义由 `ingest` 命令提供，源文件移除不触发自动删除。`sync --dry-run` 展示差异，正式同步仅对绑定来源的完整成功扫描处理删除。根目录不可访问、扫描中断或权限异常时禁止推导批量删除。重命名首版按新增和失效处理，内容缓存可复用。
 

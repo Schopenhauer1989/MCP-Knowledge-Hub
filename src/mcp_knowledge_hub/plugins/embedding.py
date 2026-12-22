@@ -35,12 +35,14 @@ class _TooLong(Exception):
 
 
 FIXED = EmbeddingSpace(
+    provider="fake",
     model="fixed-vector",
     revision="fixture-v1",
     preprocessing="utf8-sha256",
     dimension=32,
 )
 BGE = EmbeddingSpace(
+    provider="local",
     model=BGE_FILES.name,
     revision=BGE_FILES.revision,
     preprocessing="tokenizer.json+specials/cls/no-prefix",
@@ -206,7 +208,7 @@ class Embedding:
 
     @property
     def fingerprint(self) -> str:
-        return self.space.id
+        return BGE_FILES.tokenizer.sha256 if self.tokenizer_path else "codepoints/1"
 
     @cached_property
     def tokenizer(self) -> "Tokenizer | None":

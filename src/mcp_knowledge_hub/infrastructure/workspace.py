@@ -83,6 +83,17 @@ class Workspace:
                     )
                 return self._bind(build, create=True)
 
+    def reuse_index(
+        self, run_id: str, generation: str, parent: DenseIndexRef
+    ) -> VectorStore:
+        with self._writer.access():
+            self.manifest.reuse_dense(run_id, generation, parent)
+            index = self._bind(
+                parent.model_copy(update={"generation": generation}), create=False
+            )
+            index.seal()
+            return index
+
     def open_index(self, collection_id: str, generation: str) -> VectorStore:
         with self._writer.read():
             build, published = self.manifest.build(collection_id, generation)
