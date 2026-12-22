@@ -30,7 +30,7 @@ type SkipReason = Literal["unchanged", "unsupported_format", "symlink", "not_fil
 
 
 class IngestProgress(Contract):
-    status: Literal["pending", "skipped", "staged", "failed", "published"] = "pending"
+    status: Literal["pending", "skipped", "staged", "failed", "published"] | None = None
     failure_stage: (
         Literal["load", "parse", "checkpoint", "split", "encode", "upsert"] | None
     ) = None

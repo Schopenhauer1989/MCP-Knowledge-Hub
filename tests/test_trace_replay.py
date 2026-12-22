@@ -290,3 +290,28 @@ def test_local_debug_search_is_independently_authorized_and_expires(tmp_path):
         payload = export.read_text()
         for sentinel in ("private", "secret", "sk-example", "bearer"):
             assert sentinel not in payload
+
+
+def test_legacy_history_does_not_invent_document_state(tmp_path):
+    import json
+
+    events = [
+        {
+            "trace_id": "old",
+            "event_id": f"old-{seq}",
+            "seq": seq,
+            "span_id": "doc",
+            "stage": "ingest",
+            "kind": kind,
+            "timestamp": "2026-12-20T00:00:00Z",
+            "ingest": {"document_id": "d" * 64},
+        }
+        for seq, kind in enumerate(("start", "failed"), 1)
+    ]
+    (tmp_path / "events.jsonl").write_text(
+        "".join(json.dumps(e) + "\n" for e in events)
+    )
+    (trace,) = TraceHistory(tmp_path).query(trace_id="old")
+    assert trace.status == "failed"
+    progress = trace.events[-1].ingest
+    assert progress and progress.status is None
