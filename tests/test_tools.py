@@ -1,3 +1,5 @@
+import hashlib
+import json
 import os
 import shutil
 import subprocess
@@ -73,8 +75,9 @@ def test_milestone_summary_uses_checked_rows_and_is_read_only(tmp_path):
     assert report.returncode == 0, report.stderr
     assert report.stdout.splitlines() == [
         "M0  已完成 1/2  未完成 1",
-        "M0-01  待开发  unchanged",
-        "M0-02  通过  a,b c  proof.md",
+        "可启动工单  无",
+        "M0-01  待开发  unchanged  缺工单",
+        f"M0-02  通过  a,b c  proof.md  {TICKET}  测试边界缺失",
     ]
     for args in [("M9", "summary"), ("M0", "summary", "--ticket-items", "1")]:
         assert run_tool(tmp_path, "progress", *args).returncode != 0
@@ -82,6 +85,40 @@ def test_milestone_summary_uses_checked_rows_and_is_read_only(tmp_path):
     (tmp_path / "proof.md").unlink()
     invalid = run_tool(tmp_path, "progress", "M0", "summary")
     assert invalid.returncode != 0 and "missing evidence" in invalid.stderr
+
+
+def test_summary_uses_actual_ticket_and_cross_milestone_dependencies(tmp_path):
+    sample_tracker(tmp_path, depends="M1-07 M0-01")
+    (tmp_path / "planning/tasks/M1.md").write_text("## M1-07\n任务 · 待开发\n")
+    sheet = tmp_path / SHEET
+    with sheet.open("a") as stream:
+        stream.write("M1-07,external,,待开发,\n")
+    ticket = tmp_path / TICKET
+    raw = ticket.read_text().replace(
+        "## 验收条件",
+        "## 测试边界\n用户已确认（2026-12-22）\n- 通过 CLI 检查。\n## 验收条件",
+    )
+    ticket.write_text(raw)
+
+    def summary():
+        result = run_tool(tmp_path, "progress", "M0", "summary")
+        assert result.returncode == 0, result.stderr
+        return result.stdout
+
+    assert "未完成依赖 M1-07、M0-01" in summary()
+    sheet.write_text(sheet.read_text().replace("M1-07 M0-01", ""))
+    assert "可启动工单  M0-02" in summary()
+    for change in [
+        raw.replace("## 验收条件", "待确认\n- 新边界\n## 验收条件"),
+        raw.replace("ready-for-agent", "ready-for-human"),
+        raw.replace("用户已确认（2026-12-22）", "`用户已确认（2026-12-22）`"),
+    ]:
+        ticket.write_text(change)
+        assert "可启动工单  无" in summary()
+    assert "测试边界待确认" in summary()
+    ticket.write_text(raw)
+    assert progress(tmp_path, "in-progress").returncode == 0
+    assert "可启动工单  无" in summary()
 
 
 def test_progress_previews_and_updates_only_the_requested_task(tmp_path: Path):
@@ -363,6 +400,10 @@ def test_verify_rejects_failure_or_missing_and_invalid_reports(
     assert result.returncode != 0 and "check" in result.stderr
     assert "Verified-HEAD:" not in result.stdout
     assert not (tmp_path / "out.md").exists()
+    diagnostic = json.loads((tmp_path / ".git/last-check-failure.json").read_text())
+    assert diagnostic["reason"] == (
+        "command_failed" if recipe == "false" else "invalid_junit"
+    )
 
 
 def test_verify_rejects_changed_checkout(tmp_path, verification_repo):
@@ -635,6 +676,22 @@ def prepared_checks(tmp_path, verification_repo, tmp_path_factory):
     return git, hooks, run
 
 
+def test_prepare_emits_bound_handoff(tmp_path, prepared_checks):
+    git, hooks, run = prepared_checks
+    path = hooks / "handoff.json"
+    handoff = json.loads(path.read_bytes())
+    assert handoff["task"] == str(tmp_path)
+    assert handoff["ticket"] == "M0-02"
+    assert handoff["topic"] == git("branch", "--show-current")
+    assert handoff["head"] == git("rev-parse", "HEAD")
+    assert handoff["target"] is None
+    assert handoff["files"] == {
+        name: hashlib.sha256((hooks / name).read_bytes()).hexdigest()
+        for name in ("check.sh", "record.sh", "observations.md")
+    }
+    assert "通过。" not in path.read_text()
+
+
 def test_accept_prepares_reusable_worktree_checks_and_rejects_stale_results(
     tmp_path, prepared_checks
 ):
@@ -804,3 +861,113 @@ def test_milestone_requires_review_and_all_checks(tmp_path, completed_milestone)
         "通过。仅验证本地示例。"
         in (tmp_path / f"docs/verification/M0/{head}.md").read_text()
     )
+
+
+def test_full_checks_isolate_network_and_summarize_diagnostics(
+    tmp_path, verification_repo, monkeypatch
+):
+    monkeypatch.setenv("MKH_PRIVATE", "PRIVATE-CONTENT")
+    (tmp_path / "test_example.py").write_text(
+        "import os, socket, pytest\n"
+        "def test_loopback():\n"
+        "    if os.getenv('TARGET') != 'check-embedding-offline':\n"
+        "        assert os.environ['HUB_TEST_ISOLATED'] == '1'\n"
+        "        assert 'MKH_PRIVATE' not in os.environ\n"
+        "        assert {name for _,name in socket.if_nameindex()} == {'lo'}\n"
+        "        with socket.socket() as s: s.bind(('127.0.0.1', 0))\n"
+        "@pytest.mark.parametrize('name',['PRIVATE-CONTENT'])\n"
+        "def test_example(name): pytest.skip(name)\n"
+    )
+    makefile = tmp_path / "Makefile"
+    makefile.write_text(makefile.read_text().replace('@"', '@TARGET="$@" "'))
+    verification_repo("commit", "-am", "isolation probe")
+    result = run_tool(tmp_path, "progress", "M0-02", "verify", "--all")
+    assert result.returncode == 0, result.stderr
+    report = result.stdout
+    assert report.count("仅回环") == 2
+    assert report.count("耗时") == 3 and report.count("最慢") == 3
+    assert "test_loopback" in report and "跳过原因" in report
+    assert "临时目录可用" in report and str(tmp_path) not in report
+    assert "PRIVATE-CONTENT" not in report
+
+
+def test_failed_run_keeps_only_a_safe_local_diagnostic(tmp_path, verification_repo):
+    (tmp_path / "test_example.py").write_text(
+        "def test_storage(): raise OSError(28, 'No space left on device PRIVATE-CONTENT')\n"
+    )
+    verification_repo("commit", "-am", "failed probe")
+    failed = progress(tmp_path, "verify")
+    assert failed.returncode != 0
+    note = (tmp_path / ".git" / "last-check-failure.json").read_text()
+    assert "PRIVATE-CONTENT" not in note and str(tmp_path) not in note
+    data = json.loads(note)
+    assert data["head"] == verification_repo("rev-parse", "HEAD")
+    assert data["target"] == "check" and data["elapsed_seconds"] >= 0
+    assert data["reason"] == "ENOSPC" and data["free_bytes"] >= 0
+    assert verification_repo("status", "--porcelain") == ""
+
+
+def test_review_check_can_be_reused_from_another_worktree_on_the_same_commit(
+    tmp_path, tmp_path_factory, completed_milestone
+):
+    git = completed_milestone
+    review = tmp_path_factory.mktemp("review") / "review worktree"
+    git("worktree", "add", "--detach", str(review))
+    head = git("rev-parse", "HEAD")
+    verified = run_tool(review, "progress", "M0", "verify", "--all")
+    assert verified.returncode == 0, verified.stderr
+    assert verified.stderr.count("unstructured") == 3
+    assert f"Verified-HEAD: {head}" in verified.stdout
+    git("worktree", "remove", str(review))
+    accepted = run_tool(tmp_path, "progress", "M0", "accept", "--all")
+    assert accepted.returncode == 0, accepted.stderr
+    assert "Reused milestone checks" in accepted.stderr
+    assert "unstructured" not in accepted.stderr
+    assert (
+        tmp_path / "docs/verification/M0" / f"{head}.md"
+    ).read_text() == verified.stdout
+
+
+def test_milestone_receipt_invalidated_by_changed_review_inputs(
+    tmp_path, tmp_path_factory, completed_milestone, monkeypatch
+):
+    git = completed_milestone
+    manual = tmp_path_factory.mktemp("review") / "notes.md"
+    manual.write_text("first")
+
+    def check(*additional):
+        result = run_tool(
+            tmp_path,
+            "progress",
+            "M0",
+            "verify",
+            "--all",
+            "--manual",
+            str(manual),
+            *additional,
+        )
+        assert result.returncode == 0, result.stderr
+        return result.stderr
+
+    assert "unstructured" in check()
+    assert "unstructured" not in check()
+    manual.write_text("second")
+    assert "unstructured" in check()
+    monkeypatch.setenv("MKH_TEST_ENV", "changed")
+    assert "unstructured" in check()
+    git("commit", "--allow-empty", "-m", "change")
+    assert "unstructured" in check()
+    extra = run_tool(
+        tmp_path,
+        "progress",
+        "M0",
+        "accept",
+        "--all",
+        "--manual",
+        str(manual),
+        "--check",
+        "check-missing",
+    )
+    assert extra.returncode != 0 and "check-missing" in extra.stderr
+    assert "Reused milestone checks" not in extra.stderr
+    assert git("status", "--porcelain") == ""

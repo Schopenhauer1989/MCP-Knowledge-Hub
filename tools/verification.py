@@ -1,17 +1,16 @@
 import platform
 import re
 import subprocess
-import sys
 import tomllib
 from datetime import UTC, datetime
 from importlib import metadata
 from pathlib import Path
 from tempfile import TemporaryDirectory
-from xml.etree import ElementTree
 
+from .check_diagnostics import OFFLINE_CHECK as OFFLINE_CHECK
+from .check_diagnostics import run_check
 from .issue_tracker import tracker_text
 
-OFFLINE_CHECK = "check-embedding-offline"
 CI_EXTRA_CHECKS = ("check-tokenizers", OFFLINE_CHECK)
 
 
@@ -57,51 +56,6 @@ def versions(root: Path) -> str:
         except metadata.PackageNotFoundError:
             raise ValueError(f"missing project dependency: {name}") from None
     return "，".join(packages)
-
-
-def junit_summary(report: Path, target: str) -> str:
-    try:
-        root = ElementTree.parse(report).getroot()
-        (suite,) = root.findall("testsuite")
-        total, skipped, failed, errors = (
-            int(suite.attrib[key]) for key in ("tests", "skipped", "failures", "errors")
-        )
-    except (OSError, ElementTree.ParseError, ValueError, KeyError):
-        raise ValueError(f"make {target}: missing or invalid JUnit XML") from None
-    cases = suite.findall("testcase")
-    if (
-        root.tag != "testsuites"
-        or len(cases) != total
-        or len(suite.findall("testcase/skipped")) != skipped
-    ):
-        raise ValueError(f"make {target}: inconsistent JUnit XML")
-    if (
-        failed
-        or errors
-        or suite.find("testcase/failure") is not None
-        or suite.find("testcase/error") is not None
-        or not 0 <= skipped < total
-    ):
-        raise ValueError(f"make {target}: failed or empty test suite")
-    summary = f"{total - skipped} passed, {skipped} skipped"
-    dependencies = []
-    for prop in suite.findall("properties/property[@name='dependency']"):
-        value = prop.get("value", "")
-        if not re.fullmatch(r"[A-Za-z0-9._-]+ [0-9][A-Za-z0-9.+!-]*", value):
-            raise ValueError(f"make {target}: invalid dependency version")
-        dependencies.append(value)
-    if dependencies:
-        summary += "。" + "，".join(dependencies)
-    for prop in suite.findall("properties/property[@name='rerank']"):
-        value = prop.get("value", "")
-        if not re.fullmatch(
-            r"[a-zA-Z0-9_.-]+/[a-zA-Z0-9_.-]+@[a-f0-9]{40} batch_size=[1-9][0-9]* "
-            r"duration_ms=[0-9]+[.][0-9]{2} output=[0-9a-f]{64}(?:,[0-9a-f]{64})*",
-            value,
-        ):
-            raise ValueError(f"make {target}: invalid rerank observation")
-        summary += f"。重排 `{value}`"
-    return summary
 
 
 def manual_section(task: str, path: Path | None) -> str:
@@ -157,19 +111,18 @@ def verify_observations(
         raise ValueError("cannot determine uv version")
     environment = f"{platform.system()} {platform.release()} {platform.machine()}，Python {platform.python_version()}"
     results = []
+    git_dir = Path(git(root, "rev-parse", "--absolute-git-dir"))
+    full_ci = set(CI_EXTRA_CHECKS) <= set(targets)
     with TemporaryDirectory() as directory:
         for target in targets:
             report = Path(directory) / f"{target}.xml"
-            result = subprocess.run(
-                ["make", target, f"JUNIT_XML={report}"],
-                cwd=root,
-                stdout=sys.stderr,
+            isolated = full_ci and target in ("check", "check-tokenizers")
+            details = run_check(
+                root, target, report, isolated=isolated, head=head, git_dir=git_dir
             )
-            if result.returncode:
-                raise ValueError(f"make {target} failed (exit {result.returncode})")
             if clean_head(root) != head:
                 raise ValueError("HEAD changed during verification")
-            results.append(f"{check_label(target)}{junit_summary(report, target)}。")
+            results.append(f"{check_label(target)}{details}")
     summary = "\n".join(results)
     return f"""{report_title(task)}
 

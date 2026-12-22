@@ -1,4 +1,7 @@
 import argparse
+import hashlib
+import json
+import os
 import shlex
 from pathlib import Path
 
@@ -54,7 +57,33 @@ def commit_acceptance(
         raise
 
 
-def prepare_hooks(root: Path, args: argparse.Namespace, evidence: str) -> None:
+def write_handoff(root: Path, directory: Path, ticket: str, head: str) -> Path:
+    git_dir = Path(git(root, "rev-parse", "--absolute-git-dir"))
+    marker = git_dir / "implement.json"
+    state = json.loads(marker.read_bytes()) if marker.exists() else {}
+    handoff = {
+        "version": 1,
+        "ticket": ticket,
+        "task": str(root),
+        "topic": git(root, "branch", "--show-current"),
+        "target": state.get("target"),
+        "head": head,
+        "files": {
+            name: hashlib.sha256((directory / name).read_bytes()).hexdigest()
+            for name in ("check.sh", "record.sh", "observations.md")
+        },
+    }
+    path = directory / "handoff.json"
+    content = (json.dumps(handoff, indent=2) + "\n").encode()
+    path.write_bytes(content)
+    key = hashlib.sha256(os.fsencode(path)).hexdigest()
+    (git_dir / f"handoff-{key}").write_bytes(hashlib.sha256(content).digest())
+    return path
+
+
+def prepare_hooks(
+    root: Path, args: argparse.Namespace, evidence: str, head: str
+) -> None:
     directory = args.prepare.resolve()
     if directory.is_relative_to(root):
         raise ValueError("prepare worktree scripts outside the checkout")
@@ -90,4 +119,4 @@ def prepare_hooks(root: Path, args: argparse.Namespace, evidence: str) -> None:
     (directory / "record.sh").write_text(
         f"set -eu\n{shlex.join(record)}\n", encoding="utf-8"
     )
-    print(f"Prepared {directory / 'check.sh'} and {directory / 'record.sh'}")
+    print(write_handoff(root, directory, args.task, head))

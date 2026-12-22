@@ -5,6 +5,7 @@ import platform
 import subprocess
 import sys
 from dataclasses import dataclass
+from importlib import metadata
 from pathlib import Path
 from tempfile import NamedTemporaryFile
 
@@ -16,6 +17,7 @@ from .verification import (
     git,
     verified_heads,
     verify,
+    verify_observations,
     versions,
 )
 
@@ -25,6 +27,87 @@ def atomic_write(path: Path, content: bytes) -> None:
         stream.write(content)
         stream.close()
         Path(stream.name).replace(path)
+
+
+def environment(root: Path, targets: list[str], *, portable: bool) -> list[object]:
+    env = {k: v for k, v in os.environ.items() if k not in {"_", "SHLVL", "OLDPWD"}}
+    prefix = sys.prefix
+    if portable:
+        for name in ("PWD", "VIRTUAL_ENV", "PATH"):
+            if name in env:
+                env[name] = os.pathsep.join(
+                    relative_env_path(entry, root)
+                    for entry in env[name].split(os.pathsep)
+                )
+        prefix = relative_env_path(prefix, root)
+    if (
+        OFFLINE_CHECK in targets
+        and (root / "src/mcp_knowledge_hub/infrastructure/model_files.py").exists()
+    ):
+        from mcp_knowledge_hub.infrastructure.model_files import MODELS
+
+        for model in MODELS.values():
+            if model.required(model.cache_path()):
+                raise ValueError(f"invalid offline model cache: {model.key}")
+    return [
+        check_targets(targets),
+        env,
+        platform.platform(),
+        prefix,
+        os.path.realpath(sys.executable),
+        sys.version,
+        versions(root),
+        subprocess.check_output(["uv", "--version"], text=True),
+        subprocess.check_output(["make", "--version"], text=True),
+    ]
+
+
+def relative_env_path(entry: str, root: Path) -> str:
+    if entry in (str(root), str(root / ".venv"), str(root / ".venv/bin")):
+        return "<checkout>/" + str(Path(entry).relative_to(root))
+    return entry
+
+
+def milestone_inputs(root: Path, task: str, checks: list[str], notes: str) -> str:
+    packages = sorted((dist.name, dist.version) for dist in metadata.distributions())
+    inputs = [task, notes, packages, environment(root, checks, portable=True)]
+    return hashlib.sha256(json.dumps(inputs, sort_keys=True).encode()).hexdigest()
+
+
+def seal(head: str, inputs: str, report: bytes) -> bytes:
+    return hashlib.sha256(head.encode() + inputs.encode() + report).digest()
+
+
+def verify_milestone(
+    root: Path, task: str, head: str, checks: list[str], notes: str
+) -> str:
+    directory = Path(
+        git(root, "rev-parse", "--path-format=absolute", "--git-common-dir")
+    )
+    receipt = directory / f"verified-{task}"
+    inputs = milestone_inputs(root, task, checks, notes)
+    try:
+        saved = receipt.read_bytes()
+    except FileNotFoundError:
+        saved = b""
+    stamp, report = saved[:32], saved[32:]
+    if stamp == seal(head, inputs, report) and verified_heads(report.decode()) == [
+        head
+    ]:
+        print(f"Reused milestone checks for {head}", file=sys.stderr)
+        return report.decode()
+    draft = verify_observations(root, task, checks=checks, observations=notes)
+    if clean_head(root) != head:
+        raise ValueError("HEAD changed during milestone verification")
+    if milestone_inputs(root, task, checks, notes) == inputs:
+        data = draft.encode()
+        atomic_write(receipt, seal(head, inputs, data) + data)
+    else:
+        print(
+            "Verification environment changed, results will not be reused",
+            file=sys.stderr,
+        )
+    return draft
 
 
 @dataclass(frozen=True)
@@ -51,19 +134,10 @@ class PreparedCheck:
         return directory / f"verified-{key}"
 
     def inputs(self) -> str:
-        env = {k: v for k, v in os.environ.items() if k not in {"_", "SHLVL", "OLDPWD"}}
         inputs = [
             self.task,
             str(self.root),
-            check_targets(self.targets),
-            env,
-            platform.platform(),
-            sys.prefix,
-            os.path.realpath(sys.executable),
-            sys.version,
-            versions(self.root),
-            subprocess.check_output(["uv", "--version"], text=True),
-            subprocess.check_output(["make", "--version"], text=True),
+            environment(self.root, self.targets, portable=False),
         ]
         digest = hashlib.sha256(json.dumps(inputs, sort_keys=True).encode())
         for path in (
@@ -72,21 +146,7 @@ class PreparedCheck:
             self.report.with_name("record.sh"),
         ):
             digest.update(hashlib.sha256(path.read_bytes()).digest())
-        if (
-            OFFLINE_CHECK in self.targets
-            and (
-                self.root / "src/mcp_knowledge_hub/infrastructure/model_files.py"
-            ).exists()
-        ):
-            from mcp_knowledge_hub.infrastructure.model_files import MODELS
-
-            for model in MODELS.values():
-                if model.required(model.cache_path()):
-                    raise ValueError(f"invalid offline model cache: {model.key}")
         return digest.hexdigest()
-
-    def seal(self, head: str, inputs: str, report: bytes) -> bytes:
-        return hashlib.sha256(head.encode() + inputs.encode() + report).digest()
 
     def trusted(self, head: str, inputs: str) -> bytes | None:
         try:
@@ -94,7 +154,7 @@ class PreparedCheck:
             receipt = self.receipt.read_bytes()
         except FileNotFoundError:
             return None
-        if receipt == self.seal(head, inputs, report):
+        if receipt == seal(head, inputs, report):
             return report
         return None
 
@@ -114,7 +174,7 @@ class PreparedCheck:
             raise ValueError("verification inputs changed during checks")
         report = draft.encode()
         atomic_write(self.report, report)
-        atomic_write(self.receipt, self.seal(head, inputs, report))
+        atomic_write(self.receipt, seal(head, inputs, report))
 
     def read(self, head: str) -> str:
         report = self.trusted(head, self.inputs())
@@ -147,4 +207,4 @@ class PreparedCheck:
         inputs = self.inputs()
         report = self.trusted(parent, inputs)
         if report is not None and report == changes[proof].encode():
-            atomic_write(self.receipt, self.seal(head, inputs, report))
+            atomic_write(self.receipt, seal(head, inputs, report))

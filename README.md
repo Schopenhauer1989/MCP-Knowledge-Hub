@@ -31,7 +31,7 @@
 
 安装 uv 和 GNU Make 后，在仓库根目录运行 `make check`。uv 根据 [`.python-version`](.python-version) 选择解释器，按 `uv.lock` 准备项目环境。首次安装需要包索引或本地缓存，依赖就绪后可用 `UV_OFFLINE=1 make check` 复跑。单独运行测试可用 `uv run --locked pytest -q tests/test_evidence.py`。无需激活其他项目的 Python 环境。
 
-用 `uv run --locked python -m tools.progress M2 summary` 查看工单进度、[里程碑验收](docs/agents/issue-tracker.md#milestone-acceptance)覆盖的提交和发行缺口。将 M2 替换为目标里程碑编号。
+用 `uv run --locked python -m tools.progress M2 summary` 查找正式工单、未完成依赖、测试边界确认状态、可启动工单、[里程碑验收](docs/agents/issue-tracker.md#milestone-acceptance)覆盖的提交和发行缺口。将 M2 替换为目标里程碑编号。
 
 修改手册收录的 Markdown、样例或 CSV 后，运行 `make docs` 并提交更新的 HTML。`make check` 包含只读的 `make check-docs`。通过 `tools.progress` 更新任务状态时，手册随任务表一起刷新。
 
