@@ -25,7 +25,7 @@ def listening(root, *command):
         cwd=root,
         env={**os.environ, "HUB_MCP_TOKEN": TOKEN},
         stdout=subprocess.PIPE,
-        stderr=subprocess.STDOUT,
+        stderr=subprocess.PIPE,
         text=True,
     ) as process:
         try:
@@ -420,6 +420,8 @@ def test_evaluation_uses_open_snapshot_and_retains_original_case_traces(tmp_path
             and diff["incompatible"] == []
         )
 
+    assert (tmp_path / "data" / "core.jsonl").read_text().count("model_loaded") == 1
+
 
 def test_cancelled_batch_resumes_and_writes_are_serialized(tmp_path):
     from tests.test_stdio import stdio
@@ -586,3 +588,93 @@ def test_transports_agree_on_timeout_and_degraded_evidence(tmp_path, monkeypatch
                         assert direct["status"] == "degraded" and direct["results"]
         finally:
             server.shutdown()
+
+
+def test_simultaneous_cold_start_and_independent_shutdown(tmp_path):
+    from concurrent.futures import ThreadPoolExecutor
+    from threading import Barrier
+
+    from tests.test_stdio import publish, status, stdio
+
+    configure(tmp_path)
+    publish(tmp_path, example="readable")
+    start = Barrier(3, timeout=30)
+    ready = Barrier(3, timeout=30)
+
+    def stdio_request():
+        start.wait()
+        with stdio(tmp_path) as client:
+            ready.wait()
+            assert client.call("list_collections")["collections"] == ["demo"]
+
+    def http_request():
+        start.wait()
+        with listening(tmp_path, "mcp", "--transport", "http") as client:
+            ready.wait()
+            assert client.post("/mcp").status_code == 401
+
+    with ThreadPoolExecutor(max_workers=2) as pool:
+        direct = pool.submit(stdio_request)
+        http = pool.submit(http_request)
+        start.wait()
+        with listening(tmp_path) as api:
+            ready.wait()
+            direct.result()
+            http.result()
+            assert api.get("diagnostics").json()["pid"] == status(tmp_path)["pid"]
+            assert len(api.get("documents").json()) == 1
+    assert (tmp_path / "data" / "core.jsonl").read_text().count("workspace_opened") == 1
+    with stdio(tmp_path) as reopened:
+        assert reopened.call("list_collections")["collections"] == ["demo"]
+
+
+def test_foreign_sites_and_invalid_base64_never_start_jobs(tmp_path):
+    configure(tmp_path)
+    with listening(tmp_path) as api:
+        assert (
+            api.get("diagnostics", headers={"Sec-Fetch-Site": "cross-site"}).status_code
+            == 403
+        )
+        for files in (
+            [{"name": "one.txt", "content_base64": "?"}],
+            [upload("one.txt", "1"), upload("one.txt", "2")],
+        ):
+            assert (
+                api.post(
+                    "ingestions", json={"collection": "demo", "files": files}
+                ).status_code
+                == 422
+            )
+
+
+def test_component_metrics_retain_the_display_schema_of_their_trace(tmp_path):
+    import sys
+
+    from tests.test_cli import enable
+
+    configure(tmp_path)
+    enable(tmp_path, "Loaded", version="1.2")
+    (tmp_path / "data").mkdir()
+    subprocess.check_call(
+        [
+            sys.executable,
+            "-I",
+            "-c",
+            """
+from hub_stage_fixture import Loaded
+from mcp_knowledge_hub.interfaces.cli import main
+Loaded.display_schema={"schema_version":"1","properties":{"requests":{"unit":"calls","type":"integer"}}}
+raise SystemExit(main())
+""",
+            "run",
+            "sample",
+        ],
+        cwd=tmp_path,
+    )
+    with listening(tmp_path) as api:
+        result = api.get("components")
+        assert result.is_success, result.text
+        stage = next(row for row in result.json() if row["name"] == "append")
+        assert stage["metrics"]["requests"] == 1
+        assert stage["display_schema"]["properties"]["requests"]["unit"] == "calls"
+        assert api.get("traces/" + stage["trace_id"]).is_success

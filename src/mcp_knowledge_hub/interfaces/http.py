@@ -150,6 +150,7 @@ def application(jobs: Jobs, url: str, server, options):
         if (
             "http://" + headers.get("host", "") != url
             or headers.get("origin", url) != url
+            or headers.get("sec-fetch-site", "none") not in ("none", "same-origin")
         ):
             return JSONResponse({"code": "INVALID_ORIGIN"}, 403)
         if headers.get("x-workspace-id", identity(jobs.config)) != identity(

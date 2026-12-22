@@ -137,7 +137,9 @@ def components(jobs: Jobs):
                 "requires": list(map(identifier, plugin.requires)),
                 "produces": list(map(identifier, plugin.produces)),
             },
-            display_schema=dict(event.display_schema or {}) if event else {},
+            display_schema=event.model_dump(mode="json")["display_schema"]
+            if event and event.display_schema
+            else {},
             metrics=dict(event.metrics or {}) if event else {},
             trace_id=event.trace_id if event else None,
         )

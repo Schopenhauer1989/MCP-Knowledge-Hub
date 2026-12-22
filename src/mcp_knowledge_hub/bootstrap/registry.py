@@ -118,7 +118,7 @@ class Registry(AbstractContextManager["Registry"]):
         self._embedding_transport = embedding_transport
         self._pool = ResourcePool()
         self._config = config.model_copy(deep=True)
-        fingerprint = config.fingerprint
+        self._resource_fingerprint = config.fingerprint
         self._entries: dict[tuple[str, str, str], tuple[str, StageBinding]] = {}
         warnings: list[str] = []
         for i, item in enumerate(config.plugins):
@@ -129,7 +129,8 @@ class Registry(AbstractContextManager["Registry"]):
             if key in self._entries:
                 raise ConfigError(f"{path}.name", "duplicate plugin")
             resources = self._pool.scope(
-                workspace=config.workspace, configuration=f"{fingerprint}:{i}"
+                workspace=config.workspace,
+                configuration=f"{self._resource_fingerprint}:{i}",
             )
             binding = _bind(item, path, resources)
             warnings.extend(
@@ -174,7 +175,8 @@ class Registry(AbstractContextManager["Registry"]):
         config = self._config
         component = config.providers.embedding[config.active.embedding]
         resources = self._pool.scope(
-            workspace=config.workspace, configuration=f"{config.fingerprint}:embedding"
+            workspace=config.workspace,
+            configuration=f"{self._resource_fingerprint}:embedding",
         )
         field = f"providers.embedding.{config.active.embedding}"
         if component.provider == "remote":
@@ -291,7 +293,8 @@ class Registry(AbstractContextManager["Registry"]):
                 "expected pinned Cross-Encoder model and revision",
             )
         resources = self._pool.scope(
-            workspace=config.workspace, configuration=f"{config.fingerprint}:reranker"
+            workspace=config.workspace,
+            configuration=f"{self._resource_fingerprint}:reranker",
         )
 
         cache = model_cache(CROSS_ENCODER, component.path, f"{field}.path")

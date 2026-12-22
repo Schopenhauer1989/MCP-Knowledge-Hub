@@ -32,6 +32,12 @@ class Upload(Input):
             raise ValueError
         return name
 
+    @field_validator("content_base64")
+    @classmethod
+    def valid_content(cls, value: str):
+        b64decode(value, validate=True)
+        return value
+
     def save(self, root: Path):
         with (root / self.name).open("xb") as file:
             file.write(b64decode(self.content_base64, validate=True))
@@ -40,6 +46,13 @@ class Upload(Input):
 class Import(Input):
     collection: str
     files: list[Upload] = Field(min_length=1, max_length=128)
+
+    @field_validator("files")
+    @classmethod
+    def unique_names(cls, files: list[Upload]):
+        if len({file.name for file in files}) != len(files):
+            raise ValueError
+        return files
 
 
 class Retry(Input):
