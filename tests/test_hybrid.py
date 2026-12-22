@@ -66,14 +66,14 @@ def test_invalid_update_keeps_old_snapshot_searchable(tmp_path, monkeypatch, dam
         path.write_text("new")
         build = workspace.sparse.build
 
-        def corrupt(collection, generation, chunks, tokenizer):
+        def corrupt(collection, generation, chunks, tokenizer, previous):
             if damage == "sparse_write":
                 raise OSError
             if damage == "sparse_id":
                 chunks = [c.model_copy(update={"id": "a" * 64}) for c in chunks]
             if damage == "sparse_fingerprint":
                 tokenizer = replace(tokenizer, revision="other")
-            return build(collection, generation, chunks, tokenizer)
+            return build(collection, generation, chunks, tokenizer, previous)
 
         def drop(*args, **kwargs):
             if damage == "dense_write":

@@ -52,19 +52,22 @@ def read_evidence(
 ) -> ContextItem | ContractError:
     trace_id = uuid4().hex
     try:
-        ref = EvidenceId.parse(evidence_id)
-        member = workspace.manifest.published_member(ref.set_id)
-        if denied := check_access(member.document.collection_id, allowed, trace_id):
-            return denied
-        chunks = {c.id: c for c in member.chunk_set.chunks}
-        if len(set(ref.chunk_ids)) != len(ref.chunk_ids):
-            raise ValueError("Repeated chunk")
-        group = tuple(chunks[key] for key in ref.chunk_ids)
-        if len(group_overlapping_chunks(group)) != 1:
-            raise ValueError("Disconnected evidence")
-        item = excerpt(member, group, ref.length)
-        item.verify_source(workspace.manifest.read_version(item.document_version_id))
-        return item
+        with workspace.lease():
+            ref = EvidenceId.parse(evidence_id)
+            member = workspace.manifest.published_member(ref.set_id)
+            if denied := check_access(member.document.collection_id, allowed, trace_id):
+                return denied
+            chunks = {c.id: c for c in member.chunk_set.chunks}
+            if len(set(ref.chunk_ids)) != len(ref.chunk_ids):
+                raise ValueError("Repeated chunk")
+            group = tuple(chunks[key] for key in ref.chunk_ids)
+            if len(group_overlapping_chunks(group)) != 1:
+                raise ValueError("Disconnected evidence")
+            item = excerpt(member, group, ref.length)
+            item.verify_source(
+                workspace.manifest.read_version(item.document_version_id)
+            )
+            return item
     except (KeyError, ValueError, OSError):
         return ContractError(
             code="EVIDENCE_UNAVAILABLE",

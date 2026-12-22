@@ -1,6 +1,6 @@
 import json
 from collections.abc import Callable, Iterable, Sequence
-from dataclasses import dataclass, replace
+from dataclasses import dataclass
 from hashlib import sha256
 from pathlib import Path
 from shutil import copyfile
@@ -53,6 +53,13 @@ class SparseIndexes:
     def _key(collection_id: str, generation: str) -> str:
         return sha256(json.dumps([collection_id, generation]).encode()).hexdigest()
 
+    def remove(self, collection_id: str, generation: str) -> None:
+        key = self._key(collection_id, generation)
+        if self._directory is None:
+            self._memory.pop(key, None)
+        else:
+            (self._directory / key).unlink(missing_ok=True)
+
     def build(
         self,
         collection_id: str,
@@ -94,15 +101,17 @@ class SparseIndexes:
         self,
         collection_id: str,
         generation: str,
-        chunks: Iterable[Chunk],
+        chunks: Sequence[Chunk],
         tokenizer: Tokenizer,
-        ids: Sequence[str],
         previous: Snapshot | None,
-    ) -> SparseIndex:
+    ) -> int:
+        if not self._is_draft(collection_id, generation):
+            raise ValueError("Expected an unpublished draft")
+        self.remove(collection_id, generation)
         if (
             previous
             and previous.sparse_fingerprint == tokenizer.fingerprint
-            and set(ids)
+            and {chunk.id for chunk in chunks}
             == {chunk.id for m in previous.members for chunk in m.chunk_set.chunks}
         ):
             old = self._key(collection_id, previous.build.generation)
@@ -121,10 +130,18 @@ class SparseIndexes:
             tokenized = self.build(
                 collection_id, generation, chunks, tokenizer, previous
             ).tokenized
+        return tokenized
+
+    def validate(
+        self,
+        collection_id: str,
+        generation: str,
+        tokenizer: Tokenizer,
+        ids: Sequence[str],
+    ) -> None:
         index = self._read(collection_id, generation, tokenizer)
         if index.chunk_ids != set(ids):
             raise ValueError("Sparse chunk ID mismatch")
-        return replace(index, tokenized=tokenized)
 
     def open(
         self, collection_id: str, generation: str, tokenizer: Tokenizer

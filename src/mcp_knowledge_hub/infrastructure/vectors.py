@@ -123,6 +123,11 @@ class Writer:
                 self._readers -= 1
                 self._idle.notify_all()
 
+    @property
+    def has_readers(self) -> bool:
+        with self.access():
+            return self._readers > 0
+
     def close(self) -> None:
         with self._idle:
             self._closed = True

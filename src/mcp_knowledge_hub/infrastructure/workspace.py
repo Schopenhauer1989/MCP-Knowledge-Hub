@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import logging
 import os
 import sqlite3
 from collections.abc import Iterator
@@ -43,6 +44,32 @@ class Workspace:
                 PRIMARY KEY (collection_id, generation)
             )
         """)
+
+        self.warnings: tuple[str, ...] = ()
+        self.collect()
+
+    def lease(self):
+        return self._writer.read()
+
+    def collect(self) -> None:
+        try:
+            self.manifest.collect(self._delete_vectors)
+        except Exception:
+            self.warnings = ("CLEANUP_FAILED",)
+            logging.getLogger("knowledge_hub.runtime").warning("CLEANUP_FAILED")
+        else:
+            self.warnings = ()
+
+    def _delete_vectors(self, ref: str) -> None:
+        if self._client is None:
+            self._memory.pop(ref, None)
+        else:
+            from chromadb.errors import NotFoundError
+
+            try:
+                self._client.delete_collection(ref)
+            except NotFoundError:
+                pass
 
     def create_index(
         self,
@@ -95,6 +122,12 @@ class Workspace:
             index = self._bind(
                 parent.model_copy(update={"generation": generation}), create=False
             )
+            index.seal()
+            return index
+
+    def recover_index(self, run_id: str) -> VectorStore:
+        with self.lease():
+            index = self._bind(self.manifest.draft_build(run_id), create=False)
             index.seal()
             return index
 

@@ -32,13 +32,16 @@ class SnapshotMember(Contract):
     chunk_set: ChunkSet
 
 
-class Snapshot(Contract):
+class Generation(Contract):
     parent: str | None
     run_id: str
-    published_at: str
     build: DenseIndexRef
-    sparse_fingerprint: str | None = None
     members: tuple[SnapshotMember, ...]
+
+
+class Snapshot(Generation):
+    published_at: str
+    sparse_fingerprint: str | None = None
 
 
 class Checkpoint(Contract):
