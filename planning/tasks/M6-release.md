@@ -84,7 +84,7 @@
 
 ## M6-05
 
-**完成 Evaluation 与联调**　前端 · 完整首版 · 第 14 批 · 进行中
+**完成 Evaluation 与联调**　前端 · 完整首版 · 第 14 批 · 待验证
 
 **前置**　[M6-01](../tasks/M6-release.md#m6-01)、[M6-03](../tasks/M6-release.md#m6-03)、[M6-04](../tasks/M6-release.md#m6-04)
 
