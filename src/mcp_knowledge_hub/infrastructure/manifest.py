@@ -77,7 +77,14 @@ def pending_trace_cleanup(
 
 
 class Manifest:
-    def __init__(self, db: sqlite3.Connection, writer: Writer, root: Path | None):
+    def __init__(
+        self,
+        db: sqlite3.Connection,
+        writer: Writer,
+        root: Path | None,
+        *,
+        inspect_only: bool = False,
+    ):
         self.sparse = SparseIndexes(root, writer, self._is_draft)
         self._db = db
         self.interrupted = Event()
@@ -90,6 +97,8 @@ class Manifest:
             if root not in directory.resolve().parents:
                 raise OSError("Version directory outside workspace")
             self._directory = directory
+        if inspect_only:
+            return
         db.execute(_PENDING_TABLE)
         db.executescript("""
             CREATE TABLE IF NOT EXISTS embedding_cache (
