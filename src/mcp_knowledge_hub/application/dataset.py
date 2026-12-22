@@ -1,4 +1,4 @@
-from collections import Counter
+from collections import Counter, defaultdict
 from collections.abc import Iterable, Mapping
 from dataclasses import dataclass
 from hashlib import sha256
@@ -100,14 +100,23 @@ class _Stale(ValueError):
     pass
 
 
+type Versions = Mapping[str, DocumentVersion] | Iterable[tuple[str, DocumentVersion]]
+
+
 class _Catalog:
     def __init__(
         self,
-        versions: Mapping[str, DocumentVersion],
+        versions: Versions,
         manifest: bytes,
         chunk_sets: Iterable[ChunkSet],
     ):
-        self.by_id = {version.id: version for version in versions.values()}
+        self.by_id: dict[str, DocumentVersion] = {}
+        sources: dict[str, dict[str, set[str]]] = defaultdict(lambda: defaultdict(set))
+        for path, version in (
+            versions.items() if isinstance(versions, Mapping) else versions
+        ):
+            self.by_id[version.id] = version
+            sources[path][version.normalized_text_hash].add(version.id)
         self.chunks = {
             group.id: {chunk.id for chunk in group.chunks}
             for group in chunk_sets
@@ -119,15 +128,16 @@ class _Catalog:
             decode_json(manifest)
         )
         for alias, entry in entries.items():
-            version = versions.get(entry.relative_path)
-            if version is None:
+            if entry.relative_path not in sources:
                 self.stale[alias] = "missing_source"
-            elif alias in self.by_id and alias != version.id:
-                self.stale[alias] = "ambiguous_version"
-            elif version.normalized_text_hash != entry.normalized_sha256:
+                continue
+            ids = sources[entry.relative_path].get(entry.normalized_sha256)
+            if not ids:
                 self.stale[alias] = "fingerprint_mismatch"
+            elif len(ids) != 1 or alias in self.by_id and alias not in ids:
+                self.stale[alias] = "ambiguous_version"
             else:
-                self.aliases[alias] = version.id
+                (self.aliases[alias],) = ids
 
     def version(self, key: str) -> DocumentVersion:
         if key in self.stale:
@@ -184,7 +194,7 @@ def _parse_case(row: dict[str, object], catalog: _Catalog) -> Case | None:
 def load_dataset(
     path: Path,
     *,
-    versions: Mapping[str, DocumentVersion],
+    versions: Versions,
     manifest: Path | None = None,
     chunk_sets: Iterable[ChunkSet] = (),
 ) -> Dataset:

@@ -345,3 +345,30 @@ def test_baseline_cannot_reintroduce_failed_scores_or_hide_budget_edits(
     report["max_tokens"] = 1000
     Path("base.json").write_text(json.dumps(report))
     assert cli(*ARGS, *BASELINE, status=2)["error"] == "invalid baseline"
+
+
+def test_shared_paths_resolve_by_version_or_unique_fingerprint_per_case(
+    cli, experiment
+):
+    _, rows = experiment
+    version = cli("search", "alpha")["context"][0]["document_version_id"]
+    Path("other").mkdir()
+    Path("other/alpha.txt").write_text("different")
+    cli("ingest", "other")
+    direct = dict(
+        rows[0],
+        id="direct",
+        evidence=[dict(rows[0]["evidence"][0], document_version_id=version)],
+    )
+    write_cases([direct])
+    assert set(cli(*ARGS[:3])["cases"]) == {"direct"}
+    write_cases([direct, rows[0]])
+    assert set(cli(*ARGS)["cases"]) == {"direct", "better"}
+    Path("another").mkdir()
+    Path("another/alpha.txt").write_text("alpha")
+    cli("ingest", "another")
+    report = cli(*ARGS)
+    assert set(report["cases"]) == {"direct"}
+    assert [(i["case_id"], i["reason"]) for i in report["issues"]] == [
+        ("better", "ambiguous_version")
+    ]

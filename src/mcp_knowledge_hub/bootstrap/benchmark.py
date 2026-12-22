@@ -132,9 +132,9 @@ def benchmark(
             policy.allowed_collections,
             workspace.manifest.interrupted,
         )
-        versions = {m.document.source_key: catalog.version(m) for m in snapshot.members}
-        if len(versions) != len(snapshot.members):
-            raise ConfigError("dataset", "ambiguous source paths")
+        versions = (
+            (m.document.source_key, catalog.version(m)) for m in snapshot.members
+        )
         dataset = load_dataset(
             path,
             versions=versions,
