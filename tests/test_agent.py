@@ -254,6 +254,9 @@ def test_first_search_and_replays_do_not_grant_fresh_tool_or_text_budget(
     assert isinstance(result, ContractError) and result.code == code
     again = asyncio.run(agent.run(request, context))
     assert isinstance(again, ContractError) and again.code == "REPLAY"
+    replay = AgentRequest.model_validate_json(request.model_dump_json())
+    rebuilt = asyncio.run(agent.run(replay, context))
+    assert isinstance(rebuilt, ContractError) and rebuilt.code == "REPLAY"
     assert len(knowledge.calls) == count and len(model.requests) == 1
 
 
@@ -516,3 +519,38 @@ def test_returned_provider_stops_keep_their_public_reason(stage, code):
     assert isinstance(result, ContractError) and result.code == code
     assert [e.kind for e in events[-2:]] == [code.lower()] * 2
     assert "hidden" not in str((events, result))
+
+
+def test_strategy_error_translation_cannot_resume_after_a_model_budget_stop():
+    async def translates_error(run: AgentRun, first: QueryResult):
+        try:
+            return await assess_then_answer(run, first)
+        except Exception:
+            await run.search("must not execute")
+            return ContractError(
+                code="GENERATION_FAILED",
+                stage="generation",
+                retryable=False,
+                safe_message="failed",
+                trace_id="r",
+            )
+
+    events = []
+    knowledge = Knowledge()
+    agent = Agent(
+        Model(reply()),
+        {"search_knowledge": knowledge},
+        EventDispatcher(events.append),
+        {"docs"}.__contains__,
+        translates_error,
+        Limits(rounds=1),
+    )
+    result = asyncio.run(
+        agent.run(
+            AgentRequest(question="q", collection_id="docs"),
+            ExecutionContext(trace_id="r"),
+        )
+    )
+    assert isinstance(result, ContractError) and result.code == "ROUND_LIMIT"
+    assert len(knowledge.calls) == 1
+    assert events[-1].agent.reason == "ROUND_LIMIT"

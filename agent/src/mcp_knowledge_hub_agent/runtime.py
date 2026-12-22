@@ -7,10 +7,10 @@ from dataclasses import dataclass, field
 from datetime import UTC, datetime
 from threading import Lock
 from time import monotonic
-from typing import Literal, Protocol
+from typing import Literal, Never, Protocol
 from uuid import uuid4
 
-from pydantic import Field, PositiveInt, PrivateAttr
+from pydantic import Field, PositiveInt
 
 from mcp_knowledge_hub.contracts.base import Contract
 from mcp_knowledge_hub.contracts.execution import (
@@ -53,7 +53,6 @@ class Limits(Contract):
 
 
 class AgentRequest(Contract):
-    _claimed: Lock = PrivateAttr(default_factory=Lock)
     question: str
     collection_id: str
     model_alias: str = "default"
@@ -73,11 +72,12 @@ class Agent[T]:
     allowed: Callable[[str], bool]
     strategy: Callable[["AgentRun", QueryResult], Awaitable[T]]
     limits: Limits = Limits()
+    _claimed: Lock = field(default_factory=Lock, init=False, repr=False, compare=False)
 
     async def run(
         self, request: AgentRequest, context: ExecutionContext
     ) -> T | ContractError:
-        if not request._claimed.acquire(blocking=False):
+        if not self._claimed.acquire(blocking=False):
             return _failure(context, AgentReason.REPLAY)
         if not context.run_id:
             context = context.model_copy(update={"run_id": uuid4().hex})
@@ -95,6 +95,7 @@ class Agent[T]:
         async def drive():
             first = await run.search(request.question)
             result = await self.strategy(run, first)
+            run.check()
             if isinstance(result, ContractError):
                 raise Stopped.from_error(result, AgentReason.MODEL_FAILED)
             return result
@@ -172,15 +173,19 @@ class AgentRun:
                 task.cancel()
                 await asyncio.gather(task, return_exceptions=True)
 
+    def stop(self, reason: AgentReason) -> Never:
+        self.interrupt = self.interrupt or reason
+        raise Stopped(self.interrupt) from None
+
     def check(self):
         if self.interrupt is not None:
             raise Stopped(self.interrupt)
         if monotonic() >= self.deadline:
-            raise Stopped(AgentReason.TIMEOUT)
+            self.stop(AgentReason.TIMEOUT)
         if self.context.cancellation.is_set():
-            raise Stopped(AgentReason.CANCELLED)
+            self.stop(AgentReason.CANCELLED)
         if not self.allowed(self.request.collection_id):
-            raise Stopped(AgentReason.ACCESS_DENIED)
+            self.stop(AgentReason.ACCESS_DENIED)
 
     @contextmanager
     def span(self, stage: str, failure: AgentReason, argument_chars: int | None = None):
@@ -227,8 +232,9 @@ class AgentRun:
         except TimeoutError:
             self.context.cancellation.set()
             emit("timeout", AgentReason.TIMEOUT)
-            raise Stopped(AgentReason.TIMEOUT) from None
+            self.stop(AgentReason.TIMEOUT)
         except Stopped as exc:
+            self.interrupt = exc.code
             if exc.code in (AgentReason.TIMEOUT, AgentReason.CANCELLED):
                 self.context.cancellation.set()
                 emit(exc.code.lower(), exc.code)
@@ -237,7 +243,7 @@ class AgentRun:
             raise
         except Exception:
             emit("failed", failure)
-            raise Stopped(failure) from None
+            self.stop(failure)
         else:
             emit("success", self.stop_reason if root else None)
 
@@ -259,29 +265,29 @@ class AgentRun:
             )
         )
         if not isinstance(result, QueryResult):
-            raise Stopped(AgentReason.TOOL_FAILED)
+            self.stop(AgentReason.TOOL_FAILED)
         return result
 
     async def execute(self, call: ToolCall) -> ToolResult:
         self.check()
         if call.name not in SCHEMAS or call.name not in self.tools:
-            raise Stopped(AgentReason.TOOL_DENIED)
+            self.stop(AgentReason.TOOL_DENIED)
         try:
             args = SCHEMAS[call.name].model_validate_json(call.arguments, strict=True)
         except ValueError:
-            raise Stopped(AgentReason.INVALID_ARGUMENT) from None
+            self.stop(AgentReason.INVALID_ARGUMENT)
         collection = self.request.collection_id
         if not isinstance(args, ListCollections) and args.collection_id != collection:
-            raise Stopped(AgentReason.ACCESS_DENIED)
+            self.stop(AgentReason.ACCESS_DENIED)
         if isinstance(args, GetChunk) and args.chunk_id not in self.chunks:
-            raise Stopped(AgentReason.ACCESS_DENIED)
+            self.stop(AgentReason.ACCESS_DENIED)
         if isinstance(args, ReadDocument):
             if args.document_version_id not in self.versions:
-                raise Stopped(AgentReason.ACCESS_DENIED)
+                self.stop(AgentReason.ACCESS_DENIED)
         if self.tool_count >= self.limits.tools:
-            raise Stopped(AgentReason.TOOL_LIMIT)
+            self.stop(AgentReason.TOOL_LIMIT)
         if isinstance(args, Search) and self.searches >= self.limits.searches:
-            raise Stopped(AgentReason.SEARCH_LIMIT)
+            self.stop(AgentReason.SEARCH_LIMIT)
         remaining = self.limits.text_chars - self.text_chars
         size = (
             args.max_chars
@@ -291,7 +297,7 @@ class AgentRun:
             else remaining
         )
         if remaining <= 0 or size > remaining:
-            raise Stopped(AgentReason.TEXT_LIMIT)
+            self.stop(AgentReason.TEXT_LIMIT)
         if isinstance(args, Search):
             self.searches += 1
         self.tool_count += 1
@@ -311,7 +317,7 @@ class AgentRun:
         if isinstance(args, Search) and isinstance(result, QueryResult):
             for item in result.context:
                 if item.collection_id != collection:
-                    raise Stopped(AgentReason.ACCESS_DENIED)
+                    self.stop(AgentReason.ACCESS_DENIED)
                 self.chunks.update(item.chunk_ids)
                 self.versions.add(item.document_version_id)
                 self.text_chars += len(item.text)
@@ -319,13 +325,13 @@ class AgentRun:
             result = tuple(c for c in result if self.allowed(c))
             self.text_chars += sum(map(len, result))
         elif not isinstance(result, str) or isinstance(args, (ListCollections, Search)):
-            raise Stopped(AgentReason.TOOL_FAILED)
+            self.stop(AgentReason.TOOL_FAILED)
         if isinstance(result, str):
             if len(result) > size:
-                raise Stopped(AgentReason.TEXT_LIMIT)
+                self.stop(AgentReason.TEXT_LIMIT)
             self.text_chars += len(result)
         if self.text_chars > self.limits.text_chars:
-            raise Stopped(AgentReason.TEXT_LIMIT)
+            self.stop(AgentReason.TEXT_LIMIT)
         return result
 
 
@@ -395,7 +401,7 @@ class _Model:
         self.run.check()
         run = self.run
         if run.rounds >= run.limits.rounds:
-            raise Stopped(AgentReason.ROUND_LIMIT)
+            run.stop(AgentReason.ROUND_LIMIT)
         prompt_bytes = len(
             request.model_dump_json(
                 include={"messages", "tool_specs", "output_schema"}
@@ -403,7 +409,7 @@ class _Model:
         )
         available = run.limits.tokens - run.tokens - prompt_bytes
         if available <= 0:
-            raise Stopped(AgentReason.TOKEN_LIMIT)
+            run.stop(AgentReason.TOKEN_LIMIT)
         options = request.generation_options
         max_tokens = min(available, options.max_tokens)
         run.rounds += 1
@@ -432,5 +438,5 @@ class _Model:
                 )
                 run.tokens += cost - reserved
                 if run.tokens > run.limits.tokens:
-                    raise Stopped(AgentReason.TOKEN_LIMIT)
+                    run.stop(AgentReason.TOKEN_LIMIT)
             return result
