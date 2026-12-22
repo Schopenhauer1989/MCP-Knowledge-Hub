@@ -12,15 +12,15 @@ from uuid import uuid4
 
 from pydantic import Field, PositiveInt, PrivateAttr
 
-from ..contracts.base import Contract
-from ..contracts.execution import (
+from mcp_knowledge_hub.contracts.base import Contract
+from mcp_knowledge_hub.contracts.execution import (
     AgentProgress,
     AgentReason,
     ContractError,
     ExecutionContext,
     TraceEvent,
 )
-from ..contracts.generation import (
+from mcp_knowledge_hub.contracts.generation import (
     BaseLLM,
     GenerationOptions,
     GenerationRequest,
@@ -28,8 +28,9 @@ from ..contracts.generation import (
     ToolCall,
     ToolSpec,
 )
-from ..contracts.query import QueryResult
-from ..observability.events import EventDispatcher
+from mcp_knowledge_hub.contracts.query import QueryResult
+from mcp_knowledge_hub.observability.events import EventDispatcher
+
 from .tools import (
     SCHEMAS,
     Arguments,

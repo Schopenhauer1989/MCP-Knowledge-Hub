@@ -2,21 +2,21 @@ import asyncio
 import json
 
 import pytest
-
-from mcp_knowledge_hub.agent.runtime import (
+from mcp_knowledge_hub_agent.runtime import (
     Agent,
     AgentRequest,
     AgentRun,
     Limits,
     tool_loop,
 )
-from mcp_knowledge_hub.agent.tools import (
+from mcp_knowledge_hub_agent.tools import (
     GetChunk,
     ListCollections,
     ReadDocument,
     Search,
     ToolResult,
 )
+
 from mcp_knowledge_hub.contracts.documents import SourceRange
 from mcp_knowledge_hub.contracts.execution import ContractError, ExecutionContext
 from mcp_knowledge_hub.contracts.generation import (
@@ -157,7 +157,6 @@ def test_requested_reads_use_local_hooks_and_summary_only():
         Search,
         GetChunk,
         ReadDocument,
-        ToolResult,
     ]
     messages = str(model.requests[1].messages)
     assert "Ile" in messages and "Seine" in messages and "docs" in messages
@@ -412,7 +411,8 @@ def test_stop_during_an_await_leaves_paired_events_and_no_followup(stage, action
 
 
 def test_local_tools_read_a_published_version_without_transport(tmp_path):
-    from mcp_knowledge_hub.agent.tools import LocalTools
+    from mcp_knowledge_hub_agent.tools import LocalTools
+
     from mcp_knowledge_hub.bootstrap import Registry
     from tests.test_ingest_cache import profile
 

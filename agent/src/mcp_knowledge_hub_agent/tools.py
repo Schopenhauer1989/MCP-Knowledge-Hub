@@ -5,12 +5,12 @@ from typing import Protocol, Self
 
 from pydantic import Field, model_validator
 
-from ..application.catalog import READ_LIMIT, Catalog, Unavailable
-from ..contracts.base import Contract
-from ..contracts.documents import TextRange
-from ..contracts.execution import ContractError, ExecutionContext
-from ..contracts.query import QueryResult
-from ..infrastructure.workspace import Workspace
+from mcp_knowledge_hub.application.catalog import READ_LIMIT, Catalog, Unavailable
+from mcp_knowledge_hub.contracts.base import Contract
+from mcp_knowledge_hub.contracts.documents import TextRange
+from mcp_knowledge_hub.contracts.execution import ContractError, ExecutionContext
+from mcp_knowledge_hub.contracts.query import QueryResult
+from mcp_knowledge_hub.infrastructure.workspace import Workspace
 
 
 class Search(Contract):
