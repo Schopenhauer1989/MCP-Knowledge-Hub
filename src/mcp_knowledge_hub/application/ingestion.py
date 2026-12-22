@@ -1,7 +1,7 @@
 from collections.abc import Callable, Iterator, Sequence
 from dataclasses import dataclass, field
 from hashlib import sha256
-from pathlib import Path
+from pathlib import Path, PurePosixPath
 from typing import Literal, Protocol
 from uuid import uuid4
 
@@ -34,6 +34,8 @@ from ..observability.tracing import IngestTrace
 
 
 class Source(Protocol):
+    source_id: str
+
     def discover(self) -> Iterator[tuple[Path, SkipReason | None]]: ...
     def version_id(self, source: Path) -> str: ...
     def identify(self, source: Path) -> Document: ...
@@ -67,7 +69,26 @@ class IngestReport(BaseModel):
     error: ContractError | None = None
 
 
-def _failure(exc: Exception, stage: str, context: ExecutionContext) -> ContractError:
+class Changes(BaseModel):
+    added: list[str] = []
+    modified: list[str] = []
+    unchanged: list[str] = []
+    missing: list[str] = []
+    skipped: list[str] = []
+
+
+class SyncReport(BaseModel):
+    status: Literal["preview", "failed", "published"]
+    scan_complete: bool
+    source_id: str | None = None
+    changes: Changes | None = None
+    publication: IngestReport | None = None
+    error: ContractError | None = None
+
+
+def _failure(
+    exc: Exception | KeyboardInterrupt, stage: str, context: ExecutionContext
+) -> ContractError:
     if isinstance(exc, VectorStoreError):
         return exc.error
     match exc:
@@ -84,6 +105,10 @@ def _failure(exc: Exception, stage: str, context: ExecutionContext) -> ContractE
             code, message = "INVALID_ENCODING", "Expected UTF-8 input"
         case FileNotFoundError():
             code, message = "FILE_NOT_FOUND", "Required file not found"
+        case NotADirectoryError():
+            code, message = "NOT_DIRECTORY", "Sync requires a directory"
+        case InterruptedError() | KeyboardInterrupt():
+            code, message = "INTERRUPTED", "Scan interrupted"
         case PermissionError():
             code, message = "ACCESS_DENIED", "Access denied"
         case ValueError() if stage == "split":
@@ -129,6 +154,14 @@ class PlannedDocument:
         )
 
 
+@dataclass(frozen=True)
+class SyncScan:
+    current: Snapshot | None
+    loader: Source
+    plan: list[PlannedDocument]
+    removed: frozenset[str]
+
+
 @dataclass
 class Ingestion:
     workspace: Workspace
@@ -153,28 +186,37 @@ class Ingestion:
         return self._pinned and current.build.space == self.encoder.space
 
     def _plan(
-        self, loader: Source, source: Path, current: Snapshot | None
+        self,
+        loader: Source,
+        source: Path,
+        current: Snapshot | None,
+        *,
+        sync: bool = False,
     ) -> Iterator[PlannedDocument]:
         previous = {m.document.id: m for m in current.members} if current else {}
         dense_changed = current and not self._dense_compatible(current)
         sparse_changed = current and current.sparse_fingerprint != (
             self.tokenizer.fingerprint if self.tokenizer else None
         )
-        selected = False
-        paths = loader.discover() if source.is_dir() else ((Path(source.name), None),)
+        paths = (
+            loader.discover()
+            if sync or source.is_dir()
+            else ((Path(source.name), None),)
+        )
         for path, reason in paths:
             document = loader.identify(path)
             if reason:
                 yield PlannedDocument(document, reason=reason)
                 continue
-            selected = True
             member = previous.pop(document.id, None)
-            if "file" in self.cache and member:
+            if sync or ("file" in self.cache and member):
                 try:
                     version_id = loader.version_id(path)
                 except (OSError, ValueError):
+                    if sync:
+                        raise
                     version_id = None
-                if version_id == member.chunk_set.document_version_id:
+                if member and version_id == member.chunk_set.document_version_id:
                     planned = PlannedDocument(document, member)
                     if (
                         not dense_changed
@@ -185,9 +227,64 @@ class Ingestion:
                     yield planned
                     continue
             yield PlannedDocument(document)
-        if selected and dense_changed:
-            for member in previous.values():
-                yield PlannedDocument(member.document, member)
+
+    def sync(self, source: Path, collection_id: str, *, dry_run: bool) -> SyncReport:
+        with self.workspace.lease():
+            current = self.workspace.manifest.active_snapshot(collection_id)
+            try:
+                loader = self.open_source(collection_id, source)
+                plan = list(self._plan(loader, source, current, sync=True))
+            except (OSError, ValueError, KeyboardInterrupt) as exc:
+                return SyncReport(
+                    status="failed",
+                    scan_complete=False,
+                    error=_failure(exc, "scan", ExecutionContext(trace_id=uuid4().hex)),
+                )
+            bound = (
+                {
+                    m.document.id: m.document.source_key
+                    for m in current.members
+                    if m.document.source_id == loader.source_id
+                }
+                if current
+                else {}
+            )
+            changes = Changes()
+            for item in plan:
+                key = item.document.source_key
+                previous = bound.pop(item.document.id, None)
+                if item.reason == "unchanged":
+                    changes.unchanged.append(key)
+                elif item.reason:
+                    changes.skipped.append(key)
+                elif previous is None:
+                    changes.added.append(key)
+                else:
+                    changes.modified.append(key)
+            skipped = set(changes.skipped)
+            bound = {
+                document_id: key
+                for document_id, key in bound.items()
+                if all(
+                    str(parent) not in skipped for parent in PurePosixPath(key).parents
+                )
+            }
+            changes.missing = sorted(bound.values())
+            report = SyncReport(
+                status="preview",
+                scan_complete=True,
+                source_id=loader.source_id,
+                changes=changes,
+            )
+            if dry_run:
+                return report
+            scan = SyncScan(current, loader, plan, frozenset(bound))
+            publication = self._run(source, collection_id, scan=scan)
+        self._finish(publication)
+        report.status = "failed" if publication.error else "published"
+        report.error = publication.error
+        report.publication = publication
+        return report
 
     def _encode(
         self, texts: list[str], context: ExecutionContext, report: IngestReport
@@ -323,13 +420,14 @@ class Ingestion:
         index: VectorStore,
         context: ExecutionContext,
         report: IngestReport,
+        removed: frozenset[str],
     ) -> int:
         manifest = self.workspace.manifest
         updated = {cp.document_id for cp in manifest.checkpoints(report.run_id)}
         retained = [
             chunk.id
             for member in current.members
-            if member.document.id not in updated
+            if member.document.id not in updated and member.document.id not in removed
             for chunk in member.chunk_set.chunks
         ]
         if retained:
@@ -339,18 +437,23 @@ class Ingestion:
                 retained,
                 context,
             )
-            manifest.inherit(report.run_id)
+            manifest.inherit(report.run_id, removed)
         return len(retained)
 
     def run(self, source: Path, collection_id: str) -> IngestReport:
         with self.workspace.lease():
             report = self._run(source, collection_id)
+        return self._finish(report)
+
+    def _finish(self, report: IngestReport) -> IngestReport:
         if report.status == "published":
             self.workspace.collect()
         report.warnings = self.workspace.warnings
         return report
 
-    def _run(self, source: Path, collection_id: str) -> IngestReport:
+    def _run(
+        self, source: Path, collection_id: str, *, scan: SyncScan | None = None
+    ) -> IngestReport:
         report = IngestReport()
         manifest = self.workspace.manifest
 
@@ -372,17 +475,21 @@ class Ingestion:
         batch = None
         stage = "discover"
         try:
-            current = manifest.active_snapshot(collection_id)
+            current = scan.current if scan else manifest.active_snapshot(collection_id)
+            removed = scan.removed if scan else frozenset()
             self._temporary = (
                 {}
                 if not self._pinned or (current and not self._dense_compatible(current))
                 else None
             )
-            loader = self.open_source(
-                collection_id, source if source.is_dir() else source.parent
-            )
-            plan = list(self._plan(loader, source, current))
-            if current and all(item.reason for item in plan):
+            if scan:
+                loader, plan = scan.loader, scan.plan
+            else:
+                loader = self.open_source(
+                    collection_id, source if source.is_dir() else source.parent
+                )
+                plan = list(self._plan(loader, source, current))
+            if current and not removed and all(item.reason for item in plan):
                 report.generation = current.build.generation
             batch = start()
             batch_context = batch.context
@@ -391,15 +498,25 @@ class Ingestion:
                     report.skipped += 1
                     start(item.progress).record("skipped")
             pending = [item for item in plan if not item.reason]
-            if not pending:
-                if not any(item.reason == "unchanged" for item in plan):
+            if not pending and not removed:
+                if not (scan and current) and not any(
+                    item.reason == "unchanged" for item in plan
+                ):
                     raise ValueError("No supported sources")
                 report.status = "published"
                 batch.record(report.status)
                 return report
+            if current and not self._dense_compatible(current):
+                excluded = removed | {item.document.id for item in pending}
+                pending.extend(
+                    PlannedDocument(member.document, member)
+                    for member in current.members
+                    if member.document.id not in excluded
+                )
             stage = "create_index"
             reuse_dense = (
                 current
+                and not removed
                 and self._dense_compatible(current)
                 and all(item.can_reuse(self.splitter) for item in pending)
             )
@@ -432,7 +549,9 @@ class Ingestion:
                     stage = "copy"
                     report.copied = batch.run(
                         stage,
-                        lambda _: self._copy(current, index, batch_context, report),
+                        lambda _: self._copy(
+                            current, index, batch_context, report, removed
+                        ),
                     )
                 stage = "publish"
                 tokenizer = self.tokenizer
@@ -445,7 +564,9 @@ class Ingestion:
                     )
                 batch.run(
                     stage,
-                    lambda _: manifest.publish(index, batch_context, tokenizer),
+                    lambda _: manifest.publish(
+                        index, batch_context, tokenizer, removed=removed
+                    ),
                 )
         except Exception as exc:
             batch = batch or start()

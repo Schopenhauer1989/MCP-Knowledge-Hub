@@ -323,4 +323,15 @@ def search(
 
         return root.run("context", assemble)
 
-    return tracer.trace(context, dispatcher, execute, query=original)
+    result = tracer.trace(context, dispatcher, execute, query=original)
+    if isinstance(result, QueryResult) and workspace.manifest.any_revoked(
+        {chunks[hit.chunk_id][1].document_version_id for hit in result.candidates}
+    ):
+        return ContractError(
+            code="EVIDENCE_UNAVAILABLE",
+            stage="access",
+            retryable=False,
+            trace_id=trace_id,
+            safe_message="A search result has been deleted",
+        )
+    return result
