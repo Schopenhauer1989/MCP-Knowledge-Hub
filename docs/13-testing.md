@@ -33,6 +33,7 @@ CI 在准备依赖后通过 [ci-offline.sh](../tools/ci-offline.sh) 运行常规
 - AC04 持久化场景标记为 `ac04`。CI 先校验或补齐固定版本的模型缓存，再运行[断网验收入口](14-deployment.md#本地向量模型)。漏选、跳过本地模型用例或未收集到用例都会使检查失败。使用 `tools.progress` 的 `--offline` 选项时，验收记录会从 JUnit 读取重排模型、修订、批量大小、耗时和输出 ID。
 - Live 通过显式标记运行，逐一验证 Azure OpenAI、OpenAI、DeepSeek、本地 Ollama。记录模型或部署、日期、结果与错误种类，密钥缺失记录未验证。每个模型只对声明的能力验收。两种向量编码器、存储、召回、重排也分别验证真实切换。
 - `uv run --locked pytest -q -rs -m remote tests/test_chat_live.py` 独立检查四个生成服务。按服务显式设置前缀 `HUB_LIVE_OPENAI`、`HUB_LIVE_AZURE_OPENAI`、`HUB_LIVE_DEEPSEEK` 或 `HUB_LIVE_OLLAMA` 的 `_PROFILE`（本地配置路径）和 `_MAX_TOKENS`（单次输出预算）。每个已配置服务发送一次固定短提示，另计输入费用。
+- `uv run --locked pytest -q -rs -m remote tests/test_retrieval_live.py` 联验远端 Embedding 与 LLM 重排。`HUB_LIVE_RETRIEVAL_PROFILE` 指向选中这两个实例的本地配置，`HUB_LIVE_RETRIEVAL_MAX_REQUESTS` 限制本次测试的 HTTP 请求总数，含重试。缺配置、预算或必要凭据时跳过，耗尽预算时在发出下一请求前失败。测试使用临时工作区、内存存储和合成语料，要求重排成功，禁用回答生成和回退。用 `--junitxml` 留存维度、编码数、原排名和耗时。见[实测记录](verification/M3-live.md)。
 - 测试用独立插件放在内置组件目录之外，仅改本地配置完成注册、执行、Trace、Dashboard 展示与评估。通过依赖图检查阻止 core 引入供应商、网页、Agent 和 MCP 包。最小环境不安装 Agent、Ragas 或 DeepEval。
 
 ## 持续集成

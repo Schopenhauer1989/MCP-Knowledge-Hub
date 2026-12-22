@@ -42,18 +42,18 @@ M2 验收 Codex 无指南 Stdio。M6 覆盖两个客户端、两种传输，分�
 | LLM | Fixture 模型或部署 | Fixture 通过的能力 | Live 模型或部署 | Live 普通生成（Reply with OK.） | Live 错误类别 |
 | --- | --- | --- | --- | --- | --- |
 | Azure OpenAI | 部署 east | 普通、流、工具 | 未指定 | 未验证 | 未调用 |
-| OpenAI | chat-model | 普通、流、工具、结构化输出 | 未指定 | 未验证 | 未调用 |
-| DeepSeek | deepseek-model | 普通、流、工具 | 未指定 | 未验证 | 未调用 |
-| Ollama | local-model:fixture | 普通、流、工具 | 未指定 | 未验证 | 未调用 |
+| OpenAI | chat-model | 普通、流、工具、结构化输出 | gpt-5.4-mini-2026-03-17 | OK，stop | 无 |
+| DeepSeek | deepseek-model | 普通、流、工具 | deepseek-flash | OK，stop | 无 |
+| Ollama | local-model:fixture | 普通、流、工具 | qwen2.5:1.5b | OK，stop | 首次预热 TIMEOUT，复测通过 |
 
-| 组件 | 真实本地运行通过 | 仅断网 HTTP Fixture 通过，真实服务未验证 |
+| 组件 | 真实本地运行通过 | 真实远端运行通过 |
 | --- | --- | --- |
-| Embedding | BGE | 远端 vector-model |
+| Embedding | BGE | text-embedding-3-small，1536 维 |
 | VectorStore | Chroma、内存精确检索 | — |
 | Retriever | Dense、BM25 | — |
-| Reranker | Cross-Encoder | LLM chat-model |
+| Reranker | Cross-Encoder | LLM，gpt-5.4-mini-2026-03-17 |
 
-**完整首版缺口**　[Live 清单](../docs/13-testing.md#provider-证据)未配置服务与预算，四个 LLM 均跳过，实测失败 0 项。仍需分别取得四个 LLM、远端 Embedding 和 LLM 重排的真实调用记录。缺凭据或未运行记为未验证，调用失败单列错误类别，替身和关闭开关不计入实现数。
+**完整首版缺口**　2026-12-22 [Live 补验](../docs/verification/M3-live.md)后，AC09 的真实连接清单仅余 Azure OpenAI 未验证。生成实测限普通响应，流、工具及结构化输出仍按 Fixture 列记录。缺凭据或未运行记为未验证，调用失败单列错误类别，替身和关闭开关不计入实现数。
 
 ## 执行入口
 

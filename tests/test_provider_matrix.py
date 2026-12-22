@@ -6,7 +6,7 @@ import pytest
 
 from mcp_knowledge_hub.application.retrieval import read_evidence
 from mcp_knowledge_hub.bootstrap import ConfigError, Registry, build_llm, resolve_config
-from mcp_knowledge_hub.contracts import ExecutionContext, QueryResult
+from mcp_knowledge_hub.contracts import ContractError, ExecutionContext, QueryResult
 from mcp_knowledge_hub.contracts.generation import (
     Capabilities,
     GenerationOptions,
@@ -45,10 +45,6 @@ def test_local_retrieval_contract(tmp_path, local_model, store, route, reranker)
 
 def check_retrieval(tmp_path, profile, embedding, store, route, reranker):
     env = ENV | JUDGE_ENV
-    source = tmp_path / "corpus"
-    source.mkdir()
-    for i, text in enumerate(DOCS):
-        (source / f"{i}.md").write_text(text)
     config = resolve_config(
         profile,
         modules=[PROFILE, EXAMPLES / "rerank.yaml"],
@@ -67,20 +63,40 @@ def check_retrieval(tmp_path, profile, embedding, store, route, reranker):
             },
         },
     )
+    with Registry(
+        config,
+        environ=env,
+        embedding_transport=httpx.MockTransport(vectors),
+        rerank_transport=judge_transport(
+            lambda prompt: json.dumps(list(reversed(prompt["candidates"])))
+        ),
+    ) as registry:
+        _, event = check_retrieval_result(registry, tmp_path, route)
+    ranking = event.rerank
+    assert ranking
+    if reranker == "judge":
+        assert [hit.original_rank for hit in ranking.hits] == list(
+            range(len(ranking.hits), 0, -1)
+        )
+        assert all(hit.score is None for hit in ranking.hits)
+    else:
+        assert all(hit.score is not None for hit in ranking.hits)
+
+
+def check_retrieval_result(registry: Registry, tmp_path, route):
+    source = tmp_path / "corpus"
+    source.mkdir()
+    for i, text in enumerate(DOCS):
+        (source / f"{i}.md").write_text(text)
     events = []
-    with (
-        Registry(
-            config,
-            environ=env,
-            embedding_transport=httpx.MockTransport(vectors),
-            rerank_transport=judge_transport(
-                lambda prompt: json.dumps(list(reversed(prompt["candidates"])))
-            ),
-        ) as registry,
-        registry.workspace() as workspace,
-    ):
-        registry.ingest(workspace, source)
+    with registry.workspace() as workspace:
+        report = registry.ingest(workspace, source)
+        if report.error:
+            pytest.fail(report.error.code)
+        assert report.status == "published" and report.written == len(DOCS)
         result = registry.search(workspace, QUERY, "default", (events.append,))
+        if isinstance(result, ContractError):
+            pytest.fail(f"{result.stage}: {result.code}")
         assert isinstance(result, QueryResult) and result.status == "success"
         for item in result.context:
             assert read_evidence(workspace, item.evidence_id, None) == item
@@ -93,20 +109,19 @@ def check_retrieval(tmp_path, profile, embedding, store, route, reranker):
         assert hit.stage_rank == rank
         assert set(hit.route_ranks) == {route}
         assert item.chunk_ids == (hit.chunk_id,)
-    (ranking,) = [event.rerank for event in events if event.rerank]
+    (event,) = [e for e in events if e.rerank]
+    assert event.kind == "success" and event.rerank
+    ranking = event.rerank
+    assert sorted(hit.original_rank for hit in ranking.hits) == list(
+        range(1, len(hits) + 1)
+    )
     assert [hit.chunk_id for hit in ranking.hits] == [hit.chunk_id for hit in hits]
-    if reranker == "judge":
-        assert [hit.original_rank for hit in ranking.hits] == list(
-            range(len(hits), 0, -1)
-        )
-        assert all(hit.score is None for hit in ranking.hits)
-    else:
-        assert all(hit.score is not None for hit in ranking.hits)
     assert {event.stage for event in events if event.kind == "success"} & {
         "dense",
         "bm25",
         "embed_query",
     } == ({"embed_query", "dense"} if route == "dense" else {"bm25"})
+    return report, event
 
 
 @pytest.mark.parametrize("backend", ["fake", *ALIASES])
