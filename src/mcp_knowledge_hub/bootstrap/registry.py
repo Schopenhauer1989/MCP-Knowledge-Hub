@@ -118,7 +118,7 @@ class Registry(AbstractContextManager["Registry"]):
         self._embedding_transport = embedding_transport
         self._pool = ResourcePool()
         self._config = config.model_copy(deep=True)
-        fingerprint = config.fingerprint
+        self._resource_fingerprint = config.fingerprint
         self._entries: dict[tuple[str, str, str], tuple[str, StageBinding]] = {}
         warnings: list[str] = []
         for i, item in enumerate(config.plugins):
@@ -129,7 +129,8 @@ class Registry(AbstractContextManager["Registry"]):
             if key in self._entries:
                 raise ConfigError(f"{path}.name", "duplicate plugin")
             resources = self._pool.scope(
-                workspace=config.workspace, configuration=f"{fingerprint}:{i}"
+                workspace=config.workspace,
+                configuration=f"{self._resource_fingerprint}:{i}",
             )
             binding = _bind(item, path, resources)
             warnings.extend(
@@ -176,7 +177,8 @@ class Registry(AbstractContextManager["Registry"]):
         config = self._config
         component = config.providers.embedding[config.active.embedding]
         resources = self._pool.scope(
-            workspace=config.workspace, configuration=f"{config.fingerprint}:embedding"
+            workspace=config.workspace,
+            configuration=f"{self._resource_fingerprint}:embedding",
         )
         field = f"providers.embedding.{config.active.embedding}"
         if component.provider == "remote":
@@ -293,7 +295,8 @@ class Registry(AbstractContextManager["Registry"]):
                 "expected pinned Cross-Encoder model and revision",
             )
         resources = self._pool.scope(
-            workspace=config.workspace, configuration=f"{config.fingerprint}:reranker"
+            workspace=config.workspace,
+            configuration=f"{self._resource_fingerprint}:reranker",
         )
 
         cache = model_cache(CROSS_ENCODER, component.path, f"{field}.path")
@@ -332,7 +335,14 @@ class Registry(AbstractContextManager["Registry"]):
     ):
         return self.ingestion(workspace, subscribers).run(source, collection_id)
 
-    def ingestion(self, workspace: Workspace, subscribers: tuple[Subscriber, ...] = ()):
+    def ingestion(
+        self,
+        workspace: Workspace,
+        subscribers: tuple[Subscriber, ...] = (),
+        *,
+        source_identity: Path | None = None,
+        cancellation: Event | None = None,
+    ):
         from ..application.ingestion import Ingestion
         from ..plugins.loaders import Loader
         from . import build_splitter
@@ -353,6 +363,7 @@ class Registry(AbstractContextManager["Registry"]):
             lambda collection, root: Loader(
                 collection_id=collection,
                 source_root=root,
+                source_identity=source_identity,
                 revocation_count=workspace.manifest.revocation_count,
             ),
             build_splitter(config, encoder),
@@ -360,6 +371,7 @@ class Registry(AbstractContextManager["Registry"]):
             config.fingerprint,
             tokenizer,
             frozenset(config.ingestion.cache),
+            cancellation,
         )
 
     def ask(
@@ -446,6 +458,16 @@ class Registry(AbstractContextManager["Registry"]):
             pinned=pinned,
         )
 
+    def with_context_limit(self, top_k: int):
+        from copy import copy
+
+        if not 0 < top_k <= self._config.retrieval.context.top_k:
+            raise ValueError
+        variant = copy(self)
+        variant._config = self._config.model_copy(deep=True)
+        variant._config.retrieval.context.top_k = top_k
+        return variant, variant._config.model_copy(deep=True)
+
     def search(
         self,
         workspace: Workspace,
@@ -460,6 +482,7 @@ class Registry(AbstractContextManager["Registry"]):
         pipeline: PipelineLink | None = None,
         pinned: Snapshot | None = None,
         debug: LocalDebug | None = None,
+        rerank: bool = True,
     ):
         return self._retrieve(
             workspace,
@@ -474,6 +497,7 @@ class Registry(AbstractContextManager["Registry"]):
             pinned=pinned,
             debug=debug,
             finalize=None,
+            rerank=rerank,
         )
 
     def _retrieve[T = QueryResult](
@@ -492,6 +516,7 @@ class Registry(AbstractContextManager["Registry"]):
         pipeline: PipelineLink | None = None,
         pinned: Snapshot | None = None,
         debug: LocalDebug | None = None,
+        rerank: bool = True,
     ):
         started = monotonic(), datetime.now(UTC)
         from ..application.retrieval import search
@@ -522,7 +547,7 @@ class Registry(AbstractContextManager["Registry"]):
                 ),
                 tokenizer,
                 build_fusion(self._config),
-                self.reranker() if retrieval.reranker.enabled else None,
+                self.reranker() if rerank and retrieval.reranker.enabled else None,
                 ContextBudget(
                     top_k=min(
                         top_k or retrieval.context.top_k, retrieval.context.top_k

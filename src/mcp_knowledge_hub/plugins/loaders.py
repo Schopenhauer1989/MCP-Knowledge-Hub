@@ -172,12 +172,13 @@ class Loader:
         *,
         collection_id: str,
         source_root: Path,
+        source_identity: Path | None = None,
         revocation_count: Callable[[str], int] | None = None,
     ):
         self.revocation_count = revocation_count
         self.collection_id = collection_id
         self.root = source_root.resolve(strict=True)
-        self.source_id = _identity(str(self.root))
+        self.source_id = _identity(str(source_identity or self.root))
 
     def discover(self) -> Iterator[tuple[Path, SkipReason | None]]:
         for directory, subdirs, files in self.root.walk(on_error=_scan_error):

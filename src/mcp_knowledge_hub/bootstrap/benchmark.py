@@ -1,5 +1,7 @@
 import asyncio
 import subprocess
+from collections.abc import Callable
+from contextlib import nullcontext
 from functools import partial
 from pathlib import Path
 from uuid import uuid4
@@ -10,6 +12,7 @@ from ..application.comparison import Experiment
 from ..application.dataset import load_dataset
 from ..application.retrieval import pin_snapshot
 from ..contracts.execution import ContractError
+from ..infrastructure.workspace import Workspace
 from ..observability.events import Subscriber, read_trace
 from .evaluation import evaluate
 from .registry import Registry
@@ -39,6 +42,9 @@ def benchmark(
     variant_id: str,
     retry: bool,
     variable: str | None,
+    *,
+    opened: Workspace | None = None,
+    progress: Callable[[int], None] | None = None,
 ):
     run = uuid4().hex
     policy = config.retrieval
@@ -62,7 +68,10 @@ def benchmark(
         )
     if not config.features.observability:
         raise ConfigError("features.observability", "evaluate requires traces")
-    with registry.workspace() as workspace, workspace.lease():
+    workspace_context = (
+        nullcontext(opened) if opened is not None else registry.workspace()
+    )
+    with workspace_context as workspace, workspace.lease():
         snapshot = pin_snapshot(workspace, collection, policy.allowed_collections, run)
         if isinstance(snapshot, ContractError):
             return snapshot
@@ -107,6 +116,7 @@ def benchmark(
                 pinned=snapshot,
             ),
             partial(read_trace, config.workspace),
+            progress=progress,
         )
     metrics = asyncio.run(evaluate(result.batch, config.evaluation))
     return result.report(experiment, metrics, _revision())

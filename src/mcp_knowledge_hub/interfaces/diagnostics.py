@@ -118,7 +118,7 @@ def _health(config: Config, registry: Registry, port: int | None):
         "workspace_id": identity(config.model_copy(update={"workspace": str(root)}))
         if not temporary
         else None,
-        "port": _port(port if port is not None else getattr(config.mcp, "port", 8000)),
+        "port": _port(port if port is not None else config.mcp.port),
         "model_cache": cache,
         "capabilities": capabilities,
         "index": _index(config, registry, root),

@@ -31,7 +31,9 @@
 
 ## 本地 API 约定
 
-采用 `/api/v1` 前缀。`GET /collections`、`/documents`、`/chunks/{id}`、`/components`、`/traces/{id}`、`/jobs/{id}` 与 `/evaluations/{id}` 支持只读查询。`POST /ingestions`、`/jobs/{id}/retry`、`/ingestions/{id}/publish`、`/evaluations` 返回任务标识。`POST /search` 与 `/ask` 分开。`DELETE /documents/{id}` 要求版本前提与确认。所有入口复用同一应用层，不允许 Web 修改 Provider 密钥。
+在[管理入口](08-mcp-server.md#本机-http)同源请求 `GET /api/v1/session` 并带 `X-Hub-Session: 1`，使用返回的 HttpOnly Cookie。写操作必须携带同源 Origin。不要传递 MCP 令牌或 Provider 凭据。当前用户下可信的本地程序也能建立管理会话。
+
+契约见 `GET /api/v1/openapi.json`，亦可在仓库中运行 `uv run --locked python -m mcp_knowledge_hub.interfaces.http` 离线生成。任务标识和评估报告的查询期限为本次核心运行期间。重试时使用原任务标识，修复文件必须与该失败文档同名。上传按集合和文件名识别文档，重传同名文件更新版本，缺少的文件仍保留。删除需确认、文档版本及预览时的活动代次。
 
 轮询建议为任务 2 秒、Trace 列表 3 秒、概览 10 秒。任务完成、历史详情页或浏览器隐藏时停止相应轮询。接口失败展示上次成功时间与重试入口。长任务具备取消信号。高级排名动画、图编辑器、实时推送均推迟。
 

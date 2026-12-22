@@ -1,6 +1,6 @@
 # 08 · MCP 接口与外部调用
 
-**入口**　Stdio 为默认传输。Streamable HTTP 仅回环监听，建议端点 `/mcp`。两种方式共享应用服务、工具定义、数据权限和错误映射。Stdio 的 stdout 只输出 MCP 协议消息，普通日志使用 stderr 或本地持久化。
+**入口**　Stdio 为默认传输。Streamable HTTP 仅回环监听，端点 `/mcp`。两种方式共享应用服务、工具定义、数据权限和错误映射。Stdio 的 stdout 只输出 MCP 协议消息，普通日志使用 stderr 或本地持久化。
 
 | 工具 | 必要输入与边界 | 返回重点 |
 |---|---|---|
@@ -26,6 +26,12 @@
 用 `list_documents` 的 `document_id` 和 `document_version_id` 调用 `read_document`，传入规范化正文的零基字符区间 `[start, end)`。每次最多读取 4096 个字符，按返回的 `source_ranges` 末端继续。用命中的 `collection` 和 `chunk_id` 回读原块或同版窗口。仅开放活动快照中的版本，失效引用返回 `EVIDENCE_UNAVAILABLE`。compact 节选最多 160 个字符，`evidence_id` 与引用区间都对应所示文本。
 
 [启用问答](07-agent-runtime.md#启用有界问答)且配置 `mcp.expose_ask: true` 后，客户端可发现并调用 `ask_knowledge`。例如传入 `{"question":"演示服务发生超时时最多重试几次？","collection":"demo","policy":"strict"}`。默认 `partial` 仅回答有依据的部分，`strict` 在缺证据时拒答。任一轮检索或语义判定降级时，`degraded` 为真。返回的 `citations` 包含文档和版本 ID，可按每个 `source_ranges` 的 `start`、`end` 调用 `read_document`。根 `trace_id` 供本机复盘，工具响应不附执行记录。
+
+## 本机 HTTP
+
+在同一配置目录运行 `knowledge-hub start`。终端打印的回环地址是管理入口。`--port` 覆盖 `mcp.port`，默认 8000。在启动进程和受信任的 MCP 客户端中设置同一个随机环境变量 `HUB_MCP_TOKEN`，客户端访问该地址的 `/mcp` 时使用 Bearer 授权。未设置令牌或关闭 `features.mcp` 时管理入口仍可用，协议请求被拒绝。仅需协议端点时用 `knowledge-hub mcp --transport http`，必须设置令牌。切换令牌时重启相应监听入口。
+
+若客户端提供 Origin，必须与监听地址一致。可用 `X-Workspace-Id` 和 `X-Interface-Version` 固定连接目标，值取自 `core-status`。多个入口用不同端口，共享现有核心，最后一个入口退出后释放工作区。令牌只供协议调用，浏览器使用[本地管理会话](11-dashboard.md#本地-api-约定)。
 
 ## 请求与响应示意
 

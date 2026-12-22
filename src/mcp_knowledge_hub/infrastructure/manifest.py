@@ -88,7 +88,7 @@ class Manifest:
         self.sparse = SparseIndexes(root, writer, self._is_draft)
         self._db = db
         self.interrupted = Event()
-        self._running: set[str] = set()
+        self._running: dict[str, Event] = {}
         self._writer = writer
         self._versions: dict[str, DocumentVersion] = {}
         self._directory = None
@@ -153,16 +153,16 @@ class Manifest:
         """)
 
     @contextmanager
-    def executing(self, run_id: str):
+    def executing(self, run_id: str, cancellation: Event | None = None):
         with self._writer.access():
             if run_id in self._running:
                 raise JobError("Job already running")
-            self._running.add(run_id)
+            self._running[run_id] = cancellation or self.interrupted
         try:
             yield
         finally:
             with self._writer.access():
-                self._running.remove(run_id)
+                del self._running[run_id]
 
     def begin_job(self, source: Path, job: IngestJob) -> None:
         with self._writer.access(), self._db:
@@ -196,7 +196,7 @@ class Manifest:
     def check_cancelled(self, run_id: str) -> None:
         with self._writer.access():
             if (
-                self.interrupted.is_set()
+                self._running.get(run_id, self.interrupted).is_set()
                 or self._db.execute(
                     "SELECT 1 FROM jobs WHERE run_id = ? AND status = 'cancelled'",
                     (run_id,),

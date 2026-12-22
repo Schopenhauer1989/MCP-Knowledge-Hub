@@ -95,9 +95,7 @@ class RouteProgress(Contract):
     maximum: float | None = None
 
     @model_serializer(mode="wrap")
-    def include_distribution(
-        self, serialize: SerializerFunctionWrapHandler
-    ) -> dict[str, object]:
+    def include_distribution(self, serialize: SerializerFunctionWrapHandler):
         fields = serialize(self)
         fields.update(minimum=self.minimum, median=self.median, maximum=self.maximum)
         return fields
