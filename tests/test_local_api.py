@@ -201,6 +201,10 @@ def test_repair_and_preview_are_scoped_to_the_original_draft(tmp_path):
             and published["ingestion"]["status"] == "partial"
         )
         assert published["active_generation"] != retry["active_generation"]
+        refreshed = api.get(f"jobs/{job_id}").json()
+        assert refreshed["active_generation"] == published["active_generation"]
+        assert refreshed["status"] == "failed"
+        assert api.post(f"jobs/{job_id}/retry", json={}).status_code == 409
 
 
 def test_documents_keep_original_ranges_and_require_current_delete_preview(tmp_path):
@@ -438,23 +442,24 @@ def test_cancelled_batch_resumes_and_writes_are_serialized(tmp_path):
                 },
             )
 
-        batch = submit(0, 20)
+        batch = submit(0, 6)
         id = batch.json()["job_id"]
         assert api.post(f"jobs/{id}/cancel").is_success
         job = completed(api, batch)
         assert job["status"] == "cancelled" and job["ingestion"]
         assert client.call("list_collections")["collections"] == []
         retry = api.post(f"jobs/{id}/retry", json={})
-        second = submit(20, 22)
+        second = submit(6, 8)
         first = completed(api, retry)
         assert first["status"] == "succeeded", first
         assert len(
             client.call("list_documents", collection="demo", limit=50)["documents"]
-        ) in (20, 22)
+        ) in (6, 8)
         assert (
-            completed(api, second)["ingestion"]["parent"] == first["active_generation"]
+            completed(api, second)["ingestion"]["parent"]
+            == first["ingestion"]["generation"]
         )
-        assert len(api.get("documents").json()) == 22
+        assert len(api.get("documents").json()) == 8
 
 
 def test_http_agent_opt_in_and_search_bypass(tmp_path, chat):

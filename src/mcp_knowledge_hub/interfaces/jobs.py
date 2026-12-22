@@ -3,6 +3,7 @@ from collections.abc import Callable
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 from shutil import rmtree
+from tempfile import NamedTemporaryFile
 from threading import BoundedSemaphore, Event
 from typing import Literal
 from uuid import uuid4
@@ -96,7 +97,7 @@ class Jobs:
         self.slots = BoundedSemaphore(16)
         self.worker = ThreadPoolExecutor(max_workers=1)
         self.reports: dict[str, tuple[str, Report]] = {}
-        self.records: dict[str, Job] = {}
+        self.records: dict[str, tuple[str, Job]] = {}
 
     def allowed(self):
         live = current_policy(PROFILE, self.config).retrieval.allowed_collections
@@ -118,14 +119,23 @@ class Jobs:
     def get(self, id: str):
         if id not in self.records:
             raise HTTPException(404, "JOB_NOT_FOUND")
-        job = self.records[id]
-        if job.ingestion:
-            self.authorize(job.ingestion.collection_id)
-        return job
+        collection, job = self.records[id]
+        self.authorize(collection)
+        snapshot = self.workspace.manifest.active_snapshot(collection)
+        return job.model_copy(
+            update={
+                "active_generation": snapshot.build.generation if snapshot else None
+            }
+        )
 
     def draft(self, id: str):
         job = self.get(id)
         if not job.ingestion or job.status not in ("failed", "cancelled"):
+            raise JobError
+        if (
+            job.ingestion.parent != job.active_generation
+            or self.workspace.manifest.job(job.ingestion.run_id) != job.ingestion
+        ):
             raise JobError
         return job.ingestion
 
@@ -134,13 +144,12 @@ class Jobs:
         return self.registry.ingestion(self.workspace).preview(draft.run_id)
 
     def submit(self, batch: Import | Retry | Publish, id: str = ""):
-        draft = None if isinstance(batch, Import) else self.draft(id)
-        collection = (
-            batch.collection
-            if isinstance(batch, Import)
-            else self.draft(id).collection_id
-        )
-        self.authorize(collection)
+        if isinstance(batch, Import):
+            draft = None
+            collection = batch.collection
+        else:
+            draft = self.draft(id)
+            collection = draft.collection_id
         if (
             isinstance(batch, Publish)
             and batch.confirmation != self.preview(id).confirmation
@@ -184,13 +193,16 @@ class Jobs:
                             for d in draft.documents
                         ):
                             raise JobError
-                        path = directory / batch.file.name
-                        path.unlink()
-                        batch.file.save(directory)
+                        with NamedTemporaryFile(
+                            dir=directory, delete_on_close=False
+                        ) as replacement:
+                            replacement.write(
+                                b64decode(batch.file.content_base64, validate=True)
+                            )
+                            replacement.close()
+                            Path(replacement.name).replace(directory / batch.file.name)
                     result = service.resume(run_id, retry=batch.document_id)
             job.ingestion = result
-            snapshot = manifest.active_snapshot(result.collection_id)
-            job.active_generation = snapshot.build.generation if snapshot else None
             job.error_code = result.error.code if result.error else None
             if result.status in ("partial", "published"):
                 job.status = "succeeded"
@@ -207,13 +219,16 @@ class Jobs:
         if not self.slots.acquire(False):
             raise HTTPException(429, "CORE_BUSY")
         job = Job(job_id=uuid4().hex)
-        self.records[job.job_id] = job
+        self.records[job.job_id] = collection, job
 
         def run():
             try:
                 self.authorize(collection)
                 job.status = "running"
                 operation(job)
+            except PermissionError:
+                job.error_code = "ACCESS_DENIED"
+                job.status = "failed"
             except JobCancelled:
                 job.error_code = "CANCELLED"
                 job.status = "cancelled"
