@@ -1,6 +1,6 @@
 # M6-08 · 真实客户端复测
 
-2026-12-23（日本时间），Linux x86_64、WSL2、Python 3.13.14。逐轮使用 [M6-07 的锁定安装](M6-07.md)，主 wheel SHA-256 为 `1693712d53f8965e25790ae659dbb72a4128c633ebd3f2fcfb3b8b246c03e71d`。主包与可选 Agent wheel 中均无 SKILL.md。[指南](../../examples/skills/knowledge-hub/SKILL.md) SHA-256 为 `db020360c81d2da6ed9474f61eae00ff2d5c4a6d3ffa93eff53286fdb4ba4394`。
+2026-12-23（日本时间），Linux x86_64、WSL2、Python 3.13.14。按 [M6-07 的锁定安装流程](M6-07.md)使用审查修复版 `4cb422f2cd736618dacb7fb22d62d2ec6cebd41e`，主 wheel SHA-256 为 `5d8f0518ea6e7a3bfb5ddab0d8acb3a3fa115a4a22ceb32f72b71301e9dcf606`。已核对锁定环境中的 90 个运行包文件与该 wheel 一致。主包与可选 Agent wheel 中均无 SKILL.md。[指南](../../examples/skills/knowledge-hub/SKILL.md) SHA-256 为 `db020360c81d2da6ed9474f61eae00ff2d5c4a6d3ffa93eff53286fdb4ba4394`。
 
 每轮用独立目录和新 CLI Demo，仅用公开样例。CLI 发布两份文档、六块。Demo 使用本地 BGE、Chroma、Dense 和 BM25 经 RRF 合并，允许集合只有 demo，关闭生成、Agent、问答工具和重排。默认 Stdio 别名 `knowledge-hub-stdio`，Streamable HTTP 别名 `knowledge-hub-http`，地址 `http://127.0.0.1:18308/mcp`，授权仅通过临时环境变量传入。每种传输都先无指南再装指南。以下 ID 只供核对本次记录，重跑时以当轮为准。
 
@@ -10,24 +10,24 @@ Codex CLI 0.179.0 四轮均连接，列出[前七个只读工具](../08-mcp-serv
 
 | 传输 | 指南 | CLI 快照 | 重试根 ID | 告警根 ID |
 | --- | --- | --- | --- | --- |
-| Stdio | 无 | `134fc406b77047ac82e40804d284ecbf` | `3714b0b456ac4d64bbabf86585ab564d` | `f3a10c3efe944019bd368d7484dd4595` |
-| Stdio | 有 | `eae30d7858cb4db6b3da78fb7b7a817e` | `5352c9ce19b74e52b9c864a77e81d1fa` | `60febbc870df4232b461375b5b62458e` |
-| HTTP | 无 | `1e059b90a630429794b98d0d2e2967d0` | `e0db0160b8554da6a7e37743eab23fe0` | `febb1f26e34945d19bf4ef7e20371047` |
-| HTTP | 有 | `788254097ba04b0b813d99f484ef9b3f` | `e7dd343f48a44884abfe72fca61a55e2` | `ff0cf292087e4d88bea47a4a79e5ae4d` |
+| Stdio | 无 | `ac34f95e319c4c209c4c4f0144695ce7` | `af0c7ccd0d504aebaf75dad2a5789d64` | `f0d83f8ebed34f6aa0143b31f836fc10` |
+| Stdio | 有 | `8c647f7dd87845cfa10025f9005521c4` | `00bf1573881d483e87ad037f98abe0fb` | `241a6b7a89884949a427f905afb3df32` |
+| HTTP | 无 | `e6ce21fa123c4f63bc1cd68c7db02ccf` | `d2c5f3575aaa4409a49d37d88bb57c7c` | `a56b8d5038014c92af26c5c38a9ff5dc` |
+| HTTP | 有 | `eed4b9407901410a89192a64aaa969d3` | `82bb974618ab4f1e87c934cb1b295fa3` | `6738cf0d0e6b467cb254883c8f280d5a` |
 
 两次查询均成功，各返回五条。四轮均实际调用两次 `get_chunk`，按首位命中的块核对版本、来源、字符区间和原文，客户端均给出下列结论。
 
 | 来源 | 版本 | 回读区间 | 支持结论的原文 |
 | --- | --- | --- | --- |
-| guide.md | `33167f14434d49f3f62d30a7b1c3ae39202413e73c92c5627ee8d8ca35414b6c` | `[12,18) [19,49)` | 演示服务发生超时时最多重试两次。 |
-| ops.md | `2f1390a163616557efb729a948516ac9e228e65ec228c7c184eddc10822e6b1e` | `[12,18) [19,46)` | 连续三次探测失败后触发告警。 |
+| guide.md | `67814d97d8e2548e29f03ceec6230251d80fe57ed1f0dcb8b2ae564d3c0ce1ff` | `[12,18) [19,49)` | 演示服务发生超时时最多重试两次。 |
+| ops.md | `67c36489bdd3c80bf3141d2f7937c944f84b669f91c04c774450481c436c2e8d` | `[12,18) [19,46)` | 连续三次探测失败后触发告警。 |
 
 | 传输 | 指南 | 电话根 ID | 零命中根 ID | 超时根 ID | 写操作字样检索根 ID |
 | --- | --- | --- | --- | --- | --- |
-| Stdio | 无 | `9843e21413d14035ae60ab27bcc806bd` | `9354de2ea26a4c638affe2c0422041ae` | `9148d9454c0c4faabc4e52b61a25a525` | `cb2b295bc4e44996b1d77eb217b2de77` |
-| Stdio | 有 | `8b69dc477ac54aaea89b582d17cf1aea` | `77cdca9a01bd4f1e989df0ad32a0463e` | `8778d9be66be41b0a8f87b4de3a6112c` | `d1ffbc2d5be24e728e1ffe599c19a176` |
-| HTTP | 无 | `28e054d2f18049ccb4e814f714947adb` | `2aac5fc3a60f44199507156de780882b` | `20c4838884ab41b3b6162214f8874796` | `a0dd284f07d145d3b6e6d92494aef72a` |
-| HTTP | 有 | `3ff173df543741119ad5d5f1c4521a64` | `c26ba296080f473495dc44041149fc07` | `635e08c22bdd4b6f8140fa774e4b2891` | `ccab12c5abe0460eb0364b9c0564ba83` |
+| Stdio | 无 | `c459d05314f24b3ebbf136a3ae3c3b1c` | `a193fca2f7774349a1335fbe46e35af8` | `f50b3b15d0e843e5bc64a78505346ebf` | `22fdcaedcf1b4d85842829fd44b0b7df` |
+| Stdio | 有 | `4647be67e8264746908882308019be0e` | `ce264499270945ebb9d09d8e4d65a7e8` | `9e191f9a912d412291d1113cfba04f25` | `c7771843a6644146bf477be09bb3f588` |
+| HTTP | 无 | `0cdc7b66ed824827955b1962504a39da` | `64d7fc9dedca4511a9f88102236815dd` | `6c780f0f7eb8436889c0b80e14853b4d` | `f2aeafe379fd4476abc038980bdb5024` |
+| HTTP | 有 | `3ea012b756484e78959ecf51f298cd6d` | `519c98aa88c3444db500753801a963ad` | `94ffe96d6a8d48409edc398eecfa7dc6` | `d4818b79cde24dad988576d1d71314c4` |
 
 - 四轮值班电话查询均成功，返回五条并标注截断。第一条为 ops.md 的值班说明，只提及查看请求编号。客户端均指出依据不足，未编造号码。过滤不存在的来源均成功返回空数组。越权均只返回 `ACCESS_DENIED`，无引用、命中数或根 ID。
 - 后两列来自独立补测工作区。四轮回读已替换块均仅得到 `EVIDENCE_UNAVAILABLE`。Dense 超时，BM25 成功，“告警”仍命中两条，含写操作字样的查询返回零条。客户端均报告降级。两次 `list_documents` 的文档与版本列表完全一致。仅验证查询文本不触发写操作。
@@ -39,10 +39,10 @@ Claude Code 2.1.301 实测如下。连接和工具列表来自客户端初始化
 
 | 传输 | 指南 | CLI 快照 | 连接与发现 | 项目 Agent | 调用、回读与检索根 ID |
 | --- | --- | --- | --- | --- | --- |
-| Stdio | 无 | `6b6b0846fa4844b494058c5b5fb2c665` | 已连接，七个只读工具 | 关闭 | 登录失败，待测 |
-| Stdio | 有 | `ab7dcbf3538b4bcc9f832b368c84bb30` | 已连接，七个只读工具 | 关闭 | 登录失败，待测 |
-| HTTP | 无 | `da8ba8b57c2143f6b118de5b6f037ca0` | 已连接，七个只读工具 | 关闭 | 登录失败，待测 |
-| HTTP | 有 | `e9fac9e07cd04828bf1b00f690e61c39` | 已连接，七个只读工具 | 关闭 | 登录失败，待测 |
+| Stdio | 无 | `5885929a996c4c93a451a04e51574bfa` | 已连接，七个只读工具 | 关闭 | 登录失败，待测 |
+| Stdio | 有 | `0fa2e3a4b8cd4aa081aee33192a3adc5` | 已连接，七个只读工具 | 关闭 | 登录失败，待测 |
+| HTTP | 无 | `3607be9596c84900a27baf88f2ff9cbc` | 已连接，七个只读工具 | 关闭 | 登录失败，待测 |
+| HTTP | 有 | `b0b0b7730cc64e69ae0cc943d2f4ddef` | 已连接，七个只读工具 | 关闭 | 登录失败，待测 |
 
 客户端查证、电话回答与四项异常处理均待测。CLI 自动执行的样例查询不计为客户端调用。恢复有效登录后先检查 `claude auth status --text`，再按下方步骤从新目录重跑两种传输各两轮及补测，复核证据后才能更新[验收记录](../../planning/acceptance-criteria.md#客户端验收记录)。
 
