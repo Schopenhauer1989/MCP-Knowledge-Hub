@@ -17,7 +17,7 @@ def write_cases(rows):
 
 
 @pytest.fixture
-def experiment(cli, stub_cross_encoder):
+def experiment(cli):
     path = Path("config.yaml")
     data = yaml.safe_load(path.read_text())
     module = yaml.safe_load((EXAMPLES / "rerank.yaml").read_text())
@@ -64,11 +64,8 @@ def experiment(cli, stub_cross_encoder):
 
 def test_batch_scores_only_retained_hits_and_visible_evidence(cli, experiment):
     retrieval, _ = experiment
-    path = Path("config.yaml")
-    data = yaml.safe_load(path.read_text())
     retrieval["context"]["max_tokens"] = 3
-    data["retrieval"] = retrieval
-    path.write_text(yaml.safe_dump(data))
+    configure(retrieval)
     report = cli(*ARGS)
     assert report["cutoffs"] == {"dense": 30, "bm25": 30, "fusion": 2, "context": 1}
     assert report["max_tokens"] == 3
@@ -332,3 +329,19 @@ def test_strict_degradation_and_missing_labels_explain_quality_exclusions(
     }
     assert report["metrics"][HIT]["n_valid"] == 1
     assert report["metrics"]["custom.request.latency_p99_ms"]["n_valid"] == 3
+
+
+def test_baseline_cannot_reintroduce_failed_scores_or_hide_budget_edits(
+    cli, experiment
+):
+    _, rows = experiment
+    write_cases(rows[:1])
+    report = baseline(cli)
+    row = report["cases"]["better"]
+    row["status"] = "error"
+    Path("base.json").write_text(json.dumps(report))
+    assert cli(*ARGS, *BASELINE, status=2)["error"] == "invalid baseline"
+    row["status"] = "success"
+    report["max_tokens"] = 1000
+    Path("base.json").write_text(json.dumps(report))
+    assert cli(*ARGS, *BASELINE, status=2)["error"] == "invalid baseline"

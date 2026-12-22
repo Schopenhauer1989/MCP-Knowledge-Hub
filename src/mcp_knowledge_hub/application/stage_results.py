@@ -28,9 +28,14 @@ def retained_stages(trace: Trace) -> dict[str, StageResult]:
         if event.kind != "success":
             continue
         if route := event.dense or event.bm25:
-            hits = tuple(_ranked(refs[h.chunk_id]) for h in route.hits)
+            route_refs = event.references or {}
+            if any(h.chunk_id not in route_refs for h in route.hits):
+                raise ValueError("missing route reference")
+            hits = tuple(_ranked(route_refs[h.chunk_id]) for h in route.hits)
         elif event.fusion is not None or event.rerank:
             ranked = event.rerank.hits if event.rerank else event.fusion or ()
+            if any(h.chunk_id not in refs for h in ranked if h.drop_reason is None):
+                raise ValueError("missing candidate reference")
             hits = tuple(
                 _ranked(refs[h.chunk_id]) for h in ranked if h.drop_reason is None
             )

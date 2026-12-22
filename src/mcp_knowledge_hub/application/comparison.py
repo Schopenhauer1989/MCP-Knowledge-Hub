@@ -1,3 +1,5 @@
+import json
+from hashlib import sha256
 from statistics import fmean
 from typing import Annotated, Literal, Self
 
@@ -7,9 +9,16 @@ from ..contracts.base import Contract, decode_json
 from ..contracts.dataset import DatasetIssue
 from ..contracts.evaluation import MetricResult, StageResult
 from ..observability.redaction import identifier
+from .evaluation import percentile_99
 
 TraceId = Annotated[str, Field(pattern="^[a-f0-9]{32}$")]
 Fingerprint = Annotated[str, Field(pattern="^[a-f0-9]{64}$")]
+
+
+def fingerprint(value: object) -> str:
+    return sha256(
+        json.dumps(value, sort_keys=True, separators=(",", ":")).encode()
+    ).hexdigest()
 
 
 class Attempt(Contract):
@@ -61,6 +70,12 @@ class Report(Contract):
             or identifier(self.variant_id) != self.variant_id
         ):
             raise ValueError("inconsistent batch")
+        if self.settings.get("retrieval.context.max_tokens") != fingerprint(
+            self.max_tokens
+        ) or self.settings.get("evaluation.evidence_threshold") != fingerprint(
+            self.evidence_threshold
+        ):
+            raise ValueError("inconsistent settings")
         if not self.quality_exclusions.keys() <= self.cases.keys():
             raise ValueError("invalid exclusion")
         for key, row in self.cases.items():
@@ -70,10 +85,25 @@ class Report(Contract):
                 or row.attempts[-1].trace_id != row.trace_id
             ):
                 raise ValueError("inconsistent attempt")
+        valid = {
+            key
+            for key, row in self.cases.items()
+            if row.status in ("success", "degraded")
+        }
         for metric in self.metrics.values():
             if (
                 metric.unit not in ("ratio", "ms", "count")
-                or not metric.case_values.keys() <= self.cases.keys()
+                or not metric.case_values.keys() <= valid
+                or (
+                    metric.unit == "ratio"
+                    and not self.quality_exclusions.keys().isdisjoint(
+                        metric.case_values
+                    )
+                )
+                or any(
+                    value < 0 or (metric.unit == "ratio" and value > 1)
+                    for value in metric.case_values.values()
+                )
             ):
                 raise ValueError("invalid metric")
             if metric.unit != "count" and len(metric.case_values) != metric.n_valid:
@@ -102,7 +132,13 @@ def _compare_metric(before: Report, after: Report, key: str, eligible: set[str])
     )
     left, right = before.metrics.get(key, missing), after.metrics.get(key, missing)
     a, b = left.case_values, right.case_values
-    common = a.keys() & b.keys() & eligible
+    compatible = not (key in before.metrics and key in after.metrics) or (
+        left.unit,
+        left.higher_is_better,
+        left.stage,
+        left.conditions,
+    ) == (right.unit, right.higher_is_better, right.stage, right.conditions)
+    common = a.keys() & b.keys() & eligible if compatible else set()
     scale = 100 if right.unit == "ratio" else 1
     cases: list[dict] = []
     for case in sorted(common):
@@ -129,7 +165,7 @@ def _compare_metric(before: Report, after: Report, key: str, eligible: set[str])
             return None
         values = [metric.case_values[c] for c in common]
         return (
-            sorted(values)[(99 * len(values) - 1) // 100]
+            percentile_99(values)
             if key == "custom.request.latency_p99_ms"
             else fmean(values)
         )
@@ -137,6 +173,7 @@ def _compare_metric(before: Report, after: Report, key: str, eligible: set[str])
     old, new = aggregate(left), aggregate(right)
     order = ["regression", "improvement", "unchanged"]
     return dict(
+        incompatible=None if compatible else "metric_conditions",
         baseline_reason=identifier(left.reason) if left.reason else None,
         current_reason=right.reason,
         baseline_valid=left.n_valid,
@@ -181,6 +218,7 @@ def compare(before: Report, after: Report, variable: str | None):
         if reasons:
             excluded[key] = reasons
     eligible = shared - excluded.keys() if not incompatible else set()
+    schemas = before.metrics | after.metrics
     return dict(
         baseline_only=sorted(before.cases.keys() - after.cases.keys()),
         current_only=sorted(after.cases.keys() - before.cases.keys()),
@@ -201,10 +239,7 @@ def compare(before: Report, after: Report, variable: str | None):
         ),
         metrics={
             key: _compare_metric(before, after, key, eligible)
-            for key in sorted(before.metrics.keys() | after.metrics.keys())
-            if (
-                after.metrics[key] if key in after.metrics else before.metrics[key]
-            ).unit
-            != "count"
+            for key in sorted(schemas)
+            if schemas[key].unit != "count"
         },
     )

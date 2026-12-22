@@ -1,15 +1,13 @@
 import asyncio
-import json
 import subprocess
 from dataclasses import replace
 from functools import partial
-from hashlib import sha256
 from pathlib import Path
 from uuid import uuid4
 
 from ..application.catalog import Catalog
-from ..application.comparison import Attempt, CaseResult, Report
-from ..application.dataset import load_dataset
+from ..application.comparison import Attempt, CaseResult, Report, fingerprint
+from ..application.dataset import Case, load_dataset
 from ..application.retrieval import pin_snapshot
 from ..application.stage_results import retained_stages
 from ..contracts.evaluation import (
@@ -18,17 +16,14 @@ from ..contracts.evaluation import (
     LatencyConditions,
 )
 from ..contracts.execution import ContractError, PipelineLink
+from ..contracts.storage import Snapshot
+from ..infrastructure.workspace import Workspace
 from ..observability.events import Subscriber, read_trace
 from ..observability.redaction import identifier
 from .evaluation import evaluate
 from .registry import Registry
 from .schema import Config
-
-
-def _digest(value: object) -> str:
-    return sha256(
-        json.dumps(value, sort_keys=True, separators=(",", ":")).encode()
-    ).hexdigest()
+from .sources import ConfigError
 
 
 def _settings(value: object, path: str = "") -> dict[str, str]:
@@ -37,11 +32,11 @@ def _settings(value: object, path: str = "") -> dict[str, str]:
     elif isinstance(value, list) and value:
         items = enumerate(value)
     else:
-        return {path: _digest(value)}
+        return {path: fingerprint(value)}
     leaves = {}
     for name, item in items:
         if not path and name not in ("retrieval", "evaluation", "active"):
-            leaves[name] = _digest(item)
+            leaves[name] = fingerprint(item)
         else:
             leaves.update(_settings(item, f"{path}.{name}" if path else str(name)))
     return leaves
@@ -57,6 +52,49 @@ def _revision() -> str | None:
         ).strip()
     except (OSError, subprocess.CalledProcessError):
         return None
+
+
+def _retrieve(
+    case: Case,
+    registry: Registry,
+    workspace: Workspace,
+    snapshot: Snapshot,
+    subscribers: tuple[Subscriber, ...],
+    run: str,
+    variant_id: str,
+    retry: bool,
+):
+    collection = snapshot.build.collection_id
+    attempts = []
+    while True:
+        attempt = len(attempts) + 1
+        pipeline = PipelineLink(
+            run_id=run,
+            parent_run_id=run,
+            variant_id=variant_id,
+            attempt=attempt,
+        )
+        result = case.retrieve(
+            partial(
+                registry.search,
+                workspace,
+                subscribers=subscribers,
+                pipeline=pipeline,
+                pinned=snapshot,
+            ),
+            collection,
+        )
+        reason = result.code if isinstance(result, ContractError) else None
+        attempts.append(
+            Attempt(attempt=attempt, trace_id=result.trace_id, reason=reason)
+        )
+        if (
+            not retry
+            or attempt == 2
+            or not isinstance(result, ContractError)
+            or not result.retryable
+        ):
+            return result, tuple(attempts)
 
 
 def benchmark(
@@ -77,9 +115,11 @@ def benchmark(
         variable not in settings
         or not variable.startswith(("retrieval.", "active.", "evaluation."))
     ):
-        raise ValueError("unknown variable")
+        raise ConfigError(
+            "variable", "expected a retrieval, evaluation or active setting"
+        )
     if not config.features.observability:
-        raise ValueError("trace required")
+        raise ConfigError("features.observability", "evaluate requires traces")
     cases = {}
     exclusions = {}
     samples = []
@@ -94,7 +134,7 @@ def benchmark(
         )
         versions = {m.document.source_key: catalog.version(m) for m in snapshot.members}
         if len(versions) != len(snapshot.members):
-            raise ValueError("ambiguous source")
+            raise ConfigError("dataset", "ambiguous source paths")
         dataset = load_dataset(
             path,
             versions=versions,
@@ -103,54 +143,30 @@ def benchmark(
         )
         for case in dataset.cases:
             key = identifier(case.id)
-            attempts = []
-            while True:
-                attempt = len(attempts) + 1
-                pipeline = PipelineLink(
-                    run_id=run,
-                    parent_run_id=run,
-                    variant_id=variant_id,
-                    attempt=attempt,
-                )
-                result = case.retrieve(
-                    partial(
-                        registry.search,
-                        workspace,
-                        subscribers=subscribers,
-                        pipeline=pipeline,
-                        pinned=snapshot,
-                    ),
-                    collection,
-                )
-                reason = result.code if isinstance(result, ContractError) else None
-                attempts.append(
-                    Attempt(attempt=attempt, trace_id=result.trace_id, reason=reason)
-                )
-                if (
-                    not retry
-                    or attempt == 2
-                    or not isinstance(result, ContractError)
-                    or not result.retryable
-                ):
-                    break
+            result, attempts = _retrieve(
+                case, registry, workspace, snapshot, subscribers, run, variant_id, retry
+            )
+            reason = attempts[-1].reason
             trace = read_trace(config.workspace, result.trace_id)
-            if not trace.events:
+            if (
+                not trace.events
+                or trace.events[-1].stage != "root"
+                or trace.events[-1].duration_ms is None
+            ):
                 raise ValueError("trace unavailable")
             if not reason:
                 reason = next((e.error.code for e in trace.events if e.error), None)
             stages = retained_stages(trace)
+            if isinstance(result, ContractError):
+                status = "timeout" if reason == "TIMEOUT" else "error"
+            else:
+                status = "degraded" if result.status == "degraded" else "success"
             sample = EvaluationSample(
                 case_id=key,
                 query=case.query,
                 annotation=case.annotation,
                 stages=stages,
-                status="timeout"
-                if isinstance(result, ContractError) and reason == "TIMEOUT"
-                else "error"
-                if isinstance(result, ContractError)
-                else "degraded"
-                if result.status == "degraded"
-                else "success",
+                status=status,
                 latency_ms=trace.events[-1].duration_ms,
             )
             if isinstance(result, ContractError):
@@ -161,13 +177,13 @@ def benchmark(
                 exclusions[key] = "unanswerable"
             samples.append(sample)
             cases[key] = CaseResult(
-                request=_digest(
+                request=fingerprint(
                     [case.query, case.user_filters.model_dump(mode="json")]
                 ),
-                annotation=_digest(case.annotation.model_dump(mode="json")),
+                annotation=fingerprint(case.annotation.model_dump(mode="json")),
                 status=sample.status,
                 reason=reason,
-                attempts=tuple(attempts),
+                attempts=attempts,
                 trace_id=result.trace_id,
                 stages=stages,
                 tokens_used=0
@@ -185,7 +201,7 @@ def benchmark(
         snapshot_id=snapshot.build.generation,
         issues=dataset.issues,
         samples=tuple(samples),
-        conditions=LatencyConditions(warmup=0, concurrency=1),
+        conditions=LatencyConditions(cache="no_query_cache", warmup=0, concurrency=1),
     )
     metrics = asyncio.run(evaluate(batch, config.evaluation))
     cutoffs = {route.provider: route.top_k for route in policy.routes}
@@ -194,19 +210,20 @@ def benchmark(
     if policy.reranker.enabled:
         cutoffs["rerank"] = policy.reranker.top_k
     cutoffs["context"] = policy.context.top_k
+    issues = {i.line: i for i in dataset.issues}
     return Report(
         run_id=run,
         variant_id=variant_id,
-        total=len(samples) + len({i.line for i in dataset.issues}),
+        total=len(samples) + len(issues),
         issues=tuple(
             replace(
                 i,
                 case_id=identifier(i.case_id) if i.case_id else None,
                 reason="invalid_fields" if ":" in i.reason else i.reason,
             )
-            for i in {i.line: i for i in dataset.issues}.values()
+            for i in issues.values()
         ),
-        settings=settings | {"retry": _digest(retry)},
+        settings=settings | {"retry": fingerprint(retry)},
         metric_version="custom-1",
         dataset_hash=batch.dataset_hash,
         snapshot_id=batch.snapshot_id,
@@ -215,7 +232,14 @@ def benchmark(
         sparse_fingerprint=snapshot.sparse_fingerprint,
         git_revision=_revision(),
         components={
-            name: _digest(c.model_dump(mode="json"))
+            name: fingerprint(
+                [
+                    c.model_dump(mode="json"),
+                    config.models[c.model_ref].model_dump(mode="json")
+                    if c.model_ref in config.models
+                    else None,
+                ]
+            )
             for name, c in config.components.items()
         },
         config_fingerprint=config.fingerprint,

@@ -1,5 +1,6 @@
 from bisect import bisect_left
 from collections import Counter, defaultdict
+from collections.abc import Collection
 from math import log2
 from statistics import fmean
 
@@ -144,6 +145,10 @@ def _counts(batch: EvaluationBatch) -> dict[str, MetricResult]:
     }
 
 
+def percentile_99(values: Collection[float]) -> float:
+    return sorted(values)[(99 * len(values) - 1) // 100]
+
+
 def _latency(batch: EvaluationBatch) -> MetricResult:
     times = {
         sample.case_id: sample.latency_ms
@@ -159,7 +164,7 @@ def _latency(batch: EvaluationBatch) -> MetricResult:
         higher_is_better=False,
         status="success" if times else "skipped",
         reason=None if times else "no_latency_samples",
-        value=sorted(times.values())[(99 * len(times) - 1) // 100] if times else None,
+        value=percentile_99(times.values()) if times else None,
     )
 
 
