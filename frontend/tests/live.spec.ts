@@ -55,3 +55,55 @@ test("Agent 关闭时从任务恢复已完成的批跑及有效分母",async({pa
   await expect(page.getByRole("row").filter({hasText:"custom.context.document.hit_rate"})).toContainText("100%")
   await expect(page.getByRole("link",{name:"hello"})).toHaveAttribute("href","#/traces/"+report.cases.hello.trace_id)
 })
+
+test("AC17 · Top-K 退化题进入根 Trace，按原始区间回读",async({page,api})=>{
+  const files:Record<string,string>={"day.txt":"Sunlight 🌞", "night.txt":"Moonlight 🌙"}
+  const docs=await upload(page,api,files)
+  const dataset=JSON.stringify({id:"both",query:"light",answerable:true,evidence:docs.map(doc=>({document_version_id:doc.document_version_id,start_char:0,end_char:5}))})
+  const baseline=await run(page,api,dataset,2)
+  const current=await run(page,api,dataset,1)
+  expect(current.snapshot_id).toBe(baseline.snapshot_id)
+  await expect(page.getByLabel("Baseline 报告标识")).toBeVisible()
+  await page.getByLabel("Baseline 报告标识").fill(baseline.run_id)
+  await page.getByRole("button",{name:"对照",exact:true}).click()
+  const metric=page.getByRole("row").filter({hasText:"custom.context.evidence.full_hit_rate"})
+  await expect(metric).toContainText("-100 pp")
+  await metric.getByRole("button").click()
+  const change=page.getByRole("row").filter({hasText:"退化"}).filter({hasText:"both"})
+  const item=current.cases.both
+  await change.getByRole("link",{name:"both"}).click()
+  await expect(page.getByText(item.trace_id,{exact:true})).toBeVisible()
+  for(const [index,hit] of item.stages.dense.hits.entries()){
+    const button=page.getByRole("button",{name:hit.chunks[0].chunk_id.slice(0,10)})
+    const row=page.getByRole("row").filter({has:button})
+    await expect(row).toContainText("#"+(index+1))
+    if(index===1)await expect(row).toContainText("上下文 · Top-K 1")
+    await button.click()
+    const doc=docs.find(d=>d.document_version_id===hit.document_version_id)!
+    await expect(page.getByText(doc.document_version_id,{exact:true})).toBeVisible()
+    const expected=hit.source_ranges.map(r=>Array.from(files[doc.source_key]).slice(r.start,r.end).join("")).join("")
+    await expect(page.getByRole("blockquote")).toHaveText(expected)
+  }
+})
+
+test("对照排除请求改变及未知文档版本，快照冲突不显示零差值",async({page,api})=>{
+  const [doc]=await upload(page,api,{"guide.txt":"hello"})
+  const row={id:"hello",query:"hello",answerable:true,relevant_documents:[doc.document_version_id]}
+  const baseline=await run(page,api,JSON.stringify(row),2)
+  const data=[{...row,query:"changed"},{...row,id:"old",relevant_documents:["missing"]}].map(item=>JSON.stringify(item)).join("\n")
+  await run(page,api,data,1)
+  await page.getByLabel("Baseline 报告标识").fill(baseline.run_id)
+  await page.getByRole("button",{name:"对照",exact:true}).click()
+  await expect(page.getByText("hello · request")).toBeVisible()
+  await expect(page.getByText(/old · invalid · unknown_version/)).toBeVisible()
+  const metric=page.getByRole("row").filter({hasText:"custom.context.document.hit_rate"})
+  await expect(metric.getByRole("cell").nth(2)).toHaveText("—")
+  await metric.getByRole("button").click()
+  await expect(page.getByText("无共同有效样本")).toBeVisible()
+  await upload(page,api,{"other.txt":"world"})
+  await run(page,api,JSON.stringify(row),1)
+  await page.getByLabel("Baseline 报告标识").fill(baseline.run_id)
+  await page.getByRole("button",{name:"对照",exact:true}).click()
+  await expect(page.getByRole("alert")).toContainText("不兼容 · snapshot_id")
+  await expect(metric.getByRole("cell").nth(2)).toHaveText("—")
+})
