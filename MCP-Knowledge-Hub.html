@@ -77,7 +77,7 @@ li:has(>input[type=checkbox]){list-style:none}li>input[type=checkbox]{margin-rig
 <article id="page0" data-name="使用总览"><div class="eyebrow">阅读指南　 /　 README.md</div>
 <h1 id="page0-mcp-knowledge-hub">MCP Knowledge Hub</h1>
 <p><strong>可插拔、可追溯的本地 RAG 框架</strong>　技术规格与开发计划 · v0.1 · 2026-12-18</p>
-<div class="stats"><a href="#page14"><b>17</b>模块规格</a><a href="#page6"><b>57</b>设计决策</a><a href="#page40"><b>18/45</b>任务通过</a><a href="#page4"><b>19</b>验收场景</a></div>
+<div class="stats"><a href="#page14"><b>17</b>模块规格</a><a href="#page6"><b>57</b>设计决策</a><a href="#page40"><b>19/45</b>任务通过</a><a href="#page4"><b>19</b>验收场景</a></div>
 <p>先让使用 Codex 或 Claude Code 的人能在本地文档中找到依据，打开原文核实，再解释为什么检索到了它。项目内的 Agent 可单独关闭，项目外的导航 Skill 可单独安装。</p>
 <p><a href="#page0">离线开发手册</a> 汇集规格、任务进度和公开样例。各阶段的验收范围和实测结果见<a href="#page4">验收矩阵</a>。</p>
 <h2 id="page0-从这里开始">从这里开始</h2>
@@ -1418,14 +1418,14 @@ li:has(>input[type=checkbox]){list-style:none}li>input[type=checkbox]{margin-rig
 <h1 id="page10-m3--可替换与可恢复">M3 · 可替换与可恢复</h1>
 <p><a href="#page2">里程碑目标</a> · <a href="#page0">开发首页</a> · <a href="#page3">并行依赖</a> · <a href="#page4">验收矩阵</a></p>
 <h2 id="page10-m3-01">M3-01</h2>
-<p><strong>扩展 PDF 与 HTML 摄取</strong>　摄取 · 完整首版 · 第 5 批 · 待验证</p>
+<p><strong>扩展 PDF 与 HTML 摄取</strong>　摄取 · 完整首版 · 第 5 批 · <a href="docs/verification/M3-01.md">通过</a></p>
 <p><strong>前置</strong>　<a href="#page8-m1-02">M1-02</a></p>
 <p><strong>输入</strong>　返回带区间与标题路径的 Chunk Set。</p>
 <p><strong>实现</strong>　提取文本 PDF 页码和 HTML 标题块，屏蔽脚本及外部资源。</p>
 <ul>
-<li><input type="checkbox" disabled>交付 四类文档都可进入同一流水线。</li>
-<li><input type="checkbox" disabled>验收 文本 PDF 引用页码正确，图像 PDF 明确提示无文本，HTML 脚本不执行。</li>
-<li><input type="checkbox" disabled>留存可复现的命令、环境、结果与已知限制。</li>
+<li><input type="checkbox" disabled checked>交付 四类文档都可进入同一流水线。</li>
+<li><input type="checkbox" disabled checked>验收 文本 PDF 引用页码正确，图像 PDF 明确提示无文本，HTML 脚本不执行。</li>
+<li><input type="checkbox" disabled checked>留存可复现的命令、环境、结果与已知限制。</li>
 </ul>
 <p><strong>规格</strong>　<a href="#page18">04 · 数据模型与证据坐标</a> · <a href="#page19">05 · 文档摄取与增量同步</a></p>
 <p><strong>决策</strong>　<a href="#page6-r02">R02</a></p>
@@ -3578,7 +3578,7 @@ print(json.dumps(observed, indent=2))
 <tr><td>M2-05</td><td>合并重叠证据与预算</td><td>M2</td><td>首批试用</td><td>检索</td><td>通过</td><td>8</td><td>M2-03 M2-04</td><td>M2-06 M3-05 M4-02</td><td>R12 R13</td><td>docs/04-data-models.md docs/06-retrieval.md</td><td>组合重排、同源区间合并、引用和真实 Token 截断</td><td>分别返回 RetrievalResult 与 ContextResult</td><td>同一来源不重复计数，两个不同来源不丢，截断后的覆盖率按实际范围计算</td><td></td><td>docs/verification/M2-05.md</td></tr>
 <tr><td>M2-06</td><td>接入 Stdio 与共享核心</td><td>M2</td><td>首批试用</td><td>接口</td><td>通过</td><td>9</td><td>M2-05</td><td>M2-07 M5-02 M6-01</td><td>R26 R27 R28 R29 R45</td><td>docs/01-architecture.md docs/08-mcp-server.md</td><td>提供七个只读工具、轻量适配器、共享实例发现与有界回读</td><td>客户端可检索并取回同版本证据</td><td>stdout 无非协议日志，两个进程只初始化一份持久化实例，退出一个后另一个可用</td><td></td><td>docs/verification/M2-06.md</td></tr>
 <tr><td>M2-07</td><td>用 Codex 完成双文档查证</td><td>M2</td><td>首批试用</td><td>集成</td><td>通过</td><td>10</td><td>M2-06</td><td>M6-06</td><td>R30 R54 R56</td><td>docs/08-mcp-server.md docs/15-external-skill.md docs/16-development-roadmap.md</td><td>在干净工作区用 Codex 经 Stdio 运行无指南试用场景</td><td>Codex 实测记录和可复现的失败清单</td><td>项目端关闭生成、重排与 Agent，列集合、查询、回读、核对 Trace 和越权拒绝，未执行项注明待测</td><td></td><td>docs/verification/M2-07.md</td></tr>
-<tr><td>M3-01</td><td>扩展 PDF 与 HTML 摄取</td><td>M3</td><td>完整首版</td><td>摄取</td><td>待验证</td><td>5</td><td>M1-02</td><td>M3-09</td><td>R02</td><td>docs/04-data-models.md docs/05-ingestion.md</td><td>提取文本 PDF 页码和 HTML 标题块，屏蔽脚本及外部资源</td><td>四类文档都可进入同一流水线</td><td>文本 PDF 引用页码正确，图像 PDF 明确提示无文本，HTML 脚本不执行</td><td></td><td></td></tr>
+<tr><td>M3-01</td><td>扩展 PDF 与 HTML 摄取</td><td>M3</td><td>完整首版</td><td>摄取</td><td>通过</td><td>5</td><td>M1-02</td><td>M3-09</td><td>R02</td><td>docs/04-data-models.md docs/05-ingestion.md</td><td>提取文本 PDF 页码和 HTML 标题块，屏蔽脚本及外部资源</td><td>四类文档都可进入同一流水线</td><td>文本 PDF 引用页码正确，图像 PDF 明确提示无文本，HTML 脚本不执行</td><td></td><td>docs/verification/M3-01.md</td></tr>
 <tr><td>M3-02</td><td>适配 OpenAI 与 Azure OpenAI</td><td>M3</td><td>完整首版</td><td>模型</td><td>待开发</td><td>4</td><td>M0-03</td><td>M3-04 M5-03</td><td>R05</td><td>docs/02-configuration.md docs/03-plugin-system.md</td><td>封装身份验证、endpoint、deployment、流事件与错误</td><td>两个配置别名可在同一上层调用间切换</td><td>脱敏 Fixture 验证部署映射、流中断和错误类型，另跑真实服务清单</td><td></td><td></td></tr>
 <tr><td>M3-03</td><td>适配 DeepSeek 与 Ollama</td><td>M3</td><td>完整首版</td><td>模型</td><td>待开发</td><td>4</td><td>M0-03</td><td>M3-05</td><td>R05</td><td>docs/02-configuration.md docs/03-plugin-system.md</td><td>复用兼容协议，隔离本地端点与能力声明</td><td>生成结果满足统一 DTO 和 usage 语义</td><td>不支持能力明确处理，未给 usage 不填零，断连可取消</td><td></td><td></td></tr>
 <tr><td>M3-04</td><td>补齐 Embedding 和 Reranker 替换</td><td>M3</td><td>完整首版</td><td>模型</td><td>待开发</td><td>6</td><td>M3-02 M2-04</td><td>M3-05</td><td>R08</td><td>docs/03-plugin-system.md docs/06-retrieval.md</td><td>接远端 Embedding 与 LLM 重排，校验输入 ID 和返回排列</td><td>两类组件各有两个真实实现可配置</td><td>切换向量空间产生重建提示，缺项、重复、伪造 ID 都有可观察的处理</td><td></td><td></td></tr>
