@@ -127,3 +127,163 @@ test("only the visible Trace list polls, and failed updates can be retried", asy
   await page.getByRole("link", { name: "Traces", exact: true }).click()
   await expect(page.getByRole("link", { name: /trace-6/ })).toBeVisible()
 })
+
+const a = "1".repeat(64)
+const c = "c".repeat(64)
+const ok = { status: "success" }
+const trace_id = "root-search"
+function span(stage: string, start: number, end: number, data: object = {}, pipeline = trace_id) {
+  const id = pipeline + "-" + stage
+  const event = {
+    stage, trace_id, span_id: id, pipeline_trace_id: pipeline,
+    parent_span_id: stage === "root" ? null : "root-search-root",
+  }
+  const timestamp = (ms: number) => new Date(Date.UTC(2026, 11, 22, 8, 0, 0, ms)).toISOString()
+  return [
+    { ...event, event_id: id + "-start", kind: "start", timestamp: timestamp(start) },
+    { ...event, event_id: id + "-end", kind: "success", duration_ms: end - start, timestamp: timestamp(end), ...data },
+  ]
+}
+function ordered(events: ReturnType<typeof span>) {
+  return events.sort((x, y) => x.timestamp.localeCompare(y.timestamp)).map((event, seq) => ({ ...event, seq }))
+}
+const replay = {
+  trace_id, ...ok, first_drop: "rerank",
+  stages: {
+    dense: { ...ok, rank: 2, score: 0.4, reference },
+    bm25: { ...ok, rank: 1, score: 2.4, reference },
+    fusion: { ...ok, rank: 1, score: 0.03252 },
+    rerank: { ...ok, rank: 3, score: 1, reason: "top_k", top_k: 2 },
+    context: { ...ok, rank: null },
+  },
+}
+const leader = { chunk_id: chunk, replay }
+const fixedTrace = {
+  trace_id,
+  events: ordered([
+    ...span("root", 0, 100),
+    ...span("dense", 10, 60, { dense: {
+      candidate_count: 2, minimum: 0.4, median: 0.65, maximum: 0.9,
+      hits: [{ chunk_id: a, rank: 1, score: 0.9 }, { chunk_id: chunk, rank: 2, score: 0.4 }],
+    } }),
+    ...span("bm25", 15, 55, { bm25: {
+      candidate_count: 2, minimum: 1.2, median: 1.8, maximum: 2.4,
+      hits: [{ chunk_id: chunk, rank: 1, score: 2.4 }, { chunk_id: c, rank: 2, score: 1.2 }],
+    } }),
+    ...span("fusion", 65, 70),
+    ...span("rerank", 70, 90),
+    ...span("context", 90, 95),
+  ]),
+  candidates: [leader, {
+    chunk_id: a, replay: { trace_id, ...ok, first_drop: null, stages: {
+      dense: { ...ok, rank: 1, score: 0.9 }, bm25: { ...ok, rank: null, score: null },
+      fusion: { ...ok, rank: 2, score: 0.01639 }, rerank: { ...ok, rank: 2, score: 2 },
+      context: { ...ok, rank: 2 },
+    } },
+  }, {
+    chunk_id: c, replay: { trace_id, ...ok, first_drop: null, stages: {
+      dense: { ...ok, rank: null, score: null }, bm25: { ...ok, rank: 2, score: 1.2 },
+      fusion: { ...ok, rank: 3, score: 0.01613 }, rerank: { ...ok, rank: 1, score: 3 },
+      context: { ...ok, rank: 1 },
+    } },
+  }],
+}
+
+test("the fusion leader falls below the rerank cutoff in overlapping recall spans", async ({ page }) => {
+  await page.route("**/api/v1/traces/root-search", route => route.fulfill({ json: fixedTrace }))
+  await page.goto("/#/traces/root-search")
+  const spans = page.getByRole("region", { name: "时间瀑布" })
+  await expect(spans).toContainText("100 ms")
+  await expect(spans).toContainText(/dense.*\+10 ms.*50 ms/)
+  await expect(spans).toContainText(/BM25.*\+15 ms.*40 ms/)
+  await expect(page.getByRole("region", { name: "分数分布" })).toContainText(/dense.*0.4.*0.65.*0.9/)
+  const row = page.getByRole("row", { name: /bbbbbbbb/ })
+  await expect(row.getByRole("cell")).toHaveText(["#2 0.4", "#1 2.4", "#1 0.03252", "#3 1", "", /重排.*Top-K 2/])
+  await expect(page.getByRole("row", { name: /11111111/ }).getByRole("cell").nth(1)).toBeEmpty()
+})
+
+test("a dropped row reads its original evidence, without switching versions after cleanup or denial", async ({ page }) => {
+  await page.route("**/api/v1/traces/root-search", route => route.fulfill({ json: fixedTrace }))
+  const reads: string[] = []
+  await page.route("**/api/v1/evidence/**", route => {
+    reads.push(decodeURIComponent(new URL(route.request().url()).pathname))
+    if (reads.length === 1) return route.fulfill({ json: evidence })
+    if (reads.length === 2) return route.fulfill({ status: 403, json: { code: "ACCESS_DENIED" } })
+    return route.fulfill({ status: 404, json: { code: "EVIDENCE_UNAVAILABLE" } })
+  })
+  await page.goto("/#/traces/root-search")
+  const row = page.getByRole("row", { name: /bbbbbbbb/ })
+  await row.getByText(/Top-K 2/).click()
+  await expect(page.getByText("match", { exact: true })).toBeVisible()
+  await expect(page.getByText(version, { exact: true })).toBeVisible()
+  await row.getByRole("button").click()
+  await expect(page.getByRole("alert")).toContainText("原文不可用")
+  await expect(page.getByText("match", { exact: true })).toHaveCount(0)
+  await page.getByRole("button", { name: "重试" }).click()
+  await expect.poll(() => reads).toEqual(Array(3).fill("/api/v1/evidence/" + reference.evidence_id))
+  await expect(page.getByRole("alert")).toContainText("原文不可用")
+  await expect(row).toContainText("Top-K 2")
+})
+
+const merged = {
+  ...reference, evidence_id: reference.evidence_id + "," + a + "," + c + ":4",
+  source_ranges: [{ start: 0, end: 4, block_id: "line" }],
+}
+const supplement = {
+  trace_id, events: ordered([
+    ...span("root", 0, 200),
+    ...span("dense", 10, 50, { attempt: 1 }, "first"),
+    ...span("bm25", 100, 140, { attempt: 2 }, "second"),
+    ...span("context", 150, 180, { attempt: 2, context: {
+      max_tokens: 4, top_k: 3, hits: [{
+        rank: 1, chunk_ids: [chunk, a, c], omitted_chunk_ids: [c], reference: merged,
+        truncated: true, reason: "max_tokens", tokens_used: 4,
+      }],
+    } }, "second"),
+  ]),
+  candidates: [
+    { chunk_id: chunk, replay: {
+      ...ok, trace_id: "first", first_drop: null, stages: { dense: { ...ok, rank: 1, score: 0.8, reference } },
+    } },
+    ...[a, chunk, c].map((id, index) => ({
+      chunk_id: id, replay: { ...ok, trace_id: "second", first_drop: id === c ? "context" : null, stages: {
+        bm25: { ...ok, rank: index + 1 },
+        context: { ...ok, rank: id === c ? null : 1, reference: id === c ? null : merged,
+          reason: "max_tokens", max_tokens: 4 },
+      } },
+    })),
+  ],
+}
+
+test("supplemental retrieval keeps separate ranks and reads only the merged visible prefix", async ({ page }) => {
+  await page.route("**/api/v1/traces/root-search", route => route.fulfill({ json: supplement }))
+  const reads: string[] = []
+  await page.route("**/api/v1/evidence/**", route => {
+    reads.push(decodeURIComponent(new URL(route.request().url()).pathname))
+    return route.fulfill({ json: {
+      ...evidence, ...merged, text: "甲🔎乙丙", chunk_ids: [chunk, a, c], truncated: true,
+    } })
+  })
+  await page.goto("/#/traces/root-search")
+  const first = page.getByRole("region", { name: "第 1 轮检索" })
+  const second = page.getByRole("region", { name: "第 2 轮检索" })
+  await expect(first.getByRole("row", { name: /bbbbbbbb/ })).toContainText("#1")
+  await expect(first.getByRole("columnheader", { name: /BM25|重排/ })).toHaveCount(0)
+  await expect(second.getByRole("row", { name: /bbbbbbbb/ })).toContainText("#2")
+  await expect(second.getByRole("row", { name: /cccccccc/ })).toContainText("上下文 · Token 预算 4")
+  await expect(second).toContainText(/重叠合并.*3.*预算截断.*4.*未装入.*cccccccc/)
+  await second.getByRole("button", { name: /上下文引用 #1/ }).click()
+  await expect(second.getByText("甲🔎乙丙")).toBeVisible()
+  await expect(second.getByText("[0, 4)")).toBeVisible()
+  expect(reads).toEqual(["/api/v1/evidence/" + merged.evidence_id])
+})
+
+test("narrow views keep the page within the viewport even with long identifiers", async ({ page }) => {
+  await page.setViewportSize({ width: 360, height: 800 })
+  await page.route("**/api/v1/traces/root-search", route => route.fulfill({ json: fixedTrace }))
+  await page.route("**/api/v1/evidence/**", route => route.fulfill({ json: evidence }))
+  await page.goto("/#/traces/root-search")
+  await page.getByRole("button", { name: /bbbbbbbb/ }).click()
+  await expect(page.getByText("match", { exact: true })).toBeVisible()
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(360)
+})

@@ -85,6 +85,16 @@ paths:
           content:
             application/json:
               schema: {items: {$ref: '#/components/schemas/TraceSummary'}, type: array}
+  /api/v1/evidence/{id}:
+    get:
+      parameters:
+        - {in: path, name: id, required: true, schema: {type: string}}
+      responses:
+        "200":
+          description: Visible evidence
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/ContextItem'}
 components:
   schemas:
     Session:
@@ -128,24 +138,6 @@ components:
         display_schema: { type: object, additionalProperties: true }
         metrics: { type: object, additionalProperties: true }
         trace_id: { type: [string, "null"] }
-    TraceDetail:
-      type: object
-      required: [trace_id, events]
-      properties:
-        trace_id: { type: string }
-        events:
-          type: array
-          items: { $ref: "#/components/schemas/TraceEvent" }
-    TraceEvent:
-      type: object
-      required: [event_id, stage]
-      properties:
-        event_id: { type: string }
-        stage: { type: string }
-        component_id: { type: [string, "null"] }
-        component_version: { type: [string, "null"] }
-        metrics: { type: [object, "null"], additionalProperties: true }
-        display_schema: { type: [object, "null"], additionalProperties: true }
     Collection:
       type: object
       required: [generation, collection]
@@ -257,3 +249,111 @@ components:
         title: {type: string}
     ChunkId: {pattern: '^[a-f0-9]{64}$', type: string}
     ReferenceId: {pattern: '^[a-f0-9]{64}:[a-f0-9]{64}(,[a-f0-9]{64})*(:[1-9][0-9]{0,15})?$', type: string}
+    TraceDetail:
+      type: object
+      required: [trace_id, events, candidates]
+      properties:
+        candidates: {items: {$ref: '#/components/schemas/Row'}, type: array}
+        events: {items: {$ref: '#/components/schemas/TraceEvent'}, type: array}
+        trace_id: {type: string}
+    Row:
+      type: object
+      required: [chunk_id, replay]
+      properties:
+        chunk_id: {type: string}
+        replay: {$ref: '#/components/schemas/CandidateReplay'}
+    CandidateReplay:
+      type: object
+      required: [trace_id, status, stages, first_drop]
+      properties:
+        first_drop: {anyOf: [{type: string}, {type: 'null'}]}
+        stages: {additionalProperties: {$ref: '#/components/schemas/Position'}, type: object}
+        status: {type: string}
+        trace_id: {type: string}
+    Position:
+      type: object
+      required: [status]
+      properties:
+        max_tokens: {anyOf: [{type: integer}, {type: 'null'}]}
+        rank: {anyOf: [{type: integer}, {type: 'null'}]}
+        reason: {anyOf: [{type: string}, {type: 'null'}]}
+        reference: {anyOf: [{$ref: '#/components/schemas/EvidenceReference'}, {type: 'null'}]}
+        score: {anyOf: [{type: number}, {type: 'null'}]}
+        status: {type: string}
+        top_k: {anyOf: [{type: integer}, {type: 'null'}]}
+    EvidenceReference:
+      type: object
+      required: [evidence_id, document_version_id, source_ranges]
+      properties:
+        document_version_id: {$ref: '#/components/schemas/ChunkId'}
+        evidence_id: {$ref: '#/components/schemas/ReferenceId'}
+        source_ranges: {items: {$ref: '#/components/schemas/SourceRange'}, minItems: 1, type: array}
+    TraceEvent:
+      type: object
+      required: [trace_id, event_id, seq, span_id, stage, kind, timestamp]
+      properties:
+        attempt: {anyOf: [{exclusiveMinimum: 0.0, type: integer}, {type: 'null'}]}
+        bm25: {anyOf: [{$ref: '#/components/schemas/RouteProgress'}, {type: 'null'}]}
+        component_id: {anyOf: [{type: string}, {type: 'null'}]}
+        component_version: {anyOf: [{type: string}, {type: 'null'}]}
+        context: {anyOf: [{$ref: '#/components/schemas/ContextProgress'}, {type: 'null'}]}
+        dense: {anyOf: [{$ref: '#/components/schemas/RouteProgress'}, {type: 'null'}]}
+        display_schema: {anyOf: [{additionalProperties: {$ref: '#/components/schemas/FrozenJson'}, type: object}, {type: 'null'}]}
+        duration_ms: {anyOf: [{minimum: 0.0, type: number}, {type: 'null'}]}
+        error: {anyOf: [{$ref: '#/components/schemas/ContractError'}, {type: 'null'}]}
+        event_id: {type: string}
+        incomplete: {default: false, type: boolean}
+        kind: {type: string}
+        metrics: {anyOf: [{additionalProperties: {anyOf: [{type: integer}, {type: number}, {type: boolean}]}, type: object}, {type: 'null'}]}
+        parent_span_id: {anyOf: [{type: string}, {type: 'null'}]}
+        pipeline_trace_id: {anyOf: [{type: string}, {type: 'null'}]}
+        seq: {minimum: 0.0, type: integer}
+        span_id: {type: string}
+        stage: {type: string}
+        timestamp: {format: date-time, type: string}
+        top_k: {anyOf: [{minimum: 0.0, type: integer}, {type: 'null'}]}
+        trace_id: {type: string}
+    RouteProgress:
+      type: object
+      required: [candidate_count, hits]
+      properties:
+        candidate_count: {minimum: 0.0, type: integer}
+        hits: {items: {$ref: '#/components/schemas/RouteHit'}, type: array}
+        maximum: {anyOf: [{type: number}, {type: 'null'}]}
+        median: {anyOf: [{type: number}, {type: 'null'}]}
+        minimum: {anyOf: [{type: number}, {type: 'null'}]}
+    RouteHit:
+      type: object
+      required: [chunk_id, rank, score]
+      properties:
+        chunk_id: {$ref: '#/components/schemas/ChunkId'}
+        rank: {exclusiveMinimum: 0.0, type: integer}
+        score: {type: number}
+    ContextProgress:
+      type: object
+      required: [top_k, max_tokens, hits]
+      properties:
+        hits: {items: {$ref: '#/components/schemas/ContextHit'}, type: array}
+        max_tokens: {exclusiveMinimum: 0.0, type: integer}
+        top_k: {exclusiveMinimum: 0.0, type: integer}
+    ContextHit:
+      type: object
+      required: [chunk_ids]
+      properties:
+        chunk_ids: {items: {$ref: '#/components/schemas/ChunkId'}, minItems: 1, type: array}
+        omitted_chunk_ids: {default: [], items: {$ref: '#/components/schemas/ChunkId'}, type: array}
+        rank: {anyOf: [{exclusiveMinimum: 0.0, type: integer}, {type: 'null'}]}
+        reason: {anyOf: [{enum: [top_k, max_tokens], type: string}, {type: 'null'}]}
+        reference: {anyOf: [{$ref: '#/components/schemas/EvidenceReference'}, {type: 'null'}]}
+        tokens_used: {default: 0, minimum: 0.0, type: integer}
+        truncated: {default: false, type: boolean}
+    FrozenJson: {}
+    ContractError:
+      type: object
+      required: [code, stage, retryable, safe_message, trace_id]
+      properties:
+        code: {type: string}
+        retryable: {type: boolean}
+        safe_message: {type: string}
+        stage: {type: string}
+        trace_id: {type: string}

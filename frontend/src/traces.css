@@ -31,3 +31,70 @@
   white-space: pre-wrap;
 }
 .query + section .warning { color: #a13928; }
+.trace-detail, .trace-attempt {
+  display: grid;
+  gap: var(--gap);
+  grid-template-columns: minmax(0, 1fr);
+}
+.trace-detail h2 > svg { color: var(--accent); }
+.trace-detail h2 { margin-bottom: 14px; }
+.trace-detail > h2, .trace-attempt > h2 { margin: 8px 0 0; }
+.trace-attempt > h2 code { font-weight: 400; }
+.trace-detail p { margin-block: 6px; }
+.span-row {
+  display: grid;
+  align-items: center;
+  gap: 8px;
+  grid-template-columns: minmax(108px, 1fr) 88px 3fr 88px 120px;
+  padding-block: 9px;
+  border-top: 1px solid var(--line);
+  font-size: 13px;
+}
+.span-row span { justify-self: end; color: var(--muted); }
+.timeline {
+  background: #eff2f9;
+  border-radius: 6px;
+  height: 11px;
+  position: relative;
+  overflow: hidden;
+}
+.timeline i {
+  display: block;
+  position: absolute;
+  min-width: 2px;
+  border-radius: inherit;
+  height: 100%;
+  background: #2a9e95;
+}
+.span-row:first-of-type i { background: var(--accent); }
+.distribution, .distribution dl {
+  display: grid;
+  align-items: center;
+  gap: 12px;
+}
+.distribution {
+  border-top: 1px solid var(--line);
+  padding-block: 12px;
+  grid-template-columns: minmax(140px, 1fr) 3fr;
+}
+.distribution dl { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+.distribution dt { font-size: 12px; }
+.distribution dd { font-weight: 550; }
+.rank-table { overflow: auto; }
+.rank-table table { width: 100%; border-collapse: collapse; white-space: nowrap; }
+.rank-table :is(td, th) { text-align: left; padding: 12px 10px; border-bottom: 1px solid var(--line); }
+.rank-table thead { color: var(--muted); font-size: 13px; background: #f5f7fb; }
+.rank-table tbody tr { cursor: pointer; }
+.rank-table tbody tr:is(:hover, [aria-selected="true"]) { background: #f0f4ff; }
+.rank-table button { font-family: monospace; color: var(--accent); padding: 4px 8px; }
+.rank-table small { display: block; color: var(--muted); font-size: 12px; }
+.rank-table td[data-drop="true"], .rank-table .drop { color: #a13928; }
+.rank-table .drop { padding: 4px 8px; background: #fff0eb; border-radius: 6px; }
+.context-group { border-top: 1px solid var(--line); padding-top: 14px; margin-top: 14px; }
+.context-group button { color: var(--accent); }
+.trace-read strong { margin-right: 12px; }
+@media (max-width: 970px) {
+  .span-row { grid-template-columns: 1fr auto auto auto; gap: 6px; font-size: 12px; }
+  .timeline { grid-column: 1 / -1; grid-row: 2; height: 8px; }
+  .distribution { grid-template-columns: 1fr; }
+}

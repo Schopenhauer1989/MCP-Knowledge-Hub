@@ -1,7 +1,7 @@
 import "./style.css"
 import { Traces } from "./Traces"
 import { Playground } from "./Playground"
-import { TraceMetrics } from "./TraceMetrics"
+import { TraceDetail } from "./TraceDetail"
 import { useEffect, useState } from "react"
 import { createRoot } from "react-dom/client"
 import { Boxes, Layers, LayoutDashboard, Monitor, Search, Activity } from "lucide-react"
@@ -36,7 +36,7 @@ function Dashboard() {
       )}</nav>
       <div className="workspace"><Monitor />{session.data.workspace_id}</div>
     </aside>
-    <main>{path === "traces" && id ? <TraceMetrics id={id} /> : route ? <route.page /> : <h1>页面不存在</h1>}</main>
+    <main>{path === "traces" && id ? <TraceDetail key={id} id={id} /> : route ? <route.page /> : <h1>页面不存在</h1>}</main>
   </div>
 }
 
