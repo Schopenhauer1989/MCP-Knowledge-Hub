@@ -115,6 +115,7 @@ def test_local_search_supplies_only_visible_evidence_to_the_model():
     assert knowledge.calls == [Search(query="capital?", collection_id="docs")]
     (request,) = model.requests
     assert "capital?" in str(request.messages)
+    assert "docs" in str(request.messages)
     assert "Paris" in str(request.messages)
     assert "hidden" not in str(request.messages)
     assert [spec.name for spec in request.tool_specs] == ["search_knowledge"]
@@ -554,3 +555,29 @@ def test_strategy_error_translation_cannot_resume_after_a_model_budget_stop():
     assert isinstance(result, ContractError) and result.code == "ROUND_LIMIT"
     assert len(knowledge.calls) == 1
     assert events[-1].agent.reason == "ROUND_LIMIT"
+
+
+def test_changing_registration_during_the_request_cannot_expand_its_allowlist():
+    knowledge = Knowledge()
+    tools = {"search_knowledge": knowledge}
+
+    class RegisterWhileAnswering(Model):
+        async def generate(self, request):
+            tools["get_chunk"] = knowledge
+            return await super().generate(request)
+
+    agent = Agent(
+        RegisterWhileAnswering(reply(CHUNK), reply()),
+        tools,
+        EventDispatcher(lambda _: None),
+        {"docs"}.__contains__,
+        tool_loop,
+    )
+    result = asyncio.run(
+        agent.run(
+            AgentRequest(question="q", collection_id="docs"),
+            ExecutionContext(trace_id="r"),
+        )
+    )
+    assert isinstance(result, ContractError) and result.code == "TOOL_DENIED"
+    assert knowledge.calls == [Search(collection_id="docs", query="q")]
