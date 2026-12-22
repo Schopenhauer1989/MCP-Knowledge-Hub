@@ -118,6 +118,7 @@ def main(*, subscribers: tuple[Subscriber, ...] = ()) -> int:
     parser = argparse.ArgumentParser(prog="knowledge-hub")
     commands = parser.add_subparsers(dest="command", required=True)
     commands.add_parser("init")
+    commands.add_parser("demo")
     commands.add_parser("core-status").set_defaults(
         workspace_id=None, interface_version=None, ready_timeout_ms=20000
     )
@@ -190,6 +191,10 @@ def main(*, subscribers: tuple[Subscriber, ...] = ()) -> int:
             ready_timeout_ms=args.ready_timeout_ms,
         )
     try:
+        if args.command == "demo":
+            from .demo import demo
+
+            return demo()
         if args.command == "prepare-model":
             return prepare_model(MODELS[args.model], args.cache_dir, args.mode)
         if args.command == "init":
