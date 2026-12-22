@@ -1,6 +1,6 @@
 import logging
 import os
-from collections.abc import Mapping
+from collections.abc import Callable, Mapping
 from contextlib import AbstractContextManager
 from datetime import UTC, datetime
 from functools import partial
@@ -13,14 +13,21 @@ from typing import TYPE_CHECKING
 
 from pydantic import ValidationError
 
-from ..contracts import Resources, Stage, StageDescription, StageParams
+from ..contracts import (
+    ExecutionContext,
+    QueryResult,
+    Resources,
+    Stage,
+    StageDescription,
+    StageParams,
+)
 from ..contracts.execution import PipelineLink
 from ..contracts.storage import Snapshot
 from ..core.stages import StageBinding, StageRunner
 from ..infrastructure import ResourcePool
 from ..infrastructure.model_files import BGE_FILES, CROSS_ENCODER, ModelFiles
 from ..infrastructure.workspace import Workspace, open_workspace
-from ..observability import LocalDebug, NoOpTracer, TraceHistory, Tracer
+from ..observability import LocalDebug, NoOpTracer, Span, TraceHistory, Tracer
 from ..observability.events import Subscriber, local_dispatcher
 from .schema import Config, Plugin
 from .sources import ConfigError
@@ -101,10 +108,12 @@ class Registry(AbstractContextManager["Registry"]):
         *,
         environ: Mapping[str, str] | None = None,
         rerank_transport: "httpx.AsyncBaseTransport | None" = None,
+        generation_transport: "httpx.AsyncBaseTransport | None" = None,
         embedding_transport: "httpx.BaseTransport | None" = None,
     ):
         self._env = os.environ if environ is None else environ
         self._rerank_transport = rerank_transport
+        self._generation_transport = generation_transport
         self._embedding_transport = embedding_transport
         self._pool = ResourcePool()
         self._config = config.model_copy(deep=True)
@@ -350,6 +359,54 @@ class Registry(AbstractContextManager["Registry"]):
             frozenset(config.ingestion.cache),
         )
 
+    def ask(
+        self,
+        workspace: Workspace,
+        text: str,
+        collection_id: str,
+        subscribers: tuple[Subscriber, ...] = (),
+        *,
+        filters: dict[str, str] | None = None,
+    ):
+        import asyncio
+
+        from ..application.answer import generate_answer
+        from ..contracts.answer import InsufficientEvidence
+        from . import build_llm
+
+        llm = build_llm(
+            self._config, environ=self._env, transport=self._generation_transport
+        )
+        alias = self._config.active.llm
+        assert alias
+
+        def answer(result: QueryResult, context: ExecutionContext, root: Span):
+            if not result.context:
+                return InsufficientEvidence(trace_id=result.trace_id)
+            return root.run(
+                "generation",
+                lambda _: asyncio.run(
+                    generate_answer(
+                        llm,
+                        alias,
+                        text,
+                        result.context,
+                        context,
+                        timeout_ms=60000,
+                        max_tokens=4096,
+                    )
+                ),
+            )
+
+        return self._retrieve(
+            workspace,
+            text,
+            collection_id,
+            subscribers,
+            filters=filters,
+            finalize=answer,
+        )
+
     def search(
         self,
         workspace: Workspace,
@@ -357,6 +414,37 @@ class Registry(AbstractContextManager["Registry"]):
         collection_id: str,
         subscribers: tuple[Subscriber, ...] = (),
         *,
+        filters: dict[str, str] | None = None,
+        top_k: int | None = None,
+        max_tokens: int | None = None,
+        cancellation: Event | None = None,
+        pipeline: PipelineLink | None = None,
+        pinned: Snapshot | None = None,
+        debug: LocalDebug | None = None,
+    ):
+        return self._retrieve(
+            workspace,
+            text,
+            collection_id,
+            subscribers,
+            filters=filters,
+            top_k=top_k,
+            max_tokens=max_tokens,
+            cancellation=cancellation,
+            pipeline=pipeline,
+            pinned=pinned,
+            debug=debug,
+            finalize=lambda result, _context, _root: result,
+        )
+
+    def _retrieve[T](
+        self,
+        workspace: Workspace,
+        text: str,
+        collection_id: str,
+        subscribers: tuple[Subscriber, ...] = (),
+        *,
+        finalize: Callable[[QueryResult, ExecutionContext, Span], T],
         filters: dict[str, str] | None = None,
         top_k: int | None = None,
         max_tokens: int | None = None,
@@ -422,6 +510,7 @@ class Registry(AbstractContextManager["Registry"]):
                 cancellation,
                 run_id=pipeline.run_id if pipeline else None,
                 pinned=pinned,
+                finalize=finalize,
             )
 
     def runner(self, *, input_fields: set[str]) -> StageRunner:
