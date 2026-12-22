@@ -1,4 +1,5 @@
-from typing import Annotated
+from dataclasses import dataclass
+from typing import Annotated, Literal
 
 from pydantic import AliasChoices, ConfigDict, Field, StrictBool, StrictInt
 
@@ -22,6 +23,10 @@ class ChunkTarget(Contract):
     chunk_id: NonBlank
 
 
+class CandidateLabel(ChunkTarget):
+    relevance: StrictBool | Annotated[StrictInt, Field(ge=0)]
+
+
 class Annotation(Contract):
     answerable: StrictBool
     evidence: tuple[Evidence, ...] = Field(
@@ -29,8 +34,17 @@ class Annotation(Contract):
     )
     relevant_documents: tuple[NonBlank, ...] = ()
     relevant_chunks: tuple[ChunkTarget, ...] = ()
+    candidate_labels: tuple[CandidateLabel, ...] = ()
     tags: tuple[str, ...] = ()
     reference_answer: str | None = None
     manual_filters: FrozenMap[FrozenJson] = Field(
         default_factory=dict, validate_default=True
     )
+
+
+@dataclass(frozen=True)
+class DatasetIssue:
+    line: int
+    case_id: str | None
+    reason: str
+    status: Literal["invalid", "stale", "pending"] = "invalid"
