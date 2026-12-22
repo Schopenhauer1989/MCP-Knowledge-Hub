@@ -58,6 +58,7 @@ def test_remote_vectors_restore_order_and_share_query_space():
         assert not isinstance(docs, ContractError)
         assert [d.values for d in docs] == [(0.6, 0.8), (0, 1), (0.6, 0.8)]
         assert all(d.space.dimension == 2 for d in docs)
+        assert all(d.space.provider == "remote" for d in docs)
         for text, doc in zip(DOCS, docs, strict=True):
             assert encoder.embed_query(text, CTX, expected_space=doc.space) == doc
 

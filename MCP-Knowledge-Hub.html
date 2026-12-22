@@ -2548,6 +2548,12 @@ PYTHON
 <h2 id="page20-rrf-融合">RRF 融合</h2>
 <p>调用 <code>build_fusion(config).fuse(routes, limit)</code> 时，调用方负责固定快照。<code>routes</code> 将路线名映射到该路的候选序列，名称与候选的 <code>route_ranks</code> 和 <code>scores</code> 中的键一致。省略 <code>limit</code> 时使用 <code>retrieval.fusion.top_k</code>，显式传入只能缩小上限。</p>
 <p>融合后的 <code>stage_rank</code> 是新名次，<code>route_ranks</code> 和 <code>scores</code> 保留各路最佳位置及其原始分数。读取 <code>extensions[&quot;rrf&quot;]</code> 中的 <code>contributions</code> 和 <code>score</code> 可复核各路贡献与总分。排序用精确分数判定并列，输出浮点数，避免舍入误差改变并列顺序。</p>
+<h2 id="page20-切换模型">切换模型</h2>
+<p><a href="examples/config/cloud.yaml">cloud 样例</a>提供两个独立开关。远端地址、模型名和维度是<a href="tests/test_remote_retrieval.py">断网示例</a>的占位值。启用前请确认允许发送相应文本，按实际服务替换配置并提供对应凭据。</p>
+<ul>
+<li><code>active.embedding</code> 从 <code>local_index</code> 改为 <code>api</code>，会把检索文本和查询分别发到 <code>endpoint</code> 下的 OpenAI 兼容 <code>/embeddings</code>。设置 <code>dimension</code> 为模型的实际输出维度。响应须回传所选模型名，每个输入对应一个从零起的唯一索引和非零有限向量。端点、模型、修订或维度改变时，先用新配置重新导入整个集合。查询旧快照会提示重建，即使 BM25 可用。</li>
+<li>设置 <code>active.reranker: judge</code> 和 <code>retrieval.reranker.enabled: true</code>，即可把查询与融合候选的 ID 和原文一次发到该实例的 <code>/chat/completions</code>。可同时关闭 <code>features.generation</code> 和 <code>features.agent</code>，无需回答模型凭据。LLM 只返回按相关性降序排列的完整 ID 数组。得分记为空，校验失败报 <code>INVALID_PERMUTATION</code>。切换重排器或回答模型无需重建向量索引。</li>
+</ul>
 <h2 id="page20-本地重排">本地重排</h2>
 <p><a href="examples/check_rerank.py">独立示例</a> 将<a href="examples/rerank.yaml">重排模块</a>与 local Profile 合并。使用 <code>registry.reranker().rerank(query, candidates, texts=..., context=..., parent=...)</code>，传入已排序的候选、同一快照内按 Chunk ID 索引的正文、执行上下文与父 Span。启用重排后，<code>search</code> 自动将同一快照的候选原文送入重排器。回退时查询状态为 <code>degraded</code>，<code>warnings</code> 包含重排错误码。</p>
 <ul>
@@ -2571,7 +2577,7 @@ PYTHON
 <h2 id="page20-可见证据与回读">可见证据与回读</h2>
 <p><code>Registry.search</code> 成功或降级时返回 <code>QueryResult</code>。用 <code>result.retrieval</code> 取得排序后的 <code>RetrievalResult</code>，用 <code>result.context_result</code> 取得含 <code>items</code> 和 <code>tokens_used</code> 的 <code>ContextResult</code>。两者共享 <code>snapshot_id</code> 和根 <code>trace_id</code>。CLI 分别输出 <code>candidates</code>、<code>context</code> 和 <code>tokens_used</code>。</p>
 <p>同版区间通过重叠相连时合为一条证据，取最高排名决定装入顺序，内部按原文顺序展示。<code>chunk_ids</code> 记录合并前的所有贡献者。计算覆盖范围只使用最终的 <code>source_ranges</code>。将 <code>evidence_id</code> 原样传给 <code>read</code>，可复读同一版的可见前缀。</p>
-<p>按 <code>retrieval.context.top_k</code> 和 <code>max_tokens</code> 限制输出。Token 消耗为各条可见原文单独编码后的总和，使用当前 Embedding 分词器，排除模型特殊 Token、增强标题和引用元数据。测试用 fixed-vector 每码点计一个 Token。截断时以可容纳的 Token 结束位置裁剪原文，再对前缀重新计数。</p>
+<p>按 <code>retrieval.context.top_k</code> 和 <code>max_tokens</code> 限制输出。Token 消耗为各条可见原文单独编码后的总和，使用当前 Embedding 分词器，排除模型特殊 Token、增强标题和引用元数据。测试用 fixed-vector 和远端 API 每码点计一个单位。远端的切分及上下文预算是估算值，服务端的实际分词可能不同。截断时以可容纳的 Token 结束位置裁剪原文，再对前缀重新计数。</p>
 <p>在 <code>trace show</code> 中按 Chunk ID 对照融合与重排的 <code>drop_reason</code>。<code>context.hits</code> 每组列出合并的 Chunk ID 和实际消耗。截断组的 <code>omitted_chunk_ids</code> 标出与可见区间完全没有交集的块。无 <code>rank</code> 表示未装入，<code>truncated</code> 表示只装入前缀，<code>reason</code> 区分条数上限和 Token 不足。</p>
 <h2 id="page20-可解释性验收">可解释性验收</h2>
 <p>对源样本设定 Dense 为 A、B，BM25 为 B、C。B 累积 <code>1/62 + 1/61</code>，应排在 A 和 C 前。若重排后 B 跌出限制，Trace 必须显示最终出现排名与首次淘汰位置。没有被召回显示为空，不能写成分数零。固定 Top-K 与固定上下文预算分列报告，默认基础回归使用 Top-K。</p>
@@ -3334,7 +3340,7 @@ claude mcp add --transport http knowledge-hub-http http://127.0.0.1:8000/mcp
 </tr>
 <tr>
 <td><a href="examples/config/cloud.yaml">cloud</a></td>
-<td>本地索引和显式选中的远端 <code>chat</code>，备用 <code>azure</code> 和 <code>judge</code> 未启用</td>
+<td>本地索引和显式选中的远端 <code>chat</code>，备用 <code>azure</code>、<code>api</code> 和 <code>judge</code> 未启用</td>
 <td>仅 <code>HUB_CHAT_KEY</code></td>
 </tr>
 <tr>

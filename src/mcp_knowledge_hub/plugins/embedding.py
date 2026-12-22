@@ -278,9 +278,9 @@ def remote_embedding(
     resources: Resources,
     transport: httpx.BaseTransport | None,
 ) -> Embedding:
-
     url = endpoint.rstrip("/") + "/embeddings"
     space = EmbeddingSpace(
+        provider="remote",
         model=model,
         revision=revision,
         preprocessing=f"remote/no-prefix/{sha256(url.encode()).hexdigest()}",

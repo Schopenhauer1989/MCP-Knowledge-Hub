@@ -39,7 +39,7 @@ class LLMOrder:
 
     def rank(
         self, query: str, texts: dict[str, str], context: ExecutionContext, end: float
-    ) -> list[str]:
+    ) -> list[str] | ContractError:
         request = GenerationRequest(
             messages=(
                 Message(
@@ -66,7 +66,7 @@ class LLMOrder:
         )
         result = asyncio.run(self.model.generate(request))
         if isinstance(result, ContractError):
-            raise RuntimeError
+            return result.model_copy(update={"stage": "rerank"})
         try:
             order = json.loads(result.text)
         except ValueError:
@@ -103,17 +103,21 @@ class Reranker:
         parent: Span,
     ) -> RerankResult | ContractError:
         def execute(span: Span):
-            def failure(code: str):
+            def failure(code: str | ContractError):
                 if context.cancellation.is_set():
                     code = "CANCELLED"
-                error = ContractError(
-                    stage="rerank",
-                    code=code,
-                    safe_message=RERANK_ERRORS[code],
-                    retryable=code == "TIMEOUT",
-                    trace_id=context.trace_id,
+                error = (
+                    code
+                    if isinstance(code, ContractError)
+                    else ContractError(
+                        stage="rerank",
+                        code=code,
+                        safe_message=RERANK_ERRORS[code],
+                        retryable=code == "TIMEOUT",
+                        trace_id=context.trace_id,
+                    )
                 )
-                if self.on_error == "fallback" and code != "CANCELLED":
+                if self.on_error == "fallback" and error.code != "CANCELLED":
                     return RerankResult(
                         status="degraded", candidates=candidates, error=error
                     )
@@ -135,6 +139,8 @@ class Reranker:
                     order = self.order.rank(
                         query, {key: texts[key] for key in inputs}, context, end
                     )
+                    if isinstance(order, ContractError):
+                        return order
                     return [(inputs[key], None) for key in order]
                 assert borrow is not None
                 ranked: list[tuple[Candidate, float]] = []
@@ -158,6 +164,8 @@ class Reranker:
                 return failure("INVALID_CANDIDATES")
             try:
                 ranked = run_until("rerank", end, rank)
+                if isinstance(ranked, ContractError):
+                    return failure(ranked)
                 if context.cancellation.is_set():
                     return failure("CANCELLED")
             except CancelledError:

@@ -101,3 +101,18 @@ def test_search_never_exposes_an_invalid_permutation(tmp_path, policy, fault):
         assert result.warnings == ("rerank: INVALID_PERMUTATION",)
         assert result.candidates == original.candidates
         assert result.context == original.context
+
+
+def test_provider_timeout_preserves_retryable_error_and_stage():
+    def respond(prompt):
+        raise httpx.ReadTimeout("private")
+
+    with judge(respond) as registry:
+        result, _ = run(registry.reranker())
+        assert isinstance(result, ContractError)
+        assert (result.stage, result.code, result.retryable) == (
+            "rerank",
+            "TIMEOUT",
+            True,
+        )
+        assert "private" not in result.safe_message

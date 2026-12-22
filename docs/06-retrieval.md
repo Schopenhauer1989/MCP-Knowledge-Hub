@@ -30,6 +30,13 @@ flowchart TD
 
 融合后的 `stage_rank` 是新名次，`route_ranks` 和 `scores` 保留各路最佳位置及其原始分数。读取 `extensions["rrf"]` 中的 `contributions` 和 `score` 可复核各路贡献与总分。排序用精确分数判定并列，输出浮点数，避免舍入误差改变并列顺序。
 
+## 切换模型
+
+[cloud 样例](../examples/config/cloud.yaml)提供两个独立开关。远端地址、模型名和维度是[断网示例](../tests/test_remote_retrieval.py)的占位值。启用前请确认允许发送相应文本，按实际服务替换配置并提供对应凭据。
+
+- `active.embedding` 从 `local_index` 改为 `api`，会把检索文本和查询分别发到 `endpoint` 下的 OpenAI 兼容 `/embeddings`。设置 `dimension` 为模型的实际输出维度。响应须回传所选模型名，每个输入对应一个从零起的唯一索引和非零有限向量。端点、模型、修订或维度改变时，先用新配置重新导入整个集合。查询旧快照会提示重建，即使 BM25 可用。
+- 设置 `active.reranker: judge` 和 `retrieval.reranker.enabled: true`，即可把查询与融合候选的 ID 和原文一次发到该实例的 `/chat/completions`。可同时关闭 `features.generation` 和 `features.agent`，无需回答模型凭据。LLM 只返回按相关性降序排列的完整 ID 数组。得分记为空，校验失败报 `INVALID_PERMUTATION`。切换重排器或回答模型无需重建向量索引。
+
 ## 本地重排
 
 [独立示例](../examples/check_rerank.py) 将[重排模块](../examples/rerank.yaml)与 local Profile 合并。使用 `registry.reranker().rerank(query, candidates, texts=..., context=..., parent=...)`，传入已排序的候选、同一快照内按 Chunk ID 索引的正文、执行上下文与父 Span。启用重排后，`search` 自动将同一快照的候选原文送入重排器。回退时查询状态为 `degraded`，`warnings` 包含重排错误码。
@@ -69,7 +76,7 @@ hub="$root/.venv/bin/knowledge-hub"
 
 同版区间通过重叠相连时合为一条证据，取最高排名决定装入顺序，内部按原文顺序展示。`chunk_ids` 记录合并前的所有贡献者。计算覆盖范围只使用最终的 `source_ranges`。将 `evidence_id` 原样传给 `read`，可复读同一版的可见前缀。
 
-按 `retrieval.context.top_k` 和 `max_tokens` 限制输出。Token 消耗为各条可见原文单独编码后的总和，使用当前 Embedding 分词器，排除模型特殊 Token、增强标题和引用元数据。测试用 fixed-vector 每码点计一个 Token。截断时以可容纳的 Token 结束位置裁剪原文，再对前缀重新计数。
+按 `retrieval.context.top_k` 和 `max_tokens` 限制输出。Token 消耗为各条可见原文单独编码后的总和，使用当前 Embedding 分词器，排除模型特殊 Token、增强标题和引用元数据。测试用 fixed-vector 和远端 API 每码点计一个单位。远端的切分及上下文预算是估算值，服务端的实际分词可能不同。截断时以可容纳的 Token 结束位置裁剪原文，再对前缀重新计数。
 
 在 `trace show` 中按 Chunk ID 对照融合与重排的 `drop_reason`。`context.hits` 每组列出合并的 Chunk ID 和实际消耗。截断组的 `omitted_chunk_ids` 标出与可见区间完全没有交集的块。无 `rank` 表示未装入，`truncated` 表示只装入前缀，`reason` 区分条数上限和 Token 不足。
 

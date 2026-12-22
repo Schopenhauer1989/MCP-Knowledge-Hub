@@ -280,7 +280,7 @@ class Registry(AbstractContextManager["Registry"]):
         component = config.components["reranker"]
         field = f"providers.reranker.{config.active.reranker}"
         if component.provider != "cross_encoder":
-            raise ConfigError(f"{field}.provider", "expected cross_encoder")
+            raise ConfigError(f"{field}.provider", "expected cross_encoder or llm")
         if component.model_ref is None:
             raise ConfigError(f"{field}.model_ref", "missing reranker model")
         model = config.models[component.model_ref]
