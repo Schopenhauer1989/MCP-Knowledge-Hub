@@ -14,18 +14,23 @@ from uuid import uuid4
 
 from ..contracts import (
     Candidate,
+    ContextItem,
     ContractError,
     ExecutionContext,
     Query,
     QueryResult,
     SourceRange,
+    StageData,
     TraceEvent,
 )
+from ..contracts.base import FrozenJson, FrozenMap
 from ..contracts.execution import (
     ContextProgress,
+    EvidenceReference,
     FilterSources,
     FusionHit,
     IngestProgress,
+    PipelineLink,
     RerankHit,
     RerankProgress,
     RerankResult,
@@ -54,6 +59,11 @@ class _Execution:
         self.lock = Lock()
         self.trace_id = context.trace_id
         self.run_id = context.run_id
+        self.pipeline = tracer.pipeline
+        self.pipeline_trace_id = (
+            uuid4().hex if self.pipeline else context.trace_id if query else None
+        )
+        self.root_start = tracer.root_start
         self.snapshot_id = context.snapshot_id
         self.dispatcher = dispatcher
         self.seq = 0
@@ -82,27 +92,46 @@ class _Execution:
         source_ranges: tuple[SourceRange, ...] = (),
         component_version: str | None = None,
         filter_sources: FilterSources | None = None,
+        top_k: int | None = None,
+        references: dict[str, EvidenceReference] | None = None,
         dense: RouteProgress | None = None,
         bm25: RouteProgress | None = None,
         fusion: tuple[FusionHit, ...] | None = None,
         rerank: RerankProgress | None = None,
         context: ContextProgress | None = None,
         ingest: IngestProgress | None = None,
+        display_schema: FrozenMap[FrozenJson] | None = None,
+        output: StageData | None = None,
     ) -> None:
         self.seq += 1
         self.incomplete = not self.dispatcher.publish(
             TraceEvent(
                 filter_sources=filter_sources,
+                component_id=stage if parent else None,
+                top_k=top_k,
+                references=references,
                 dense=dense,
                 bm25=bm25,
                 fusion=fusion,
                 rerank=rerank,
                 context=context,
                 ingest=ingest,
+                display_schema=display_schema,
+                metrics={
+                    k: v
+                    for k, v in output.fields.items()
+                    if isinstance(v, (int, float))
+                }
+                if output
+                else None,
                 incomplete=self.incomplete,
                 config_fingerprint=self.config_fingerprint,
                 component_version=component_version,
                 run_id=self.run_id,
+                pipeline_trace_id=self.pipeline_trace_id,
+                parent_run_id=self.pipeline.parent_run_id if self.pipeline else None,
+                attempt=self.pipeline.attempt if self.pipeline else None,
+                variant_id=self.pipeline.variant_id if self.pipeline else None,
                 snapshot_id=self.snapshot_id,
                 query_length=self.query_length
                 if parent is None and kind == "start"
@@ -117,7 +146,9 @@ class _Execution:
                 kind=kind,
                 duration_ms=duration,
                 error=error,
-                timestamp=self.utc_now(),
+                timestamp=self.root_start[1]
+                if self.root_start and parent is None and kind == "start"
+                else self.utc_now(),
             )
         )
 
@@ -127,13 +158,31 @@ class Span:
         self._execution = execution
         self._id = span_id
         self._route: RouteProgress | None = None
+        self._references: dict[str, EvidenceReference] | None = None
+        self._top_k: int | None = None
         self._fusion: tuple[FusionHit, ...] | None = None
         self._rerank: RerankProgress | None = None
 
         self._context: ContextProgress | None = None
 
-    def record_context(self, progress: ContextProgress) -> None:
-        self._context = progress
+    def record_context(
+        self, progress: ContextProgress, items: tuple[ContextItem, ...]
+    ) -> None:
+        if self._execution is None:
+            return
+        with self._execution.observe():
+            hits = []
+            for hit in progress.hits:
+                if hit.rank is not None:
+                    item = items[hit.rank - 1]
+                    ref = EvidenceReference(
+                        evidence_id=item.evidence_id,
+                        document_version_id=item.document_version_id,
+                        source_ranges=item.source_ranges,
+                    )
+                    hit = hit.model_copy(update={"reference": ref})
+                hits.append(hit)
+            self._context = progress.model_copy(update={"hits": tuple(hits)})
 
     def record_rerank(
         self, ranked: Sequence[tuple[Candidate, float | None]], top_k: int
@@ -157,6 +206,7 @@ class Span:
     def record_fusion(self, candidates: tuple[Candidate, ...], top_k: int) -> None:
         if self._execution is not None:
             with self._execution.observe():
+                self._top_k = top_k
                 self._fusion = tuple(
                     FusionHit.model_validate(
                         {
@@ -169,7 +219,12 @@ class Span:
                     for c in candidates
                 )
 
-    def record_route(self, route: str, candidates: tuple[Candidate, ...]) -> None:
+    def record_route(
+        self,
+        route: str,
+        candidates: tuple[Candidate, ...],
+        reference: Callable[[str], EvidenceReference],
+    ) -> None:
         if self._execution is None:
             return
         with self._execution.observe():
@@ -181,6 +236,7 @@ class Span:
                 )
                 for c in candidates
             )
+            self._references = {hit.chunk_id: reference(hit.chunk_id) for hit in hits}
             scores = [hit.score for hit in hits]
             self._route = RouteProgress(
                 candidate_count=len(hits),
@@ -198,12 +254,18 @@ class Span:
         source_ranges: tuple[SourceRange, ...] = (),
         component_version: str | None = None,
         filter_sources: FilterSources | None = None,
+        top_k: int | None = None,
+        display_schema: FrozenMap[FrozenJson] | None = None,
     ) -> T:
         if self._execution is None:
             return operation(self)
         child_id = None
         with self._execution.observe():
-            started = self._execution.monotonic()
+            started = (
+                self._execution.root_start[0]
+                if self._execution.root_start and self._id is None
+                else self._execution.monotonic()
+            )
             child_id = uuid4().hex
             self._execution.emit(
                 child_id,
@@ -213,14 +275,18 @@ class Span:
                 source_ranges=source_ranges,
                 component_version=component_version,
                 filter_sources=filter_sources,
+                top_k=top_k,
             )
         if child_id is None:
             return operation(Span(None))
         kind = "failed"
         error = None
         child = Span(self._execution, child_id)
+        output = None
         try:
             result = operation(child)
+            if isinstance(result, StageData):
+                output = result
             if isinstance(result, ContractError):
                 error = result
                 kind = ERROR_KINDS.get(result.code, "failed")
@@ -252,11 +318,16 @@ class Span:
                     kind,
                     duration,
                     error,
+                    top_k=child._top_k if child._top_k is not None else top_k,
+                    references=child._references,
+                    filter_sources=filter_sources,
                     dense=child._route if stage == "dense" else None,
                     bm25=child._route if stage == "bm25" else None,
                     fusion=child._fusion,
                     rerank=child._rerank,
                     context=child._context,
+                    display_schema=display_schema,
+                    output=output,
                     component_version=component_version,
                 )
 
@@ -271,6 +342,8 @@ class Tracer:
     monotonic: Callable[[], float] = time.monotonic
     debug: LocalDebug | None = None
     config_fingerprint: str | None = None
+    pipeline: PipelineLink | None = None
+    root_start: tuple[float, datetime] | None = None
 
     def trace(
         self,

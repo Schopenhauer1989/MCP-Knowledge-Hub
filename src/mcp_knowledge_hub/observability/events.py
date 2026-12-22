@@ -7,6 +7,7 @@ from threading import Lock
 from uuid import uuid4
 
 from ..contracts import ContractError, Trace, TraceEvent
+from .history import TraceHistory
 from .redaction import identifier, safe_event
 
 
@@ -59,7 +60,7 @@ class EventDispatcher:
     def _append_outcome(
         self, trace_ids: set[str], stage: str, kind: str, error: ContractError | None
     ) -> None:
-        if not trace_ids or not isinstance(self._writer, JsonlWriter):
+        if not trace_ids or not isinstance(self._writer, (JsonlWriter, TraceHistory)):
             return
         try:
             roots: dict[str, TraceEvent] = {}
@@ -69,10 +70,14 @@ class EventDispatcher:
                 if event.parent_span_id is None and event.stage == stage:
                     roots[event.trace_id] = event
             for root in roots.values():
+                progress = root.ingest
+                if progress and kind == "published":
+                    progress = progress.model_copy(update={"status": "published"})
                 self.publish(
                     root.model_copy(
                         update={
                             "kind": kind,
+                            "ingest": progress,
                             "event_id": uuid4().hex,
                             "seq": last[root.trace_id] + 1,
                             "timestamp": datetime.now(UTC),
@@ -100,43 +105,17 @@ class EventDispatcher:
         return not event.incomplete
 
 
-def _event_path(workspace: str) -> Path:
-    return Path(workspace) / "events.jsonl"
-
-
 def local_dispatcher(
-    workspace: str, subscribers: tuple[Subscriber, ...]
+    workspace: str, subscribers: tuple[Subscriber, ...], *, jsonl: bool = False
 ) -> EventDispatcher:
-    return EventDispatcher(JsonlWriter(_event_path(workspace)), subscribers)
+    log = JsonlWriter(Path(workspace) / "events.jsonl") if jsonl else None
+    return EventDispatcher(TraceHistory(workspace, log=log), subscribers)
 
 
 def read_trace(workspace: str, trace_id: str) -> Trace:
-    key = identifier(trace_id)
-    events = list(JsonlWriter(_event_path(workspace)).read({key}))
-    events.sort(key=lambda e: e.seq)
-    if not events:
-        return Trace(trace_id=key, status="not_found")
-    start, end = events[0], events[-1]
-    complete = (
-        start.kind == "start"
-        and start.parent_span_id is None
-        and end.parent_span_id is None
-        and end.span_id == start.span_id
-        and end.stage == start.stage
-        and end.kind
-        in {
-            "success",
-            "degraded",
-            "failed",
-            "timeout",
-            "cancelled",
-            "published",
-            "skipped",
-        }
-        and all(e.seq == i and not e.incomplete for i, e in enumerate(events, 1))
-    )
-    return Trace(
-        trace_id=key,
-        events=tuple(events),
-        status=end.kind if complete else "incomplete",
+    records = TraceHistory(workspace).query(trace_id=trace_id)
+    return (
+        records[0]
+        if records
+        else Trace(trace_id=identifier(trace_id), status="not_found")
     )

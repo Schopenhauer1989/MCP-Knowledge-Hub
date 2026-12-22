@@ -1,0 +1,99 @@
+import asyncio
+import subprocess
+from functools import partial
+from pathlib import Path
+from uuid import uuid4
+
+from ..application.benchmark import run_cases
+from ..application.catalog import Catalog
+from ..application.comparison import Experiment
+from ..application.dataset import load_dataset
+from ..application.retrieval import pin_snapshot
+from ..contracts.execution import ContractError
+from ..observability.events import Subscriber, read_trace
+from .evaluation import evaluate
+from .registry import Registry
+from .schema import Config
+from .sources import ConfigError
+
+
+def _revision() -> str | None:
+    root = Path(__file__).resolve().parents[3]
+    if not (root / ".git").exists():
+        return None
+    try:
+        return subprocess.check_output(
+            ["git", "rev-parse", "HEAD"], cwd=root, stderr=subprocess.DEVNULL, text=True
+        ).strip()
+    except (OSError, subprocess.CalledProcessError):
+        return None
+
+
+def benchmark(
+    registry: Registry,
+    config: Config,
+    path: Path,
+    manifest: Path | None,
+    collection: str,
+    subscribers: tuple[Subscriber, ...],
+    variant_id: str,
+    retry: bool,
+    variable: str | None,
+):
+    run = uuid4().hex
+    policy = config.retrieval
+    experiment = Experiment.from_config(
+        config.model_dump(mode="json"),
+        {
+            name: [
+                component.model_dump(mode="json"),
+                config.models[component.model_ref].model_dump(mode="json")
+                if component.model_ref in config.models
+                else None,
+            ]
+            for name, component in config.components.items()
+        },
+        config.fingerprint,
+        retry,
+    )
+    if variable is not None and not experiment.allows(variable):
+        raise ConfigError(
+            "variable", "expected a retrieval, evaluation or active setting"
+        )
+    if not config.features.observability:
+        raise ConfigError("features.observability", "evaluate requires traces")
+    with registry.workspace() as workspace, workspace.lease():
+        snapshot = pin_snapshot(workspace, collection, policy.allowed_collections, run)
+        if isinstance(snapshot, ContractError):
+            return snapshot
+        catalog = Catalog(
+            workspace.manifest,
+            policy.allowed_collections,
+            workspace.manifest.interrupted,
+        )
+        versions = (
+            (m.document.source_key, catalog.version(m)) for m in snapshot.members
+        )
+        dataset = load_dataset(
+            path,
+            versions=versions,
+            manifest=manifest,
+            chunk_sets=(m.chunk_set for m in snapshot.members),
+        )
+        result = run_cases(
+            dataset,
+            snapshot,
+            run,
+            variant_id,
+            retry,
+            lambda pipeline: partial(
+                registry.search,
+                workspace,
+                subscribers=subscribers,
+                pipeline=pipeline,
+                pinned=snapshot,
+            ),
+            partial(read_trace, config.workspace),
+        )
+    metrics = asyncio.run(evaluate(result.batch, config.evaluation))
+    return result.report(experiment, metrics, _revision())

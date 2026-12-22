@@ -3,8 +3,8 @@ from __future__ import annotations
 import logging
 import os
 import sqlite3
-from collections.abc import Iterator
-from contextlib import ExitStack, closing, contextmanager
+from collections.abc import Callable, Iterator
+from contextlib import ExitStack, closing, contextmanager, suppress
 from pathlib import Path
 from typing import TYPE_CHECKING
 from uuid import uuid4
@@ -27,12 +27,15 @@ class Workspace:
         client: Client | None,
         writer: Writer,
         root: Path | None,
+        forget: Callable[[dict[str, str]], None] | None = None,
     ):
+        self._forget = forget
+        self._root = root
         self._writer = writer
         self._client = client
         self._memory: dict[str, MemoryIndex] = {}
         self._manifest = manifest
-        self.manifest = Manifest(manifest, writer, root)
+        self.manifest = Manifest(manifest, writer, root if client is not None else None)
         self.sparse = self.manifest.sparse
         manifest.execute("""
             CREATE TABLE IF NOT EXISTS dense_builds (
@@ -52,6 +55,12 @@ class Workspace:
         return self._writer.read()
 
     def collect(self) -> None:
+        if self._forget and self._root:
+            try:
+                self.manifest.clean_traces(self._root, self._forget)
+            except Exception:
+                with suppress(Exception):
+                    logging.getLogger(__name__).warning("trace cleanup failed")
         try:
             self.manifest.collect(self._delete_vectors)
         except Exception:
@@ -177,7 +186,7 @@ class Workspace:
 
 
 @contextmanager
-def _writer_lock(root: Path) -> Iterator[None]:
+def writer_lock(root: Path) -> Iterator[None]:
     root.mkdir(parents=True, exist_ok=True)
     owner = os.getpid()
     with (root / ".writer.lock").open("a+b") as handle:
@@ -193,10 +202,15 @@ def _writer_lock(root: Path) -> Iterator[None]:
 
 
 @contextmanager
-def open_workspace(root: Path | None, chroma_path: Path | None) -> Iterator[Workspace]:
+def open_workspace(
+    root: Path | None,
+    chroma_path: Path | None,
+    *,
+    forget: Callable[[dict[str, str]], None] | None = None,
+) -> Iterator[Workspace]:
     with ExitStack() as stack:
         if root is not None:
-            stack.enter_context(_writer_lock(root))
+            stack.enter_context(writer_lock(root))
         path = (
             root / "manifest.sqlite3"
             if root is not None and chroma_path is not None
@@ -207,7 +221,7 @@ def open_workspace(root: Path | None, chroma_path: Path | None) -> Iterator[Work
         )
         client = None
         if chroma_path is not None:
-            stack.enter_context(_writer_lock(chroma_path))
+            stack.enter_context(writer_lock(chroma_path))
             from chromadb.api.client import Client
             from chromadb.config import Settings
 
@@ -223,4 +237,4 @@ def open_workspace(root: Path | None, chroma_path: Path | None) -> Iterator[Work
             )
         writer = Writer()
         stack.callback(writer.close)
-        yield Workspace(manifest, client, writer, root if client is not None else None)
+        yield Workspace(manifest, client, writer, root, forget)

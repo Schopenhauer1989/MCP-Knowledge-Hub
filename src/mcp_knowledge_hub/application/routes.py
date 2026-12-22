@@ -30,7 +30,9 @@ class Deadline:
     def __init__(self, route: Route, context: ExecutionContext):
         self.route = route
         self.context = ExecutionContext(
-            trace_id=context.trace_id, snapshot_id=context.snapshot_id
+            trace_id=context.trace_id,
+            run_id=context.run_id,
+            snapshot_id=context.snapshot_id,
         )
         self.end = monotonic() + route.timeout_ms / 1000
 

@@ -2,21 +2,25 @@ import logging
 import os
 from collections.abc import Mapping
 from contextlib import AbstractContextManager
+from datetime import UTC, datetime
 from functools import partial
 from importlib import import_module
 from inspect import isabstract, iscoroutinefunction, signature
 from pathlib import Path
 from threading import Event
+from time import monotonic
 from typing import TYPE_CHECKING
 
 from pydantic import ValidationError
 
 from ..contracts import Resources, Stage, StageDescription, StageParams
+from ..contracts.execution import PipelineLink
+from ..contracts.storage import Snapshot
 from ..core.stages import StageBinding, StageRunner
 from ..infrastructure import ResourcePool
 from ..infrastructure.model_files import BGE_FILES, CROSS_ENCODER, ModelFiles
 from ..infrastructure.workspace import Workspace, open_workspace
-from ..observability import NoOpTracer, Tracer
+from ..observability import LocalDebug, NoOpTracer, TraceHistory, Tracer
 from ..observability.events import Subscriber, local_dispatcher
 from .schema import Config, Plugin
 from .sources import ConfigError
@@ -138,8 +142,9 @@ class Registry(AbstractContextManager["Registry"]):
             if config.workspace == ":temporary:"
             else _storage_path(Path(config.workspace), "workspace")
         )
+        forget = TraceHistory(root).forget_documents if root else None
         if component.provider == "memory":
-            return open_workspace(root, None)
+            return open_workspace(root, None, forget=forget)
         if component.provider == "chroma":
             if root is None:
                 raise ConfigError("workspace", "Chroma requires persistent storage")
@@ -147,7 +152,7 @@ class Registry(AbstractContextManager["Registry"]):
             path = _storage_path(root / (component.path or "indexes/chroma"), field)
             if root not in path.parents:
                 raise ConfigError(field, "expected a directory inside the workspace")
-            return open_workspace(root, path)
+            return open_workspace(root, path, forget=forget)
         raise ConfigError(
             f"providers.vector_store.{config.active.vector_store}.provider",
             "unknown vector store",
@@ -327,9 +332,9 @@ class Registry(AbstractContextManager["Registry"]):
                 "ingestion.publish", "ingest requires auto_on_all_success"
             )
         encoder = self.embedding()
-        dispatcher = None
-        if config.features.observability:
-            dispatcher = local_dispatcher(config.workspace, subscribers)
+        dispatcher = local_dispatcher(
+            config.workspace, subscribers, jsonl=config.observability.log_jsonl
+        )
         return Ingestion(
             workspace,
             encoder,
@@ -339,7 +344,7 @@ class Registry(AbstractContextManager["Registry"]):
                 revocation_count=workspace.manifest.revocation_count,
             ),
             build_splitter(config, encoder),
-            dispatcher,
+            dispatcher if config.features.observability else None,
             config.fingerprint,
             tokenizer,
             frozenset(config.ingestion.cache),
@@ -356,7 +361,11 @@ class Registry(AbstractContextManager["Registry"]):
         top_k: int | None = None,
         max_tokens: int | None = None,
         cancellation: Event | None = None,
+        pipeline: PipelineLink | None = None,
+        pinned: Snapshot | None = None,
+        debug: LocalDebug | None = None,
     ):
+        started = monotonic(), datetime.now(UTC)
         from ..application.retrieval import search
         from ..application.routes import RetrievalPolicy
         from ..contracts.query import SearchFilters
@@ -397,11 +406,22 @@ class Registry(AbstractContextManager["Registry"]):
                 ),
                 retrieval.allowed_collections,
                 conditions,
-                Tracer(config_fingerprint=self._config.fingerprint)
+                Tracer(
+                    config_fingerprint=self._config.fingerprint,
+                    pipeline=pipeline,
+                    root_start=started,
+                    debug=debug,
+                )
                 if self._config.features.observability
                 else NoOpTracer(),
-                local_dispatcher(self._config.workspace, subscribers),
+                local_dispatcher(
+                    self._config.workspace,
+                    subscribers,
+                    jsonl=self._config.observability.log_jsonl,
+                ),
                 cancellation,
+                run_id=pipeline.run_id if pipeline else None,
+                pinned=pinned,
             )
 
     def runner(self, *, input_fields: set[str]) -> StageRunner:

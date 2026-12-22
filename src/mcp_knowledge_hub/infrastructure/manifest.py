@@ -1,6 +1,7 @@
 import sqlite3
-from collections.abc import Callable
-from contextlib import contextmanager
+from collections.abc import Callable, Iterator
+from contextlib import ExitStack, closing, contextmanager
+from datetime import UTC, datetime
 from hashlib import sha256
 from itertools import batched
 from pathlib import Path
@@ -29,6 +30,51 @@ from ..core.bm25 import Tokenizer
 from .sparse import SparseIndexes
 from .vectors import VectorStore, Writer
 
+_PENDING_TABLE = """CREATE TABLE IF NOT EXISTS pending_trace_cleanup (
+    document_id TEXT PRIMARY KEY, deleted_at TEXT NOT NULL
+)"""
+_MEMORY_RETRY = "memory-trace-cleanup.sqlite3"
+
+
+def _pending(db: sqlite3.Connection) -> dict[str, str]:
+    return dict(db.execute("SELECT document_id, deleted_at FROM pending_trace_cleanup"))
+
+
+def _complete(db: sqlite3.Connection, pending: dict[str, str]) -> None:
+    if pending:
+        with db:
+            db.executemany(
+                "DELETE FROM pending_trace_cleanup WHERE document_id=? AND deleted_at=?",
+                pending.items(),
+            )
+
+
+@contextmanager
+def pending_trace_cleanup(
+    root: Path, *, include_manifest: bool = True
+) -> Iterator[dict[str, str]]:
+    with ExitStack() as stack:
+        pending: dict[str, str] = {}
+        sources = [_MEMORY_RETRY]
+        if include_manifest:
+            sources.append("manifest.sqlite3")
+        records = []
+        for name in sources:
+            path = root / name
+            if not path.is_file():
+                continue
+            db = stack.enter_context(closing(sqlite3.connect(path)))
+            if db.execute(
+                "SELECT 1 FROM sqlite_master WHERE name='pending_trace_cleanup'"
+            ).fetchone():
+                rows = _pending(db)
+                records.append((db, rows))
+                for key, cutoff in rows.items():
+                    pending[key] = max(cutoff, pending.get(key, ""))
+        yield pending
+        for db, rows in records:
+            _complete(db, rows)
+
 
 class Manifest:
     def __init__(self, db: sqlite3.Connection, writer: Writer, root: Path | None):
@@ -44,6 +90,7 @@ class Manifest:
             if root not in directory.resolve().parents:
                 raise OSError("Version directory outside workspace")
             self._directory = directory
+        db.execute(_PENDING_TABLE)
         db.executescript("""
             CREATE TABLE IF NOT EXISTS embedding_cache (
                 fingerprint TEXT PRIMARY KEY, vector TEXT NOT NULL
@@ -231,6 +278,30 @@ class Manifest:
                     else None,
                 }
             )
+
+    def clean_traces(
+        self, root: Path, forget: Callable[[dict[str, str]], None]
+    ) -> None:
+        with self._writer.access():
+            pending = _pending(self._db)
+        with pending_trace_cleanup(root, include_manifest=False) as retries:
+            for key, cutoff in pending.items():
+                retries[key] = max(cutoff, retries.get(key, ""))
+            if not retries:
+                return
+            try:
+                forget(retries)
+            except Exception:
+                if pending and self._directory is None:
+                    with closing(sqlite3.connect(root / _MEMORY_RETRY)) as db, db:
+                        db.execute(_PENDING_TABLE)
+                        db.executemany(
+                            "INSERT OR REPLACE INTO pending_trace_cleanup VALUES (?,?)",
+                            retries.items(),
+                        )
+                raise
+        with self._writer.access():
+            _complete(self._db, pending)
 
     def collect(self, remove_vectors: Callable[[str], None]) -> None:
         with self._writer.access():
@@ -696,6 +767,12 @@ class Manifest:
                 """,
                 ((document_id,) for document_id in removed),
             )
+            if removed:
+                deleted_at = datetime.now(UTC).isoformat(timespec="microseconds")
+                self._db.executemany(
+                    "INSERT OR REPLACE INTO pending_trace_cleanup VALUES (?,?)",
+                    ((doc, deleted_at) for doc in removed),
+                )
             index.seal()
 
     def _checkpoint(self, run_id: str, record: Checkpoint) -> None:

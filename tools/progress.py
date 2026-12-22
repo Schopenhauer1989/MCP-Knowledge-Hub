@@ -23,7 +23,7 @@ from .issue_tracker import (
     ticket_parts,
     tracker_files,
 )
-from .prepared import PreparedCheck
+from .prepared import PreparedCheck, verify_milestone
 from .verification import (
     CI_EXTRA_CHECKS,
     OFFLINE_CHECK,
@@ -31,8 +31,11 @@ from .verification import (
     current_head,
     verified_heads,
     verify,
-    verify_observations,
 )
+
+
+def unmet_dependencies(row: dict[str, str], completed: set[str]) -> list[str]:
+    return [key for key in row.get("depends_on", "").split() if key not in completed]
 
 
 def update_sheet(raw: str, task: str, progress: str, evidence: str) -> str:
@@ -49,12 +52,13 @@ def update_sheet(raw: str, task: str, progress: str, evidence: str) -> str:
         raise ValueError(f"missing row for {task}")
     row, end = rows[task]
     if progress not in {"pending", "blocked"}:
-        for dependency in row.get("depends_on", "").split():
-            if (
-                dependency not in rows
-                or rows[dependency][0]["status"] != PROGRESS["completed"]
-            ):
-                raise ValueError(f"{task} blocked by {dependency}")
+        completed = {
+            key
+            for key, (item, _) in rows.items()
+            if item["status"] == PROGRESS["completed"]
+        }
+        if missing := unmet_dependencies(row, completed):
+            raise ValueError(f"{task} blocked by {', '.join(missing)}")
     lines = StringIO(raw, newline="").readlines()
     ending = "\r\n" if lines[end - 1].endswith("\r\n") else "\n"
     start = end - 1 - sum(value.count("\n") for value in row.values())
@@ -325,7 +329,7 @@ def accept(root: Path, files: dict[Path, str], args: argparse.Namespace) -> None
         proof=proof,
     )
     if args.prepare:
-        prepare_hooks(root, args, evidence)
+        prepare_hooks(root, args, evidence, head)
         return
     prepared = None
     if args.from_report:
@@ -349,36 +353,71 @@ def accept(root: Path, files: dict[Path, str], args: argparse.Namespace) -> None
 
 
 def milestone_rows(
-    root: Path, files: dict[Path, str], milestone: str
+    tracker: list[dict[str, str]], milestone: str
 ) -> list[dict[str, str]]:
-    rows = [
-        row
-        for row in check_tracker(root, files)
-        if row["id"].partition("-")[0] == milestone
-    ]
+    rows = [row for row in tracker if row["id"].partition("-")[0] == milestone]
     if not rows:
         raise ValueError(f"unknown milestone {milestone!r}, expected e.g. M2")
     return rows
 
 
+def boundary_status(header: str) -> str:
+    sections = re.split(r"^##[ \t]+测试边界[ \t]*$", header, flags=re.M)
+    if len(sections) == 1:
+        return "缺失"
+    scope = re.split(r"^##[ \t]+", sections[1], maxsplit=1, flags=re.M)[0]
+    if (
+        len(sections) == 2
+        and "待确认" not in scope
+        and re.match(
+            r"\s*用户已确认（\d{4}-\d{2}-\d{2}[^）\n]*）[ \t]*\n\s*[-*] \S", scope
+        )
+    ):
+        return "已确认"
+    return "待确认"
+
+
 def summary(root: Path, files: dict[Path, str], milestone: str) -> None:
-    rows = milestone_rows(root, files, milestone)
-    done = sum(row["status"] == PROGRESS["completed"] for row in rows)
+    tracker = check_tracker(root, files)
+    rows = milestone_rows(tracker, milestone)
+    completed = {row["id"] for row in tracker if row["status"] == PROGRESS["completed"]}
+    done = sum(row["id"] in completed for row in rows)
     print(f"{milestone}  已完成 {done}/{len(rows)}  未完成 {len(rows) - done}")
     if done == len(rows):
         for line in milestones.summary_lines(root, milestone):
             print(line)
+    tickets = implementation_tickets(files)
+    ready = []
+    details = []
     for row in rows:
+        task = row["id"]
         title = " ".join(row.get("title", "").split())
-        print(
-            "  ".join(filter(None, (row["id"], row["status"], title, row["evidence"])))
-        )
+        parts = [task, row["status"], title, row["evidence"]]
+        missing = unmet_dependencies(row, completed)
+        if missing:
+            parts.append("未完成依赖 " + "、".join(missing))
+        if ticket := tickets.get(task):
+            header = ticket_parts(ticket.text)[0]
+            scope = boundary_status(header)
+            parts.extend([str(ticket.path.relative_to(root)), "测试边界" + scope])
+            triage = re.findall(r"^Status: (.+)$", header, flags=re.M)
+            if triage != ["ready-for-agent"]:
+                parts.append(triage[0] if len(triage) == 1 else "分诊状态不明")
+            elif (
+                not missing
+                and scope == "已确认"
+                and row["status"] == PROGRESS["pending"]
+            ):
+                ready.append(task)
+        else:
+            parts.append("缺工单")
+        details.append("  ".join(filter(None, parts)))
+    print("可启动工单  " + ("、".join(ready) or "无"))
+    print(*details, sep="\n")
 
 
-def accept_milestone(
-    root: Path, files: dict[Path, str], args: argparse.Namespace
-) -> None:
-    rows = milestone_rows(root, files, args.task)
+def run_milestone(root: Path, files: dict[Path, str], args: argparse.Namespace) -> None:
+    rows = milestone_rows(check_tracker(root, files), args.task)
     pending = [row["id"] for row in rows if row["status"] != PROGRESS["completed"]]
     if pending:
         raise ValueError("incomplete tasks: " + ", ".join(pending))
@@ -391,13 +430,20 @@ def accept_milestone(
             for option in (args.commits, args.evidence, args.prepare, args.from_report)
         )
     ):
-        raise ValueError("use MILESTONE accept --all [--manual PATH] [--dry-run]")
+        raise ValueError(
+            "use MILESTONE verify --all or MILESTONE accept --all [--manual PATH] [--dry-run]"
+        )
     head = clean_head(root)
     proof = new_evidence(root, f"{milestones.EVIDENCE}/{args.task}/{head}.md")
     notes = milestones.observations(root, args.task, rows, args.manual)
-    draft = verify_observations(root, args.task, checks=args.checks, observations=notes)
+    draft = verify_milestone(root, args.task, head, args.checks, notes)
     if clean_head(root) != head or verified_heads(draft) != [head]:
         raise ValueError("Verified-HEAD must match the current HEAD")
+    if milestones.observations(root, args.task, rows, args.manual) != notes:
+        raise ValueError("review observations changed during verification")
+    if args.progress == "verify":
+        sys.stdout.write(draft)
+        return
     changes = {proof: draft}
     refresh_handbook(root, files, changes)
     if args.dry_run:
@@ -412,7 +458,8 @@ def main() -> None:
         description="Use M2 summary for milestone progress, TASK list for checklists, verify for evidence or accept to verify and commit completion"
     )
     parser.add_argument(
-        "task", help="task ID (M0-05) or milestone ID for summary or accept --all (M2)"
+        "task",
+        help="task ID (M0-05) or milestone ID for summary, verify --all or accept --all (M2)",
     )
     parser.add_argument(
         "progress", choices=[*PROGRESS, "list", "summary", "verify", "accept"]
@@ -493,10 +540,12 @@ def main() -> None:
         parser.error("tracker validation requires Python assertions")
     root = Path.cwd()
     files = tracker_files(root)
+    if args.progress in ("verify", "accept") and re.fullmatch(r"M[0-9]+", args.task):
+        if args.prepared_report or (args.progress == "verify" and args.dry_run):
+            parser.error("use MILESTONE verify --all [--manual PATH]")
+        run_milestone(root, files, args)
+        return
     if args.progress == "accept":
-        if re.fullmatch(r"M[0-9]+", args.task):
-            accept_milestone(root, files, args)
-            return
         accept(root, files, args)
         return
     if args.progress == "verify":

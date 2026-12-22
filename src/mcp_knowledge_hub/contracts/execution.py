@@ -7,11 +7,13 @@ from pydantic import (
     NonNegativeFloat,
     NonNegativeInt,
     PrivateAttr,
+    SerializerFunctionWrapHandler,
     field_validator,
+    model_serializer,
     model_validator,
 )
 
-from .base import Contract, FrozenMap
+from .base import Contract, FrozenJson, FrozenMap
 from .documents import SourceRange
 from .query import Candidate, SearchFilters
 
@@ -28,6 +30,10 @@ type SkipReason = Literal["unchanged", "unsupported_format", "symlink", "not_fil
 
 
 class IngestProgress(Contract):
+    status: Literal["pending", "skipped", "staged", "failed", "published"] | None = None
+    failure_stage: (
+        Literal["load", "parse", "checkpoint", "split", "encode", "upsert"] | None
+    ) = None
     document_id: str = Field(pattern=r"^[a-f0-9]{64}$")
     version_id: str | None = Field(default=None, pattern=r"^[a-f0-9]{64}$")
     chunks: NonNegativeInt = 0
@@ -40,13 +46,28 @@ class IngestProgress(Contract):
 type ChunkId = Annotated[str, Field(pattern=r"^[a-f0-9]{64}$")]
 
 
+class EvidenceReference(Contract):
+    evidence_id: str = Field(
+        pattern=r"^[a-f0-9]{64}:[a-f0-9]{64}(,[a-f0-9]{64})*(:[1-9][0-9]{0,15})?$"
+    )
+    document_version_id: ChunkId
+    source_ranges: tuple[SourceRange, ...] = Field(min_length=1)
+
+
 class ContextHit(Contract):
+    reference: EvidenceReference | None = None
     chunk_ids: tuple[ChunkId, ...] = Field(min_length=1)
     omitted_chunk_ids: tuple[ChunkId, ...] = ()
     rank: int | None = Field(default=None, gt=0)
     tokens_used: NonNegativeInt = 0
     truncated: bool = False
     reason: Literal["top_k", "max_tokens"] | None = None
+
+    @property
+    def visible_chunk_ids(self) -> tuple[str, ...]:
+        return tuple(
+            chunk for chunk in self.chunk_ids if chunk not in self.omitted_chunk_ids
+        )
 
 
 class ContextProgress(Contract):
@@ -67,6 +88,14 @@ class RouteProgress(Contract):
     minimum: float | None = None
     median: float | None = None
     maximum: float | None = None
+
+    @model_serializer(mode="wrap")
+    def include_distribution(
+        self, serialize: SerializerFunctionWrapHandler
+    ) -> dict[str, object]:
+        fields = serialize(self)
+        fields.update(minimum=self.minimum, median=self.median, maximum=self.maximum)
+        return fields
 
 
 class RerankHit(Contract):
@@ -96,7 +125,20 @@ class FusionHit(RouteHit):
 type FilterSources = FrozenMap[Literal["request", "configuration", "explicit"]]
 
 
+class PipelineLink(Contract):
+    run_id: str = Field(min_length=1)
+    parent_run_id: str = Field(min_length=1)
+    attempt: int = Field(gt=0)
+    variant_id: str = Field(min_length=1)
+
+
 class TraceEvent(Contract):
+    pipeline_trace_id: str | None = None
+    parent_run_id: str | None = None
+    attempt: int | None = Field(default=None, gt=0)
+    variant_id: str | None = None
+    metrics: FrozenMap[int | float | bool] | None = None
+    display_schema: FrozenMap[FrozenJson] | None = None
     filter_sources: FilterSources | None = None
 
     @field_validator("filter_sources")
@@ -129,9 +171,33 @@ class TraceEvent(Contract):
     run_id: str | None = None
     snapshot_id: str | None = None
     config_fingerprint: str | None = Field(default=None, pattern=r"^[a-f0-9]{64}$")
+    component_id: str | None = None
     component_version: str | None = None
+    top_k: int | None = Field(default=None, ge=0)
+    references: FrozenMap[EvidenceReference] | None = None
+
+    @field_validator("references")
+    @classmethod
+    def single_chunk(
+        cls, refs: FrozenMap[EvidenceReference] | None
+    ) -> FrozenMap[EvidenceReference] | None:
+        if refs and any(
+            ref.evidence_id.split(":", 1)[1] != key or len(key) != 64
+            for key, ref in refs.items()
+        ):
+            raise ValueError("Expected a single reference per chunk")
+        return refs
+
     query_length: NonNegativeInt | None = None
     source_ranges: tuple[SourceRange, ...] = ()
+
+    @property
+    def route(self) -> RouteProgress | None:
+        return self.dense or self.bm25
+
+    @property
+    def ranked_hits(self) -> tuple[FusionHit, ...] | tuple[RerankHit, ...] | None:
+        return self.rerank.hits if self.rerank else self.fusion
 
 
 class Trace(Contract):
