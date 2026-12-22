@@ -2994,7 +2994,7 @@ PYTHON
 </tbody>
 </table></div>
 <p>并行分支以真实起止时间画瀑布图。请求总耗时按根跨度计算，不能累加并发路线。候选数仅包含该阶段实际返回项，未入榜时用 null。跨组件的原始分数不能共用量纲。</p>
-<h2 id="page24-本地记录">本地记录</h2>
+<h2 id="page24-m0-本地记录">M0 本地记录</h2>
 <p><a href="tests/test_tracing.py">固定操作</a>使用同步回调。调用方为每次执行生成独立的非秘密 <code>trace_id</code>，在父阶段返回前等待分支结束。业务适配器负责把底层异常转换为安全的公共错误。Tracer 原样返回业务结果或传播业务异常，事件使用固定错误摘要。</p>
 <p>使用 <code>observability.trace_key(trace_id)</code> 取得本地记录中的标识（不符合允许格式的值会被替换）。按此标识筛选 JSONL 后按 <code>seq</code> 排序。按 <code>seq</code> 取最后一条根终态的 <code>kind</code> 作为业务结果。恢复发布暂存文档或在交付前撤销访问时，沿用原 Trace 追加终态，保留先前记录。<code>incomplete</code> 表示观测缺失。若写入中断，缺少根终态的记录也应视为不完整。Debug 详情只在本机进程的 <code>LocalDebug</code> 实例中可读，期限从实例创建时开始。即使另行授权查询正文，详情也不进入订阅者和 JSONL。</p>
 <h2 id="page24-按-id-复盘">按 ID 复盘</h2>
