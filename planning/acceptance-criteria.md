@@ -28,12 +28,12 @@
 
 | 客户端 | 传输 | 最早验收 | 版本与日期 | 无指南 | 有指南 | 证据 |
 | --- | --- | --- | --- | --- | --- | --- |
-| Codex | Stdio | M2，M6 复测 | 0.179.0 · 2026-12-22 | 通过 | 待测 | [M2-07](../docs/verification/M2-07.md#codex) |
-| Codex | Streamable HTTP | M6 | 待填 | 待测 | 待测 | 待填 |
-| Claude Code | Stdio | M6 | 2.1.301 · 2026-12-22 | 已连接并发现工具，查证待测 | 待测 | [M2-07](../docs/verification/M2-07.md#claude-code) |
-| Claude Code | Streamable HTTP | M6 | 待填 | 待测 | 待测 | 待填 |
+| Codex | Stdio | M2，M6 复测 | 0.179.0 · 2026-12-23 | 连接、查证通过 | 连接、查证通过 | [M6-08](../docs/verification/M6-08-clients.md#codex) |
+| Codex | Streamable HTTP | M6 | 0.179.0 · 2026-12-23 | 连接、查证通过 | 连接、查证通过 | [M6-08](../docs/verification/M6-08-clients.md#codex) |
+| Claude Code | Stdio | M6 | 2.1.301 · 2026-12-23 | 已连接，查证待测 | 已连接，查证待测 | [M6-08](../docs/verification/M6-08-clients.md#claude-code) |
+| Claude Code | Streamable HTTP | M6 | 2.1.301 · 2026-12-23 | 已连接，查证待测 | 已连接，查证待测 | [M6-08](../docs/verification/M6-08-clients.md#claude-code) |
 
-M2 验收 Codex 无指南 Stdio。M6 覆盖两个客户端、两种传输，分别测试有无指南。每项保留连接、工具发现、检索、回读、Trace ID 和关闭 Agent 后的结果。
+[M2 首测](../docs/verification/M2-07.md)仅作历史对照。M6 的 Claude Code 四轮均发现七个只读工具，因 OAuth 登录过期未能调用，暂不声明支持。
 
 ## 模型验收记录
 
