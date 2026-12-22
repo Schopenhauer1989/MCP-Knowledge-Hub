@@ -36,6 +36,7 @@ sys.exit(main())
     )
     assert result.returncode == status, (result.stdout, result.stderr)
     assert "socket." not in result.stderr
+    assert "sentinel" not in result.stderr
     return json.loads(result.stdout)
 
 
@@ -269,3 +270,15 @@ def test_diagnostic_failures_do_not_echo_config_labels_or_request_metadata(
         assert "sentinel" not in json.dumps(failed)
         assert "Authorization" not in json.dumps(failed)
     assert not (tmp_path / "diagnostics.json").exists()
+
+
+def test_doctor_redacts_plugin_warning_labels(tmp_path: Path):
+    invoke(tmp_path, "init")
+    fixture = Path(__file__).parents[1] / "examples/stage_fixture/plugins.yaml"
+    module = yaml.safe_load(fixture.read_text())
+    plugin = module["plugins"][0]
+    plugin["params"]["model"] = "upper"
+    plugin["optional_capabilities"] = {"Authorization: Bearer header-sentinel": "skip"}
+    with (tmp_path / "config.yaml").open("a") as stream:
+        yaml.safe_dump(module, stream)
+    assert "sentinel" not in json.dumps(invoke(tmp_path, "doctor"))
