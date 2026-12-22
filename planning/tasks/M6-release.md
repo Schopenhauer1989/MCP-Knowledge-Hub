@@ -84,7 +84,7 @@
 
 ## M6-05
 
-**完成 Evaluation 与联调**　前端 · 完整首版 · 第 14 批 · 待验证
+**完成 Evaluation 与联调**　前端 · 完整首版 · 第 14 批 · [通过](../../docs/verification/M6-05.md)
 
 **前置**　[M6-01](../tasks/M6-release.md#m6-01)、[M6-03](../tasks/M6-release.md#m6-03)、[M6-04](../tasks/M6-release.md#m6-04)
 
@@ -92,9 +92,9 @@
 
 **实现**　第七页提供批跑与退化项，替换 API fixture，校验生成类型无漂移。
 
-- [ ] 交付 七页接入真实服务，具备空、加载与失败状态。
-- [ ] 验收 Playwright 从退化题到 Trace 到原文，API 版本变化触发类型检查。
-- [ ] 留存可复现的命令、环境、结果与已知限制。
+- [x] 交付 七页接入真实服务，具备空、加载与失败状态。
+- [x] 验收 Playwright 从退化题到 Trace 到原文，API 版本变化触发类型检查。
+- [x] 留存可复现的命令、环境、结果与已知限制。
 
 **规格**　[09 · 检索评估与回归比较](../../docs/09-evaluation.md) · [11 · 本地 Dashboard 与动态展示](../../docs/11-dashboard.md)
 
