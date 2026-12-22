@@ -10,13 +10,14 @@ interface Sample<T> {
   updated?: Date
 }
 
-export function useResource<T>(path: string, interval = 0) {
+export function useResource<T>(path: string, interval = 0, terminal?: (data: T) => boolean) {
   const [sample, setSample] = useState<Sample<T>>({ path })
   const [attempt, refresh] = useState(0)
   useEffect(() => {
     const controller = new AbortController()
     let timer: number | undefined
     let pending = false
+    let stopped = false
     async function load() {
       if (pending || (interval && document.visibilityState === "hidden")) return
       pending = true
@@ -27,6 +28,10 @@ export function useResource<T>(path: string, interval = 0) {
         })
         if (!response.ok) throw response
         const data = await response.json()
+        if (terminal?.(data)) {
+          document.removeEventListener("visibilitychange", onVisibility)
+          stopped = true
+        }
         if (!controller.signal.aborted) setSample({ path, data, updated: new Date() })
       } catch (reason) {
         if (controller.signal.aborted) return
@@ -34,7 +39,7 @@ export function useResource<T>(path: string, interval = 0) {
         setSample(last => ({ ...(last.path === path ? last : { path }), error }))
       } finally {
         pending = false
-        if (interval && !controller.signal.aborted && document.visibilityState === "visible") {
+        if (interval && !stopped && !controller.signal.aborted && document.visibilityState === "visible") {
           timer = window.setTimeout(load, interval)
         }
       }
@@ -50,7 +55,7 @@ export function useResource<T>(path: string, interval = 0) {
       controller.abort()
       document.removeEventListener("visibilitychange", onVisibility)
     }
-  }, [path, interval, attempt])
+  }, [path, interval, attempt, terminal])
   const current = sample.path === path ? sample : { path }
   return { ...current, retry: () => refresh(n => n + 1) }
 }

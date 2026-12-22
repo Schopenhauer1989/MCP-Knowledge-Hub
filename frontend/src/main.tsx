@@ -1,16 +1,20 @@
+import { Documents } from "./Documents"
+import { Ingestion } from "./Ingestion"
 import "./style.css"
 import { Traces } from "./Traces"
 import { Playground } from "./Playground"
 import { TraceDetail } from "./TraceDetail"
 import { useEffect, useState } from "react"
 import { createRoot } from "react-dom/client"
-import { Boxes, Layers, LayoutDashboard, Monitor, Search, Activity } from "lucide-react"
+import { Library, Import, Boxes, Layers, LayoutDashboard, Monitor, Search, Activity } from "lucide-react"
 import { Overview } from "./Overview"
 import { Components } from "./Components"
 import { Notice, useResource, type Schema } from "./resource"
 
 const routes = [
   { path: "overview", label: "Overview", icon: LayoutDashboard, page: Overview },
+  { path: "documents", label: "Knowledge Base", icon: Library, page: Documents },
+  { path: "ingestion", label: "Ingestion", icon: Import, page: Ingestion },
   { path: "playground", label: "Playground", icon: Search, page: Playground },
   { path: "traces", label: "Traces", icon: Activity, page: Traces },
   { path: "components", label: "Components", icon: Boxes, page: Components },

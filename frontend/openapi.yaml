@@ -3,6 +3,156 @@ info:
   title: Knowledge Hub Dashboard
   version: "1"
 paths:
+  /api/v1/collections:
+    get:
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                items: {$ref: '#/components/schemas/Collection'}
+                type: array
+          description: Successful Response
+  /api/v1/documents:
+    get:
+      parameters:
+      - in: query
+        name: collection
+        required: false
+        schema:
+          anyOf:
+          - {type: string}
+          - {type: 'null'}
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                items: {$ref: '#/components/schemas/DocumentSummary'}
+                type: array
+          description: Successful Response
+  /api/v1/documents/{id}:
+    delete:
+      parameters:
+      - in: path
+        name: id
+        required: true
+        schema: {type: string}
+      requestBody:
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/Delete'}
+        required: true
+      responses:
+        '200':
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/Generation'}
+          description: Successful Response
+    get:
+      parameters:
+      - in: path
+        name: id
+        required: true
+        schema: {type: string}
+      - in: query
+        name: document_version_id
+        required: true
+        schema: {type: string}
+      responses:
+        '200':
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/DocumentDetail'}
+          description: Successful Response
+  /api/v1/ingestions:
+    post:
+      requestBody:
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/Import'}
+        required: true
+      responses:
+        '202':
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/Submitted'}
+          description: Successful Response
+  /api/v1/ingestions/{id}/preview:
+    get:
+      parameters:
+      - in: path
+        name: id
+        required: true
+        schema: {type: string}
+      responses:
+        '200':
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/PartialPublication'}
+          description: Successful Response
+  /api/v1/ingestions/{id}/publish:
+    post:
+      parameters:
+      - in: path
+        name: id
+        required: true
+        schema: {type: string}
+      requestBody:
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/Publish'}
+        required: true
+      responses:
+        '202':
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/Submitted'}
+          description: Successful Response
+  /api/v1/jobs/{id}:
+    get:
+      parameters:
+      - in: path
+        name: id
+        required: true
+        schema: {type: string}
+      responses:
+        '200':
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/Job'}
+          description: Successful Response
+  /api/v1/jobs/{id}/cancel:
+    post:
+      parameters:
+      - in: path
+        name: id
+        required: true
+        schema: {type: string}
+      responses:
+        '202':
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/Submitted'}
+          description: Successful Response
+  /api/v1/jobs/{id}/retry:
+    post:
+      parameters:
+      - in: path
+        name: id
+        required: true
+        schema: {type: string}
+      requestBody:
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/Retry'}
+        required: true
+      responses:
+        '202':
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/Submitted'}
+          description: Successful Response
   /api/v1/session:
     get:
       responses:
@@ -41,14 +191,6 @@ paths:
           content:
             application/json:
               schema: { $ref: "#/components/schemas/TraceDetail" }
-  /api/v1/collections:
-    get:
-      responses:
-        "200":
-          description: Collections
-          content:
-            application/json:
-              schema: {items: {$ref: '#/components/schemas/Collection'}, type: array}
   /api/v1/diagnostics:
     get:
       responses:
@@ -97,6 +239,272 @@ paths:
               schema: {$ref: '#/components/schemas/ContextItem'}
 components:
   schemas:
+    Chunk:
+      additionalProperties: false
+      properties:
+        chunk_set_id: {type: string}
+        document_version_id: {type: string}
+        id: {type: string}
+        metadata:
+          additionalProperties: {$ref: '#/components/schemas/FrozenJson'}
+          type: object
+        original_text: {type: string}
+        retrieval_text: {type: string}
+        source_ranges:
+          items: {$ref: '#/components/schemas/SourceRange'}
+          minItems: 1
+          type: array
+      required: [document_version_id, source_ranges, id, chunk_set_id, original_text, retrieval_text]
+      type: object
+    Collection:
+      properties:
+        collection: {type: string}
+        generation: {type: string}
+      required: [generation, collection]
+      type: object
+    ContractError:
+      additionalProperties: false
+      properties:
+        code: {type: string}
+        retryable: {type: boolean}
+        safe_message: {type: string}
+        stage: {type: string}
+        trace_id: {type: string}
+      required: [code, stage, retryable, safe_message, trace_id]
+      type: object
+    Delete:
+      additionalProperties: false
+      properties:
+        confirm: {const: true, type: boolean}
+        document_version_id: {minLength: 1, type: string}
+        generation: {minLength: 1, type: string}
+      required: [confirm, document_version_id, generation]
+      type: object
+    DocumentDetail:
+      properties:
+        chunks:
+          items: {$ref: '#/components/schemas/Chunk'}
+          type: array
+        document: {$ref: '#/components/schemas/DocumentSummary'}
+        text: {type: string}
+      required: [document, text, chunks]
+      type: object
+    DocumentSummary:
+      properties:
+        chunks: {type: integer}
+        collection: {type: string}
+        document_id: {type: string}
+        document_version_id: {type: string}
+        generation: {type: string}
+        source_id: {type: string}
+        source_key: {type: string}
+        title: {type: string}
+      required: [generation, collection, document_id, document_version_id, title, source_key, source_id, chunks]
+      type: object
+    FrozenJson:
+      anyOf:
+      - {type: boolean}
+      - {type: integer}
+      - {type: number}
+      - {type: string}
+      - items: {$ref: '#/components/schemas/FrozenJson'}
+        type: array
+      - additionalProperties: {$ref: '#/components/schemas/FrozenJson'}
+        type: object
+      - {type: 'null'}
+    Generation:
+      properties:
+        generation: {type: string}
+      required: [generation]
+      type: object
+    Import:
+      additionalProperties: false
+      properties:
+        collection: {minLength: 1, type: string}
+        files:
+          items: {$ref: '#/components/schemas/Upload'}
+          maxItems: 128
+          minItems: 1
+          type: array
+      required: [collection, files]
+      type: object
+    IngestJob:
+      additionalProperties: false
+      properties:
+        collection_id: {type: string}
+        documents:
+          items: {$ref: '#/components/schemas/JobDocument'}
+          type: array
+        error:
+          anyOf:
+          - {$ref: '#/components/schemas/ContractError'}
+          - {type: 'null'}
+        generation: {type: string}
+        parent:
+          anyOf:
+          - {type: string}
+          - {type: 'null'}
+        processing: {$ref: '#/components/schemas/ProcessingFingerprints'}
+        run_id: {type: string}
+        status:
+          default: running
+          enum: [discarded, interrupted, running, partial, cancelled, failed, published]
+          type: string
+        trace_id: {type: string}
+      required: [run_id, trace_id, generation, collection_id, parent, processing, documents]
+      type: object
+    IngestProgress:
+      additionalProperties: false
+      properties:
+        cache_hits: {default: 0, minimum: 0.0, type: integer}
+        chunks: {default: 0, minimum: 0.0, type: integer}
+        document_id: {pattern: '^[a-f0-9]{64}$', type: string}
+        encoded: {default: 0, minimum: 0.0, type: integer}
+        failure_stage:
+          anyOf:
+          - enum: [load, parse, checkpoint, split, encode, upsert]
+            type: string
+          - {type: 'null'}
+        reason:
+          anyOf:
+          - {$ref: '#/components/schemas/SkipReason'}
+          - {type: 'null'}
+        status:
+          anyOf:
+          - enum: [pending, skipped, staged, failed, published]
+            type: string
+          - {type: 'null'}
+        version_id:
+          anyOf:
+          - {pattern: '^[a-f0-9]{64}$', type: string}
+          - {type: 'null'}
+        written: {default: 0, minimum: 0.0, type: integer}
+      required: [document_id]
+      type: object
+    Job:
+      properties:
+        active_generation:
+          anyOf:
+          - {type: string}
+          - {type: 'null'}
+        error_code:
+          anyOf:
+          - {type: string}
+          - {type: 'null'}
+        evaluated: {default: 0, type: integer}
+        evaluation_id:
+          anyOf:
+          - {type: string}
+          - {type: 'null'}
+        ingestion:
+          anyOf:
+          - {$ref: '#/components/schemas/IngestJob'}
+          - {type: 'null'}
+        job_id: {type: string}
+        progress:
+          anyOf:
+          - {$ref: '#/components/schemas/IngestProgress'}
+          - {type: 'null'}
+        status:
+          default: queued
+          enum: [queued, running, succeeded, failed, cancelled]
+          type: string
+      required: [job_id]
+      type: object
+    JobDocument:
+      additionalProperties: false
+      properties:
+        attempts: {default: 1, minimum: 0.0, type: integer}
+        document_id: {type: string}
+        error:
+          anyOf:
+          - {$ref: '#/components/schemas/ContractError'}
+          - {type: 'null'}
+        reason:
+          anyOf:
+          - {$ref: '#/components/schemas/SkipReason'}
+          - {type: 'null'}
+        source_key: {type: string}
+        status:
+          enum: [pending, skipped, loaded, staged, failed, published]
+          type: string
+        trace_id: {type: string}
+        version_id:
+          anyOf:
+          - {type: string}
+          - {type: 'null'}
+      required: [trace_id, document_id, version_id, status, source_key]
+      type: object
+    PartialPublication:
+      additionalProperties: false
+      properties:
+        confirmation: {type: string}
+        exclude:
+          items: {type: string}
+          type: array
+        publish:
+          items: {type: string}
+          type: array
+        retain:
+          items: {type: string}
+          type: array
+      required: [publish, retain, exclude, confirmation]
+      type: object
+    ProcessingFingerprints:
+      maxItems: 3
+      minItems: 3
+      prefixItems:
+      - {type: string}
+      - {type: string}
+      - anyOf:
+        - {type: string}
+        - {type: 'null'}
+      type: array
+    Publish:
+      additionalProperties: false
+      properties:
+        confirmation: {minLength: 1, type: string}
+      required: [confirmation]
+      type: object
+    Retry:
+      additionalProperties: false
+      properties:
+        document_id:
+          anyOf:
+          - {minLength: 1, type: string}
+          - {type: 'null'}
+        file:
+          anyOf:
+          - {$ref: '#/components/schemas/Upload'}
+          - {type: 'null'}
+      type: object
+    SkipReason:
+      enum: [unchanged, unsupported_format, symlink, not_file]
+      type: string
+    SourceRange:
+      additionalProperties: false
+      properties:
+        block_id: {type: string}
+        end: {type: integer}
+        page:
+          anyOf:
+          - {exclusiveMinimum: 0.0, type: integer}
+          - {type: 'null'}
+        start: {type: integer}
+      required: [start, end, block_id]
+      type: object
+    Submitted:
+      properties:
+        job_id: {type: string}
+      required: [job_id]
+      type: object
+    Upload:
+      additionalProperties: false
+      properties:
+        content_base64: {maxLength: 16777216, minLength: 0, type: string}
+        name: {maxLength: 255, minLength: 1, pattern: '^[^/\\\x00]+$', type: string}
+      required: [name, content_base64]
+      type: object
     Session:
       type: object
       required: [workspace_id, interface_version]
@@ -138,12 +546,6 @@ components:
         display_schema: { type: object, additionalProperties: true }
         metrics: { type: object, additionalProperties: true }
         trace_id: { type: [string, "null"] }
-    Collection:
-      type: object
-      required: [generation, collection]
-      properties:
-        collection: {type: string}
-        generation: {type: string}
     Diagnostics:
       type: object
       required: [workspace_id, interface_version, pid, agent, rerank]
@@ -203,14 +605,6 @@ components:
         text: {type: string}
         title: {type: string}
         truncated: {type: boolean}
-    SourceRange:
-      type: object
-      required: [start, end, block_id]
-      properties:
-        block_id: {type: string}
-        end: {type: integer}
-        page: {anyOf: [{exclusiveMinimum: 0.0, type: integer}, {type: 'null'}]}
-        start: {type: integer}
     RequestFailure:
       type: object
       required: [trace_id, code, retryable]
@@ -347,13 +741,3 @@ components:
         reference: {anyOf: [{$ref: '#/components/schemas/EvidenceReference'}, {type: 'null'}]}
         tokens_used: {default: 0, minimum: 0.0, type: integer}
         truncated: {default: false, type: boolean}
-    FrozenJson: {}
-    ContractError:
-      type: object
-      required: [code, stage, retryable, safe_message, trace_id]
-      properties:
-        code: {type: string}
-        retryable: {type: boolean}
-        safe_message: {type: string}
-        stage: {type: string}
-        trace_id: {type: string}
