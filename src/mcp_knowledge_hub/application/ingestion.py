@@ -172,7 +172,8 @@ class SyncScan:
 
 
 @dataclass
-class RetryBudget:
+class EncodingRun:
+    temporary: dict[str, EmbeddingVector] | None
     deadline: float = field(default_factory=lambda: monotonic() + 15)
     retries: int = 0
 
@@ -199,7 +200,6 @@ class Ingestion:
     fingerprint: str
     tokenizer: Tokenizer | None
     cache: frozenset[str]
-    _temporary: dict[str, EmbeddingVector] | None = field(default=None, init=False)
 
     @property
     def _pinned(self) -> bool:
@@ -316,7 +316,11 @@ class Ingestion:
         return report
 
     def _encode(
-        self, texts: list[str], context: ExecutionContext, report: IngestReport
+        self,
+        texts: list[str],
+        context: ExecutionContext,
+        report: IngestReport,
+        encoding: EncodingRun,
     ) -> tuple[EmbeddingVector, ...] | ContractError:
         if "embedding" not in self.cache:
             result = self.encoder.embed_documents(texts, context)
@@ -329,8 +333,8 @@ class Ingestion:
         manifest = self.workspace.manifest
         vectors = (
             manifest.cached_vectors(set(keys))
-            if self._temporary is None
-            else self._temporary
+            if encoding.temporary is None
+            else encoding.temporary
         )
         missing = [key for key in distinct if key not in vectors]
         if missing:
@@ -354,7 +358,7 @@ class Ingestion:
         index: VectorStore | None,
         trace: IngestTrace,
         report: IngestReport,
-        budget: RetryBudget,
+        encoding: EncodingRun,
     ) -> ContractError | None:
         manifest = self.workspace.manifest
         context = trace.context
@@ -400,10 +404,13 @@ class Ingestion:
                     vectors = trace.run(
                         stage,
                         lambda _: self._encode(
-                            [chunk.retrieval_text for chunk in chunks], context, report
+                            [chunk.retrieval_text for chunk in chunks],
+                            context,
+                            report,
+                            encoding,
                         ),
                     )
-                    if not isinstance(vectors, ContractError) or not budget.wait(
+                    if not isinstance(vectors, ContractError) or not encoding.wait(
                         vectors, trace
                     ):
                         break
@@ -466,6 +473,7 @@ class Ingestion:
         context: ExecutionContext,
         report: IngestReport,
         removed: frozenset[str],
+        encoding: EncodingRun,
     ) -> int:
         manifest = self.workspace.manifest
         updated = {
@@ -489,7 +497,7 @@ class Ingestion:
                 )
             else:
                 vectors = self._encode(
-                    [c.retrieval_text for c in retained], context, report
+                    [c.retrieval_text for c in retained], context, report, encoding
                 )
                 if isinstance(vectors, ContractError):
                     raise VectorStoreError(vectors)
@@ -706,11 +714,6 @@ class Ingestion:
         try:
             current = scan.current if scan else manifest.active_snapshot(collection_id)
             removed = scan.removed if scan else frozenset()
-            self._temporary = (
-                {}
-                if not self._pinned or (current and not self._dense_compatible(current))
-                else None
-            )
             loader, plan, documents = self._prepare(
                 source, collection_id, current, report, job, scan
             )
@@ -759,7 +762,11 @@ class Ingestion:
                     run_id=report.run_id,
                     parent=parent,
                 )
-            budget = RetryBudget()
+            encoding = EncodingRun(
+                {}
+                if not self._pinned or (current and not self._dense_compatible(current))
+                else None
+            )
             for item in pending:
                 manifest.check_cancelled(report.run_id)
                 doc = documents[item.document.id]
@@ -776,7 +783,12 @@ class Ingestion:
                 traces.append(trace)
                 stage = "checkpoint"
                 error = self._stage(
-                    loader, item, None if reuse_dense else index, trace, report, budget
+                    loader,
+                    item,
+                    None if reuse_dense else index,
+                    trace,
+                    report,
+                    encoding,
                 )
                 report.error = report.error or error
             manifest.check_cancelled(report.run_id)
@@ -788,7 +800,7 @@ class Ingestion:
                     report.copied = batch.run(
                         stage,
                         lambda _: self._copy(
-                            current, index, batch_context, report, removed
+                            current, index, batch_context, report, removed, encoding
                         ),
                     )
                 stage = "publish"

@@ -187,7 +187,18 @@ def test_unknown_revision_shares_computation_only_inside_one_run(tmp_path: Path)
     (source / "two.md").write_text("shared")
     for _ in range(2):
         with Unpinned(config) as registry, registry.workspace() as workspace:
-            report = registry.ingest(workspace, source)
+            nested = []
+
+            def start(event):
+                nonlocal started
+                if not started and event.stage == "batch" and event.kind == "start":
+                    started = True
+                    nested.append(service.run(source, "second"))
+
+            started = False
+            service = registry.ingestion(workspace, (start,))
+            report = service.run(source, "default")
+            assert len(nested) == 1 and nested[0].encoded == 1
             assert report.status == "published" and report.written == 2
             assert report.encoded == report.cache_hits == 1
 
