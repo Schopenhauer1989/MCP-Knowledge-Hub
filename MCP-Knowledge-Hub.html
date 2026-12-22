@@ -1619,7 +1619,7 @@ li:has(>input[type=checkbox]){list-style:none}li>input[type=checkbox]{margin-rig
 <p><strong>决策</strong>　<a href="#page6-r31">R31</a>、<a href="#page6-r34">R34</a></p>
 <p><strong>直接后续</strong>　<a href="#page11-m4-04">M4-04</a></p>
 <h2 id="page11-m4-04">M4-04</h2>
-<p><strong>实现标准 Evaluator 和工程指标</strong>　评估 · 完整首版 · 第 6 批 · 进行中</p>
+<p><strong>实现标准 Evaluator 和工程指标</strong>　评估 · 完整首版 · 第 6 批 · 待验证</p>
 <p><strong>前置</strong>　<a href="#page11-m4-03">M4-03</a></p>
 <p><strong>输入</strong>　测试输入与标注分开且有版本映射。</p>
 <p><strong>实现</strong>　实现协议、自定义评分、区间并集、分阶段结果与延迟统计。</p>
@@ -3683,7 +3683,7 @@ print(json.dumps(observed, indent=2))
 <tr><td>M4-01</td><td>持久化 Trace 与 Schema</td><td>M4</td><td>完整首版</td><td>观测</td><td>待开发</td><td>5</td><td>M0-04 M1-04</td><td>M4-02 M6-02</td><td>R37 R43</td><td>docs/10-observability.md docs/12-storage.md</td><td>提供 SQLite 分页、Schema 快照、JSONL 导出与过期清理</td><td>按 run、trace、状态和组件稳定查询</td><td>导出前检查敏感哨兵值，清理后旧 Trace 仍能显示允许的元数据</td><td></td><td></td></tr>
 <tr><td>M4-02</td><td>采集完整候选轨迹</td><td>M4</td><td>完整首版</td><td>观测</td><td>待开发</td><td>10</td><td>M4-01 M2-05 M3-09</td><td>M4-05 M6-04</td><td>R38 R40</td><td>docs/06-retrieval.md docs/10-observability.md</td><td>补齐各阶段数量、分布、时间、排名、淘汰和发布终态</td><td>从单请求能追到候选从何而来及首次消失位置</td><td>使用受控重排数据，查到跌出 Top-K 的片段，跳过和失败文档有原因</td><td></td><td></td></tr>
 <tr><td>M4-03</td><td>加载评估集并隔离标注</td><td>M4</td><td>完整首版</td><td>评估</td><td>通过</td><td>5</td><td>M0-03 M1-02</td><td>M4-04</td><td>R31 R34</td><td>docs/04-data-models.md docs/09-evaluation.md</td><td>校验 JSONL，支持文档、Chunk、证据及无答案，导出未标注的查询</td><td>测试输入与标注分开且有版本映射</td><td>检查故意写入的答案标记未进入检索请求，过期或越界标注列出原因</td><td></td><td>docs/verification/M4-03.md</td></tr>
-<tr><td>M4-04</td><td>实现标准 Evaluator 和工程指标</td><td>M4</td><td>完整首版</td><td>评估</td><td>进行中</td><td>6</td><td>M4-03</td><td>M4-05 M5-03</td><td>R32 R33 R34</td><td>docs/09-evaluation.md</td><td>实现协议、自定义评分、区间并集、分阶段结果与延迟统计</td><td>统一指标字典与扩展接口测试</td><td>微型样本得出约定值，缺少参考字段时 skipped，单位、方向、有效分母齐全</td><td></td><td></td></tr>
+<tr><td>M4-04</td><td>实现标准 Evaluator 和工程指标</td><td>M4</td><td>完整首版</td><td>评估</td><td>待验证</td><td>6</td><td>M4-03</td><td>M4-05 M5-03</td><td>R32 R33 R34</td><td>docs/09-evaluation.md</td><td>实现协议、自定义评分、区间并集、分阶段结果与延迟统计</td><td>统一指标字典与扩展接口测试</td><td>微型样本得出约定值，缺少参考字段时 skipped，单位、方向、有效分母齐全</td><td></td><td></td></tr>
 <tr><td>M4-05</td><td>执行与比较评估结果</td><td>M4</td><td>完整首版</td><td>评估</td><td>待开发</td><td>11</td><td>M4-02 M4-04</td><td>M5-04 M6-01 M6-06</td><td>R35</td><td>docs/09-evaluation.md docs/10-observability.md</td><td>CLI 批跑、逐题结果、版本摘要、Baseline 差异与退化 Trace</td><td>两份报告可比较，差异条件被标注</td><td>构造一改善一退化，逐题定位，分母不同比较列出不相交案例</td><td></td><td></td></tr>
 <tr><td>M5-01</td><td>实现基础生成路径</td><td>M5</td><td>完整首版</td><td>应用</td><td>待开发</td><td>10</td><td>M3-05</td><td>M5-04</td><td>R21</td><td>docs/03-plugin-system.md docs/07-agent-runtime.md</td><td>按最终 Context 生成回答，校验引用范围，Agent 关闭也可用</td><td>Basic RAG 返回回答、证据、状态和用量</td><td>伪造引用被拒绝，关闭生成后纯检索不初始化 LLM</td><td></td><td></td></tr>
 <tr><td>M5-02</td><td>搭建可替换的工具循环</td><td>M5</td><td>完整首版</td><td>Agent</td><td>待开发</td><td>10</td><td>M0-03 M0-04 M2-06</td><td>M5-04</td><td>R24 R25 R42</td><td>docs/07-agent-runtime.md</td><td>实现工具白名单、参数检查、执行钩子、事件与取消</td><td>可注入工具和模型，执行无需调用自身 MCP</td><td>超限或未知工具被拒绝，取消后不再发起调用，追踪数据不进入模型上下文</td><td></td><td></td></tr>
