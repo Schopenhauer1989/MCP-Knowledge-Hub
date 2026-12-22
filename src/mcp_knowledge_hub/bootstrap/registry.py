@@ -116,9 +116,11 @@ class Registry(AbstractContextManager["Registry"]):
         config: Config,
         *,
         environ: Mapping[str, str] | None = None,
+        rerank_transport: "httpx.AsyncBaseTransport | None" = None,
         embedding_transport: "httpx.BaseTransport | None" = None,
     ):
         self._env = os.environ if environ is None else environ
+        self._rerank_transport = rerank_transport
         self._embedding_transport = embedding_transport
         self._pool = ResourcePool()
         self._config = config.model_copy(deep=True)
@@ -226,17 +228,48 @@ class Registry(AbstractContextManager["Registry"]):
         return encoder
 
     def reranker(self):
-        from ..application.reranking import Reranker
+        from ..application.reranking import LLMOrder, Reranker
 
         config = self._config
         options = config.retrieval.reranker
-        borrow, revision = self._cross_encoder() if options.enabled else (None, None)
+        borrow = order = revision = None
+        if options.enabled:
+            component = config.components["reranker"]
+            if component.provider == "llm":
+                from ..contracts.generation import Capabilities
+                from ..plugins.chat import ChatCompletions
+                from . import _credential
+
+                alias = config.active.reranker
+                assert (
+                    alias
+                    and component.model_ref
+                    and component.endpoint
+                    and component.api_key_env
+                )
+                model = config.models[component.model_ref]
+                key = _credential(
+                    self._env, component.api_key_env, f"providers.reranker.{alias}"
+                )
+                chat = ChatCompletions(
+                    capabilities=Capabilities(),
+                    alias=alias,
+                    endpoint=component.endpoint,
+                    model=model.name,
+                    headers={"Authorization": f"Bearer {key}"},
+                    transport=self._rerank_transport,
+                )
+                order = LLMOrder(chat, alias)
+                revision = model.revision
+            else:
+                borrow, revision = self._cross_encoder()
         return Reranker(
             top_k=options.top_k,
             batch_size=options.batch_size,
             timeout_ms=options.timeout_ms,
             on_error=options.on_error,
             borrow=borrow,
+            order=order,
             revision=revision,
         )
 

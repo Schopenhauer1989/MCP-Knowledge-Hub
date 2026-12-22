@@ -3,7 +3,7 @@ from __future__ import annotations
 import asyncio
 import concurrent.futures
 import time
-from collections.abc import Callable, Iterator
+from collections.abc import Callable, Iterator, Sequence
 from contextlib import contextmanager
 from dataclasses import dataclass
 from datetime import UTC, datetime
@@ -135,7 +135,9 @@ class Span:
     def record_context(self, progress: ContextProgress) -> None:
         self._context = progress
 
-    def record_rerank(self, ranked: list[tuple[Candidate, float]], top_k: int) -> None:
+    def record_rerank(
+        self, ranked: Sequence[tuple[Candidate, float | None]], top_k: int
+    ) -> None:
         if self._execution is not None:
             with self._execution.observe():
                 self._rerank = RerankProgress(
