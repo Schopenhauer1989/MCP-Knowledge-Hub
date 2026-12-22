@@ -6,7 +6,7 @@
 
 Status: ready-for-agent
 
-Progress: in-progress
+Progress: verifying
 
 [原任务与模块规格 04、09](../../../planning/tasks/M4-evaluation.md#m4-03)　｜　**设计决策**　[R31](../../../planning/decision-record.md#r31)、[R34](../../../planning/decision-record.md#r34)　｜　**验收场景**　[AC13 评分隔离](../../../planning/acceptance-criteria.md)
 
