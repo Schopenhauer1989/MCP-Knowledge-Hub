@@ -19,8 +19,10 @@ from ..contracts import (
     Query,
     QueryResult,
     SourceRange,
+    StageData,
     TraceEvent,
 )
+from ..contracts.base import FrozenJson, FrozenMap
 from ..contracts.execution import (
     ContextProgress,
     FilterSources,
@@ -88,6 +90,8 @@ class _Execution:
         rerank: RerankProgress | None = None,
         context: ContextProgress | None = None,
         ingest: IngestProgress | None = None,
+        display_schema: FrozenMap[FrozenJson] | None = None,
+        output: StageData | None = None,
     ) -> None:
         self.seq += 1
         self.incomplete = not self.dispatcher.publish(
@@ -99,6 +103,14 @@ class _Execution:
                 rerank=rerank,
                 context=context,
                 ingest=ingest,
+                display_schema=display_schema,
+                metrics={
+                    k: v
+                    for k, v in output.fields.items()
+                    if isinstance(v, (int, float))
+                }
+                if output
+                else None,
                 incomplete=self.incomplete,
                 config_fingerprint=self.config_fingerprint,
                 component_version=component_version,
@@ -198,6 +210,7 @@ class Span:
         source_ranges: tuple[SourceRange, ...] = (),
         component_version: str | None = None,
         filter_sources: FilterSources | None = None,
+        display_schema: FrozenMap[FrozenJson] | None = None,
     ) -> T:
         if self._execution is None:
             return operation(self)
@@ -219,8 +232,11 @@ class Span:
         kind = "failed"
         error = None
         child = Span(self._execution, child_id)
+        output = None
         try:
             result = operation(child)
+            if isinstance(result, StageData):
+                output = result
             if isinstance(result, ContractError):
                 error = result
                 kind = ERROR_KINDS.get(result.code, "failed")
@@ -257,6 +273,8 @@ class Span:
                     fusion=child._fusion,
                     rerank=child._rerank,
                     context=child._context,
+                    display_schema=display_schema,
+                    output=output,
                     component_version=component_version,
                 )
 

@@ -22,7 +22,7 @@ cat "$root/examples/stage_fixture/plugins.yaml" >> config.yaml
 MKH__FEATURES__OBSERVABILITY=false "$cli" run abc
 ```
 
-`doctor` 显示配置来源、已启用组件及插件能力、所需凭据状态与配置指纹。两次 `run` 均输出 `abc!` 和各自的根 `trace_id`。只有首次写入工作区的 [events.jsonl](10-observability.md#m0-本地记录)。按根 ID 筛选可核对阶段版本和配置指纹。将配置中的 `hub_stage_fixture.Append` 换成 `hub_stage_fixture.Broken` 再运行，可见阶段名及安全错误。退出码 0 表示成功，1 表示阶段失败，2 表示用法、工作区或配置错误。`run` 仅执行已启用的文本阶段，不启动模型或存储服务。开启追踪时只支持 `jsonl` 后端，其他后端在诊断和执行前都会报配置错误。
+`doctor` 显示配置来源、已启用组件及插件能力、所需凭据状态与配置指纹。两次 `run` 均输出 `abc!` 和各自的根 `trace_id`。只有首次写入工作区的 [SQLite 历史和可选日志](10-observability.md#数据保留与回溯)。按根 ID 筛选可核对阶段版本和配置指纹。将配置中的 `hub_stage_fixture.Append` 换成 `hub_stage_fixture.Broken` 再运行，可见阶段名及安全错误。退出码 0 表示成功，1 表示阶段失败，2 表示用法、工作区或配置错误。`run` 仅执行已启用的文本阶段，不启动模型或存储服务。
 
 ## 本地向量模型
 
@@ -92,7 +92,7 @@ trace=$(python3 -c 'import json; print(json.load(open("result.json"))["trace_id"
 
 本地配置的 `retrieval.allowed_collections` 可限制搜索和回读范围。省略时允许工作区内所有集合，空列表拒绝全部访问。每次调用按当前配置检查，超出范围返回 `ACCESS_DENIED`。这项限制依赖本机配置和文件系统访问权。
 
-`trace show` 读取[本地事件](10-observability.md#m0-本地记录)。`incomplete` 表示有记录缺失或观测故障，业务结果以搜索响应为准。没有匹配事件时返回 `not_found`。如需关闭采集，设置 `features.observability: false`。
+`trace show` 读取[本地历史](10-observability.md#数据保留与回溯)。`incomplete` 表示有记录缺失或观测故障，业务结果以搜索响应为准。没有匹配事件时返回 `not_found`。如需关闭采集，设置 `features.observability: false`。
 
 在同一配置目录运行 `knowledge-hub mcp` 即可使用 [Stdio 与工作区诊断](08-mcp-server.md#本地-stdio)。
 

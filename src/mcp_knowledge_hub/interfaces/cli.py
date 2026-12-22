@@ -2,6 +2,7 @@ import argparse
 import json
 import os
 import signal
+import sqlite3
 from contextlib import contextmanager
 from pathlib import Path
 from threading import Event, current_thread, main_thread
@@ -16,6 +17,7 @@ from ..bootstrap.sources import ENV_PREFIX
 from ..contracts import ContractError, ExecutionContext
 from ..contracts.storage import JobError
 from ..infrastructure.model_files import BGE_FILES, MODELS, ModelFiles
+from ..observability import TraceHistory
 from ..observability.events import Subscriber, read_trace
 from ..observability.redaction import safe_version
 
@@ -141,8 +143,12 @@ def main(*, subscribers: tuple[Subscriber, ...] = ()) -> int:
     sync.add_argument("source", type=Path)
     sync.add_argument("--collection", default="default")
     sync.add_argument("--dry-run", action="store_true")
-    trace = commands.add_parser("trace").add_subparsers(required=True)
+    trace = commands.add_parser("trace").add_subparsers(dest="action", required=True)
     trace.add_parser("show").add_argument("trace_id")
+    export = trace.add_parser("export")
+    export.add_argument("path", type=Path)
+    export.add_argument("--trace-id")
+    trace.add_parser("cleanup")
     commands.add_parser("read").add_argument("evidence_id")
     search = commands.add_parser("search")
     search.add_argument("query")
@@ -181,9 +187,39 @@ def main(*, subscribers: tuple[Subscriber, ...] = ()) -> int:
             return 0
         config = local_config(PROFILE)
         if args.command == "trace":
-            record = read_trace(config.workspace, args.trace_id)
-            print(record.model_dump_json(exclude_none=True))
-            return int(not record.events)
+            history = TraceHistory(config.workspace)
+            try:
+                if args.action == "export":
+                    print(
+                        json.dumps(
+                            {
+                                "events": history.export_jsonl(
+                                    args.path, trace_id=args.trace_id
+                                )
+                            }
+                        )
+                    )
+                    return 0
+                if args.action == "cleanup":
+                    print(
+                        json.dumps(
+                            {
+                                "expired": history.cleanup(
+                                    retention_days=config.observability.retention_days
+                                )
+                            }
+                        )
+                    )
+                    return 0
+                record = read_trace(config.workspace, args.trace_id)
+                print(record.model_dump_json(exclude_none=True))
+                return int(not record.events)
+            except FileExistsError:
+                print(json.dumps({"error": "trace export already exists"}))
+                return 2
+            except (sqlite3.Error, ValueError, OSError):
+                print(json.dumps({"error": "cannot access trace history"}))
+                return 2
         with Registry(config) as registry:
             if args.command == "job":
                 with (

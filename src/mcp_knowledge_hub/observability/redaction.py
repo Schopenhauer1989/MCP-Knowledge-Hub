@@ -1,7 +1,9 @@
 import re
+from collections.abc import Mapping
 from hashlib import sha256
 
 from ..contracts import ContractError, TraceEvent
+from ..contracts.base import FrozenJson
 from ..contracts.execution import RERANK_ERRORS
 
 _CREDENTIAL = re.compile(
@@ -42,6 +44,41 @@ def query_preview(text: str) -> str | None:
     return text
 
 
+def _display_schema(
+    event: TraceEvent, metrics: Mapping[str, object]
+) -> dict[str, FrozenJson] | None:
+    schema = event.display_schema
+    if not schema or not metrics:
+        return None
+    fields = schema.get("properties", schema.get("display"))
+    properties: dict[str, FrozenJson] = {}
+    if isinstance(fields, Mapping):
+        for key in metrics:
+            field = fields.get(key)
+            if not isinstance(field, Mapping):
+                continue
+            hints: dict[str, FrozenJson] = {}
+            for name in ("label", "unit"):
+                value = field.get(name)
+                if (
+                    isinstance(value, str)
+                    and re.fullmatch(r"[\w %./-]{1,32}", value)
+                    and not _CREDENTIAL.search(value)
+                ):
+                    hints[name] = value
+            if field.get("type") in ("integer", "number", "boolean"):
+                hints["type"] = field["type"]
+            if field.get("display") == "percentage":
+                hints["display"] = "percentage"
+            if hints:
+                properties[key] = hints
+    result: dict[str, FrozenJson] = {"properties": properties}
+    version = schema.get("schema_version")
+    if isinstance(version, str):
+        result["schema_version"] = safe_version(version)
+    return result
+
+
 def safe_event(event: TraceEvent) -> TraceEvent:
     trace_id = identifier(event.trace_id)
     stage = identifier(event.stage)
@@ -66,7 +103,14 @@ def safe_event(event: TraceEvent) -> TraceEvent:
             for hit in rerank.hits
         )
         rerank = rerank.model_copy(update={"hits": hits})
+    metrics = {
+        k: v
+        for k, v in (event.metrics or {}).items()
+        if identifier(k) == k or k == "token_count"
+    }
     return TraceEvent(
+        metrics=metrics or None,
+        display_schema=_display_schema(event, metrics),
         filter_sources=event.filter_sources,
         dense=event.dense,
         bm25=event.bm25,

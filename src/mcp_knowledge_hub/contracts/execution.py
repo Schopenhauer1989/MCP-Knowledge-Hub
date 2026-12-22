@@ -11,7 +11,7 @@ from pydantic import (
     model_validator,
 )
 
-from .base import Contract, FrozenMap
+from .base import Contract, FrozenJson, FrozenMap
 from .documents import SourceRange
 from .query import Candidate, SearchFilters
 
@@ -97,6 +97,8 @@ type FilterSources = FrozenMap[Literal["request", "configuration", "explicit"]]
 
 
 class TraceEvent(Contract):
+    metrics: FrozenMap[int | float | bool] | None = None
+    display_schema: FrozenMap[FrozenJson] | None = None
     filter_sources: FilterSources | None = None
 
     @field_validator("filter_sources")

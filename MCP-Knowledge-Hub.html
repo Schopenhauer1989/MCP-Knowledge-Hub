@@ -80,7 +80,7 @@ li:has(>input[type=checkbox]){list-style:none}li>input[type=checkbox]{margin-rig
 <article id="page0" data-name="使用总览"><div class="eyebrow">阅读指南　 /　 README.md</div>
 <h1 id="page0-mcp-knowledge-hub">MCP Knowledge Hub</h1>
 <p><strong>可插拔、可追溯的本地 RAG 框架</strong>　技术规格与开发计划 · v0.1 · 2026-12-18</p>
-<div class="stats"><a href="#page14"><b>17</b>模块规格</a><a href="#page6"><b>57</b>设计决策</a><a href="#page40"><b>28/45</b>任务通过</a><a href="#page4"><b>19</b>验收场景</a></div>
+<div class="stats"><a href="#page14"><b>17</b>模块规格</a><a href="#page6"><b>57</b>设计决策</a><a href="#page40"><b>29/45</b>任务通过</a><a href="#page4"><b>19</b>验收场景</a></div>
 <p>先让使用 Codex 或 Claude Code 的人能在本地文档中找到依据，打开原文核实，再解释为什么检索到了它。项目内的 Agent 可单独关闭，项目外的导航 Skill 可单独安装。</p>
 <p><a href="#page0">离线开发手册</a> 汇集规格、任务进度和公开样例。各阶段的验收范围和实测结果见<a href="#page4">验收矩阵</a>。</p>
 <h2 id="page0-从这里开始">从这里开始</h2>
@@ -1580,14 +1580,14 @@ li:has(>input[type=checkbox]){list-style:none}li>input[type=checkbox]{margin-rig
 <h1 id="page11-m4--评估与排障">M4 · 评估与排障</h1>
 <p><a href="#page2">里程碑目标</a> · <a href="#page0">开发首页</a> · <a href="#page3">并行依赖</a> · <a href="#page4">验收矩阵</a></p>
 <h2 id="page11-m4-01">M4-01</h2>
-<p><strong>持久化 Trace 与 Schema</strong>　观测 · 完整首版 · 第 5 批 · 待开发</p>
+<p><strong>持久化 Trace 与 Schema</strong>　观测 · 完整首版 · 第 5 批 · <a href="docs/verification/M4-01.md">通过</a></p>
 <p><strong>前置</strong>　<a href="#page7-m0-04">M0-04</a>、<a href="#page8-m1-04">M1-04</a></p>
 <p><strong>输入</strong>　一次成功、一次失败均产生配对事件。两个存储遵循同一检索边界，工作区只允许一位写者。</p>
 <p><strong>实现</strong>　提供 SQLite 分页、Schema 快照、JSONL 导出与过期清理。</p>
 <ul>
-<li><input type="checkbox" disabled>交付 按 run、trace、状态和组件稳定查询。</li>
-<li><input type="checkbox" disabled>验收 导出前检查敏感哨兵值，清理后旧 Trace 仍能显示允许的元数据。</li>
-<li><input type="checkbox" disabled>留存可复现的命令、环境、结果与已知限制。</li>
+<li><input type="checkbox" disabled checked>交付 按 run、trace、状态和组件稳定查询。</li>
+<li><input type="checkbox" disabled checked>验收 导出前检查敏感哨兵值，清理后旧 Trace 仍能显示允许的元数据。</li>
+<li><input type="checkbox" disabled checked>留存可复现的命令、环境、结果与已知限制。</li>
 </ul>
 <p><strong>规格</strong>　<a href="#page24">10 · 双链路追踪与数据保护</a> · <a href="#page26">12 · 持久化、发布与故障恢复</a></p>
 <p><strong>决策</strong>　<a href="#page6-r37">R37</a>、<a href="#page6-r43">R43</a></p>
@@ -2999,7 +2999,13 @@ PYTHON
 <p>使用 <code>observability.trace_key(trace_id)</code> 取得本地记录中的标识（不符合允许格式的值会被替换）。按此标识筛选 JSONL 后按 <code>seq</code> 排序。按 <code>seq</code> 取最后一条根终态的 <code>kind</code> 作为业务结果。恢复发布暂存文档或在交付前撤销访问时，沿用原 Trace 追加终态，保留先前记录。<code>incomplete</code> 表示观测缺失。若写入中断，缺少根终态的记录也应视为不完整。Debug 详情只在本机进程的 <code>LocalDebug</code> 实例中可读，期限从实例创建时开始。即使另行授权查询正文，详情也不进入订阅者和 JSONL。</p>
 <h2 id="page24-数据保留与回溯">数据保留与回溯</h2>
 <p>默认记录原文引用、ID、实际版本、排名分数和脱敏 Query 摘要，关闭全文、Prompt 与完整回答快照。Debug 由本机显式开启，有独立过期时间。两种模式都在落库、写文件及导出前去除密钥、鉴权头和令牌。无权限或旧版本已清理的展示状态为“原文不可用”，仍保留允许查看的历史结构。删除内容时联动清理关联快照与可识别摘要。</p>
-<p>SQLite 保存权威记录和 Schema 快照，JSONL 是显式导出或可选日志。保留期建议 30 天，可改。外部客户端获得业务结果和 trace_id，不附带完整的内部执行记录。Dashboard 查完整轨迹无需独立监控服务器。</p>
+<p>工作区的 <code>traces.sqlite3</code> 保存权威记录。使用 <code>observability.backend: sqlite</code> 时，<code>export_jsonl: true</code> 才会另写 <code>events.jsonl</code>。兼容配置 <code>backend: jsonl</code> 同时写两者。首次建立数据库时导入已有日志中的有效事件。历史展示保留插件输出中的数值、布尔值及相应的安全展示提示，缺失或未知提示时可直接读取原始指标。</p>
+<ul>
+<li><code>knowledge-hub trace show TRACE_ID</code> 无需加载插件。Python 入口 <code>mcp_knowledge_hub.observability.TraceHistory(workspace).query(...)</code> 按开始时间倒序、同一时刻按 Trace ID 升序分页。可组合 <code>run_id</code>、<code>trace_id</code>、<code>status</code>、<code>component</code>（阶段名）及带时区的 <code>since</code>（含）、<code>before</code>（不含），用 <code>limit</code>、<code>offset</code> 翻页。</li>
+<li><code>knowledge-hub trace export history.jsonl [--trace-id TRACE_ID]</code> 新建脱敏导出文件，副本由导出者保管和清理。</li>
+<li><code>knowledge-hub trace cleanup</code> 按 <code>observability.retention_days</code>（默认 30 天）清除过期 Trace 和相应日志。同步删除文档后会清理关联摄取记录中的内容标识与摘要，保留阶段、时间和终态。日志重写失败时先修复写权限，再运行 <code>trace cleanup</code> 同步日志。</li>
+</ul>
+<p>外部客户端获得业务结果和 trace_id，不附带完整的内部执行记录。Dashboard 查完整轨迹无需独立监控服务器。</p>
 <hr />
 <p><a href="#page0">返回总览</a> · <a href="#page6">决策记录</a> · <a href="#page4">验收矩阵</a></p>
 
@@ -3238,7 +3244,7 @@ cat &quot;$root/examples/stage_fixture/plugins.yaml&quot; &gt;&gt; config.yaml
 &quot;$cli&quot; run abc
 MKH__FEATURES__OBSERVABILITY=false &quot;$cli&quot; run abc
 </code></pre>
-<p><code>doctor</code> 显示配置来源、已启用组件及插件能力、所需凭据状态与配置指纹。两次 <code>run</code> 均输出 <code>abc!</code> 和各自的根 <code>trace_id</code>。只有首次写入工作区的 <a href="#page24-m0-本地记录">events.jsonl</a>。按根 ID 筛选可核对阶段版本和配置指纹。将配置中的 <code>hub_stage_fixture.Append</code> 换成 <code>hub_stage_fixture.Broken</code> 再运行，可见阶段名及安全错误。退出码 0 表示成功，1 表示阶段失败，2 表示用法、工作区或配置错误。<code>run</code> 仅执行已启用的文本阶段，不启动模型或存储服务。开启追踪时只支持 <code>jsonl</code> 后端，其他后端在诊断和执行前都会报配置错误。</p>
+<p><code>doctor</code> 显示配置来源、已启用组件及插件能力、所需凭据状态与配置指纹。两次 <code>run</code> 均输出 <code>abc!</code> 和各自的根 <code>trace_id</code>。只有首次写入工作区的 <a href="#page24-数据保留与回溯">SQLite 历史和可选日志</a>。按根 ID 筛选可核对阶段版本和配置指纹。将配置中的 <code>hub_stage_fixture.Append</code> 换成 <code>hub_stage_fixture.Broken</code> 再运行，可见阶段名及安全错误。退出码 0 表示成功，1 表示阶段失败，2 表示用法、工作区或配置错误。<code>run</code> 仅执行已启用的文本阶段，不启动模型或存储服务。</p>
 <h2 id="page28-本地向量模型">本地向量模型</h2>
 <p>在仓库根目录运行。省略 <code>--model</code> 时选择 BGE，重排使用 <code>--model cross-encoder</code>。准备命令独立于工作区配置，默认仅在本机显示<a href="src/mcp_knowledge_hub/infrastructure/model_files.py">模型清单</a>的名称、修订、总字节数、缓存目录和缺失或损坏的文件。只有显式加上 <code>--download</code> 才会从 <a href="https://huggingface.co">Hugging Face</a> 补齐这些文件。下载前打印计划，逐个校验大小与 SHA-256 后替换。</p>
 <pre><code class="language-bash">uv run --locked knowledge-hub prepare-model
@@ -3283,7 +3289,7 @@ trace=$(python3 -c 'import json; print(json.load(open(&quot;result.json&quot;))[
 </code></pre>
 <p>用 <code>chunk_ids</code> 将 <code>context</code> 中的<a href="#page20-可见证据与回读">可见证据</a>与 <code>candidates</code> 中的排序候选对照。回读遵循<a href="#page18-文本与引用">原文区间约定</a>。引用绑定已发布的切分产物，源版本不可用时返回 <code>EVIDENCE_UNAVAILABLE</code>。</p>
 <p>本地配置的 <code>retrieval.allowed_collections</code> 可限制搜索和回读范围。省略时允许工作区内所有集合，空列表拒绝全部访问。每次调用按当前配置检查，超出范围返回 <code>ACCESS_DENIED</code>。这项限制依赖本机配置和文件系统访问权。</p>
-<p><code>trace show</code> 读取<a href="#page24-m0-本地记录">本地事件</a>。<code>incomplete</code> 表示有记录缺失或观测故障，业务结果以搜索响应为准。没有匹配事件时返回 <code>not_found</code>。如需关闭采集，设置 <code>features.observability: false</code>。</p>
+<p><code>trace show</code> 读取<a href="#page24-数据保留与回溯">本地历史</a>。<code>incomplete</code> 表示有记录缺失或观测故障，业务结果以搜索响应为准。没有匹配事件时返回 <code>not_found</code>。如需关闭采集，设置 <code>features.observability: false</code>。</p>
 <p>在同一配置目录运行 <code>knowledge-hub mcp</code> 即可使用 <a href="#page22-本地-stdio">Stdio 与工作区诊断</a>。</p>
 <h2 id="page28-拟定命令">拟定命令</h2>
 <pre><code class="language-bash">knowledge-hub demo
@@ -3678,7 +3684,7 @@ print(json.dumps(observed, indent=2))
 <tr><td>M3-07</td><td>实现代次发布与清理</td><td>M3</td><td>完整首版</td><td>存储</td><td>通过</td><td>8</td><td>M2-03 M3-06</td><td>M3-08 M3-09</td><td>R19</td><td>docs/12-storage.md</td><td>增加草稿校验、租约、条件提交和旧索引清理</td><td>所有读请求始终固定在可用快照</td><td>分别在 Dense、Sparse、切换前后崩溃，重启无混代且不重复写入</td><td></td><td>docs/verification/M3-07.md</td></tr>
 <tr><td>M3-08</td><td>实现目录同步与删除预览</td><td>M3</td><td>完整首版</td><td>应用</td><td>通过</td><td>9</td><td>M3-07</td><td>M6-01 M6-03</td><td>R18</td><td>docs/05-ingestion.md docs/12-storage.md</td><td>区分 ingest 与 sync，添加 dry-run、删除和清理</td><td>仅同步来源内明确失效的内容</td><td>目录不可读或扫描中断无批量删除，成功同步后旧内容不在当前结果中</td><td></td><td>docs/verification/M3-08.md</td></tr>
 <tr><td>M3-09</td><td>恢复检查点与草稿操作</td><td>M3</td><td>完整首版</td><td>应用</td><td>通过</td><td>9</td><td>M3-07 M3-01</td><td>M4-02 M6-01 M6-03</td><td>R19</td><td>docs/05-ingestion.md docs/12-storage.md</td><td>支持文档级重试、取消、继续、手动发布成功部分和丢弃草稿</td><td>恢复命令与任务状态可查询</td><td>导入含损坏文件的一批文档，全成功自动发布，部分发布保留失败更新的旧版</td><td></td><td>docs/verification/M3-09.md</td></tr>
-<tr><td>M4-01</td><td>持久化 Trace 与 Schema</td><td>M4</td><td>完整首版</td><td>观测</td><td>待开发</td><td>5</td><td>M0-04 M1-04</td><td>M4-02 M6-02</td><td>R37 R43</td><td>docs/10-observability.md docs/12-storage.md</td><td>提供 SQLite 分页、Schema 快照、JSONL 导出与过期清理</td><td>按 run、trace、状态和组件稳定查询</td><td>导出前检查敏感哨兵值，清理后旧 Trace 仍能显示允许的元数据</td><td></td><td></td></tr>
+<tr><td>M4-01</td><td>持久化 Trace 与 Schema</td><td>M4</td><td>完整首版</td><td>观测</td><td>通过</td><td>5</td><td>M0-04 M1-04</td><td>M4-02 M6-02</td><td>R37 R43</td><td>docs/10-observability.md docs/12-storage.md</td><td>提供 SQLite 分页、Schema 快照、JSONL 导出与过期清理</td><td>按 run、trace、状态和组件稳定查询</td><td>导出前检查敏感哨兵值，清理后旧 Trace 仍能显示允许的元数据</td><td></td><td>docs/verification/M4-01.md</td></tr>
 <tr><td>M4-02</td><td>采集完整候选轨迹</td><td>M4</td><td>完整首版</td><td>观测</td><td>待开发</td><td>10</td><td>M4-01 M2-05 M3-09</td><td>M4-05 M6-04</td><td>R38 R40</td><td>docs/06-retrieval.md docs/10-observability.md</td><td>补齐各阶段数量、分布、时间、排名、淘汰和发布终态</td><td>从单请求能追到候选从何而来及首次消失位置</td><td>使用受控重排数据，查到跌出 Top-K 的片段，跳过和失败文档有原因</td><td></td><td></td></tr>
 <tr><td>M4-03</td><td>加载评估集并隔离标注</td><td>M4</td><td>完整首版</td><td>评估</td><td>通过</td><td>5</td><td>M0-03 M1-02</td><td>M4-04</td><td>R31 R34</td><td>docs/04-data-models.md docs/09-evaluation.md</td><td>校验 JSONL，支持文档、Chunk、证据及无答案，导出未标注的查询</td><td>测试输入与标注分开且有版本映射</td><td>检查故意写入的答案标记未进入检索请求，过期或越界标注列出原因</td><td></td><td>docs/verification/M4-03.md</td></tr>
 <tr><td>M4-04</td><td>实现标准 Evaluator 和工程指标</td><td>M4</td><td>完整首版</td><td>评估</td><td>待验证</td><td>6</td><td>M4-03</td><td>M4-05 M5-03</td><td>R32 R33 R34</td><td>docs/09-evaluation.md</td><td>实现协议、自定义评分、区间并集、分阶段结果与延迟统计</td><td>统一指标字典与扩展接口测试</td><td>微型样本得出约定值，缺少参考字段时 skipped，单位、方向、有效分母齐全</td><td></td><td></td></tr>
