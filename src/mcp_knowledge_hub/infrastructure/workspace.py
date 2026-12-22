@@ -28,6 +28,8 @@ class Workspace:
         writer: Writer,
         root: Path | None,
         forget: Callable[[dict[str, str]], None] | None = None,
+        *,
+        inspect_only: bool = False,
     ):
         self._forget = forget
         self._root = root
@@ -35,8 +37,16 @@ class Workspace:
         self._client = client
         self._memory: dict[str, MemoryIndex] = {}
         self._manifest = manifest
-        self.manifest = Manifest(manifest, writer, root if client is not None else None)
+        self.manifest = Manifest(
+            manifest,
+            writer,
+            root if client is not None else None,
+            inspect_only=inspect_only,
+        )
         self.sparse = self.manifest.sparse
+        self.warnings: tuple[str, ...] = ()
+        if inspect_only:
+            return
         manifest.execute("""
             CREATE TABLE IF NOT EXISTS dense_builds (
                 collection_id TEXT NOT NULL,
@@ -48,7 +58,6 @@ class Workspace:
             )
         """)
 
-        self.warnings: tuple[str, ...] = ()
         self.collect()
 
     def lease(self):
@@ -207,8 +216,15 @@ def open_workspace(
     chroma_path: Path | None,
     *,
     forget: Callable[[dict[str, str]], None] | None = None,
+    inspect_only: bool = False,
 ) -> Iterator[Workspace]:
     with ExitStack() as stack:
+        if inspect_only and (
+            root is None
+            or chroma_path is None
+            or not (chroma_path / "chroma.sqlite3").is_file()
+        ):
+            raise ValueError("Missing persistent index")
         if root is not None:
             stack.enter_context(writer_lock(root))
         path = (
@@ -217,7 +233,11 @@ def open_workspace(
             else ":memory:"
         )
         manifest = stack.enter_context(
-            closing(sqlite3.connect(path, check_same_thread=False))
+            closing(
+                sqlite3.connect(Path(path).as_uri() + "?mode=ro", uri=True)
+                if inspect_only
+                else sqlite3.connect(path, check_same_thread=False)
+            )
         )
         client = None
         if chroma_path is not None:
@@ -237,4 +257,6 @@ def open_workspace(
             )
         writer = Writer()
         stack.callback(writer.close)
-        yield Workspace(manifest, client, writer, root, forget)
+        yield Workspace(
+            manifest, client, writer, root, forget, inspect_only=inspect_only
+        )

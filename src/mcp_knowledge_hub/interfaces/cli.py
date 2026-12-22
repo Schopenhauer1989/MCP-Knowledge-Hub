@@ -127,7 +127,9 @@ def main(*, subscribers: tuple[Subscriber, ...] = ()) -> int:
     mcp.add_argument("--workspace-id")
     mcp.add_argument("--interface-version")
     mcp.add_argument("--ready-timeout-ms", type=int, default=20000)
-    commands.add_parser("doctor")
+    doctor = commands.add_parser("doctor", allow_abbrev=False)
+    doctor.add_argument("--port", type=int)
+    doctor.add_argument("--test-api", choices=["llm"])
     commands.add_parser("run").add_argument("text")
 
     actions = commands.add_parser("job").add_subparsers(dest="action", required=True)
@@ -364,7 +366,15 @@ def main(*, subscribers: tuple[Subscriber, ...] = ()) -> int:
                 return int(isinstance(result, ContractError))
             runner = registry.runner(input_fields={"text"})
             if args.command == "doctor":
-                print(json.dumps(diagnostics(config, registry)))
+                from .diagnostics import health, probe_api
+
+                report = diagnostics(config, registry)
+                report.update(health(config, registry, args.port))
+                if args.test_api:
+                    report["api"] = probe_api(config)
+                    print(json.dumps(report))
+                    return int(report["api"]["code"] != "API_OK")
+                print(json.dumps(report))
                 return 0
             if not registry.descriptions:
                 raise ConfigError("plugins", "enable at least one stage")

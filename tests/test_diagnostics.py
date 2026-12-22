@@ -1,8 +1,11 @@
 import json
 import os
+import socket
 import subprocess
 import sys
+from http.server import BaseHTTPRequestHandler, HTTPServer
 from pathlib import Path
+from threading import Thread
 
 
 def invoke(root: Path, *args, status=0, **env):
@@ -78,3 +81,89 @@ def test_offline_demo_replays_both_sources_and_preserves_user_collection(
         assert before["context"] == after["context"]
         assert before["snapshot_id"] == after["snapshot_id"]
         assert profile.read_bytes() == local_model.read_bytes()
+
+
+def test_doctor_reports_port_storage_and_cache_without_connecting(tmp_path: Path):
+    profile = Path(__file__).parents[1] / "examples/config/local.yaml"
+    (tmp_path / "config.yaml").write_bytes(profile.read_bytes())
+    with socket.socket() as listener:
+        listener.bind(("127.0.0.1", 0))
+        listener.listen()
+        port = str(listener.getsockname()[1])
+        busy = invoke(tmp_path, "doctor", "--port", port, HOME=str(tmp_path))
+    assert busy["port"]["code"] == "PORT_UNAVAILABLE"
+    assert "--port" in busy["port"]["hint"]
+    assert busy["storage"]["code"] == "WRITABLE"
+    assert busy["model_cache"]["embedding"]["required"]
+    assert busy["workspace_id"]
+    (tmp_path / "data").write_text("cannot create a workspace here")
+    blocked = invoke(tmp_path, "doctor", "--port", port, HOME=str(tmp_path))
+    assert blocked["workspace_id"] == busy["workspace_id"]
+    assert blocked["port"]["code"] == "AVAILABLE"
+    assert blocked["storage"]["code"] == "STORAGE_UNWRITABLE"
+    assert "permission" in blocked["storage"]["hint"]
+    assert str(tmp_path) not in json.dumps(blocked)
+
+
+def test_doctor_checks_published_index_against_active_embedding(tmp_path: Path):
+    invoke(tmp_path, "init")
+    profile = tmp_path / "config.yaml"
+    profile.write_text(
+        profile.read_text().replace("provider: memory", "provider: chroma")
+    )
+    (tmp_path / "private.txt").write_text("private sentinel")
+    invoke(tmp_path, "ingest", "private.txt")
+    before = invoke(tmp_path, "doctor")
+    assert before["index"] == {"code": "CONSISTENT", "collections": 1}
+    local = Path(__file__).parents[1] / "examples/config/local.yaml"
+    profile.write_text(local.read_text().replace("./data/local", "."))
+    changed = invoke(tmp_path, "doctor", HOME=str(tmp_path))
+    assert changed["index"]["code"] == "INDEX_MISMATCH"
+    assert "rebuild" in changed["index"]["hint"]
+    assert "private" not in json.dumps(changed)
+
+
+def test_doctor_only_probes_the_selected_api_with_explicit_consent(tmp_path: Path):
+    requests = []
+
+    class Probe(BaseHTTPRequestHandler):
+        def do_POST(self):
+            requests.append(
+                (
+                    self.path,
+                    json.loads(self.rfile.read(int(self.headers["Content-Length"]))),
+                )
+            )
+            self.send_response(500)
+            self.end_headers()
+            self.wfile.write(b"Authorization: Bearer secret-sentinel")
+
+    cloud = Path(__file__).parents[1] / "examples/config/cloud.yaml"
+    with HTTPServer(("127.0.0.1", 0), Probe) as server:
+        settings = (
+            cloud.read_text()
+            .replace("llm: chat", "llm: ollama")
+            .replace("11434", str(server.server_port))
+        )
+        (tmp_path / "config.yaml").write_text(settings)
+        report = invoke(tmp_path, "doctor")
+        assert report["capabilities"]["llm"]["tools"]
+        assert not requests
+        thread = Thread(target=server.serve_forever)
+        thread.start()
+        try:
+            tested = subprocess.run(
+                ["knowledge-hub", "doctor", "--test-api", "llm"],
+                cwd=tmp_path,
+                capture_output=True,
+                text=True,
+            )
+        finally:
+            server.shutdown()
+            thread.join()
+    assert tested.returncode == 1
+    assert json.loads(tested.stdout)["api"]["code"] == "API_FAILED"
+    assert "sentinel" not in tested.stdout + tested.stderr
+    assert len(requests) == 1
+    assert requests[0][0] == "/v1/chat/completions"
+    assert requests[0][1]["messages"] == [{"role": "user", "content": "Reply with OK."}]
