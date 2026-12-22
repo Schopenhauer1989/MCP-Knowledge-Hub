@@ -33,7 +33,7 @@ M4-04,实现标准 Evaluator 和工程指标,M4,完整首版,评估,通过,6,M4-
 M4-05,执行与比较评估结果,M4,完整首版,评估,通过,11,M4-02 M4-04,M5-04 M6-01 M6-06,R35,docs/09-evaluation.md docs/10-observability.md,CLI 批跑、逐题结果、版本摘要、Baseline 差异与退化 Trace,两份报告可比较，差异条件被标注,构造一改善一退化，逐题定位，分母不同比较列出不相交案例,,docs/verification/M4-05.md
 M5-01,实现基础生成路径,M5,完整首版,应用,待开发,10,M3-05,M5-04,R21,docs/03-plugin-system.md docs/07-agent-runtime.md,按最终 Context 生成回答，校验引用范围，Agent 关闭也可用,Basic RAG 返回回答、证据、状态和用量,伪造引用被拒绝，关闭生成后纯检索不初始化 LLM,,
 M5-02,搭建可替换的工具循环,M5,完整首版,Agent,待开发,10,M0-03 M0-04 M2-06,M5-04,R24 R25 R42,docs/07-agent-runtime.md,实现工具白名单、参数检查、执行钩子、事件与取消,可注入工具和模型，执行无需调用自身 MCP,超限或未知工具被拒绝，取消后不再发起调用，追踪数据不进入模型上下文,,
-M5-03,判断缺失证据和回答策略,M5,完整首版,Agent,待开发,7,M4-04 M3-02,M5-04,R20 R21,docs/07-agent-runtime.md docs/09-evaluation.md,组合规则与语义检查、支持 strict 和 partial,产生证据 ID、状态和缺口，结果可验证,空、冲突、无关高分证据、评估器坏 JSON 和越权 ID 各有测试,,
+M5-03,判断缺失证据和回答策略,M5,完整首版,Agent,进行中,7,M4-04 M3-02,M5-04,R20 R21,docs/07-agent-runtime.md docs/09-evaluation.md,组合规则与语义检查、支持 strict 和 partial,产生证据 ID、状态和缺口，结果可验证,空、冲突、无关高分证据、评估器坏 JSON 和越权 ID 各有测试,,
 M5-04,集成一次补检并验收可选安装,M5,完整首版,Agent,待开发,12,M5-01 M5-02 M5-03 M4-05,M6-01,R03 R24 R28,docs/07-agent-runtime.md docs/08-mcp-server.md docs/10-observability.md,缺证据时有界改写，复用相同权限与版本，显式开放 ask 工具,父请求关联首次与补检 Trace，单列补检前后覆盖,最多两次检索，证据不足时依策略输出，卸载 Agent 后仍可 ingest 与 search,,
 M6-01,本地 API 与 HTTP MCP,M6,完整首版,接口,待开发,13,M2-06 M3-08 M3-09 M4-05 M5-04,M6-05,R26 R42 R45 R50,docs/08-mcp-server.md docs/11-dashboard.md docs/14-deployment.md,同一核心服务开放回环 API 与 HTTP MCP，权限边界分离,生成 OpenAPI，任务、检索、诊断与只读工具就绪,验证来源、版本冲突、未授权访问、HTTP 与 Stdio 同输入同语义,,
 M6-02,前端基础与动态组件,M6,完整首版,前端,待开发,6,M4-01 M0-03,M6-03 M6-04,R39 R41 R42 R43 R49 R50,docs/10-observability.md docs/11-dashboard.md,搭建 React、TS、Vite，按 API 契约样本生成类型，建立回退渲染器,组件页与概览页支持缺失值、版本感知,外部插件新字段自动展示，卸载后历史指标可读，未知字段无法执行脚本,,
