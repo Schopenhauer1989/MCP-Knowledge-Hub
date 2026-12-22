@@ -1,5 +1,4 @@
 from collections.abc import Callable, Iterator, Sequence
-from contextlib import suppress
 from dataclasses import dataclass, field
 from hashlib import sha256
 from pathlib import Path, PurePosixPath
@@ -47,7 +46,9 @@ class Source(Protocol):
     def discover(self) -> Iterator[tuple[Path, SkipReason | None]]: ...
     def version_id(self, source: Path) -> str: ...
     def identify(self, source: Path) -> Document: ...
-    def load(self, source: Path) -> tuple[Document, DocumentVersion]: ...
+    def read(
+        self, source: Path
+    ) -> tuple[Document, str, Callable[[], DocumentVersion]]: ...
 
 
 class Encoder(Protocol):
@@ -158,6 +159,7 @@ class PlannedDocument:
         return IngestProgress(
             document_id=self.document.id,
             reason=self.reason,
+            status="skipped" if self.reason else "pending",
             version_id=self.previous.chunk_set.document_version_id
             if self.previous
             else None,
@@ -397,9 +399,12 @@ class Ingestion:
             if progress.version_id:
                 version = manifest.read_version(progress.version_id)
             else:
-                _, version = trace.run(
-                    stage, lambda _: loader.load(Path(document.source_key))
+                _, version_id, parse = trace.run(
+                    stage, lambda _: loader.read(Path(document.source_key))
                 )
+                trace.progress = progress.model_copy(update={"version_id": version_id})
+                stage = "parse"
+                version = trace.run(stage, lambda _: parse())
                 report.loaded += 1
             version_id = version.id
             trace.progress = progress.model_copy(update={"version_id": version_id})
@@ -436,6 +441,9 @@ class Ingestion:
                             update={"status": "failed", "error": vectors}
                         ),
                     )
+                    trace.progress = trace.progress.model_copy(
+                        update={"status": "failed", "failure_stage": stage}
+                    )
                     return vectors
                 trace.progress = trace.progress.model_copy(
                     update={
@@ -459,15 +467,17 @@ class Ingestion:
                 version,
                 checkpoint,
             )
+            trace.progress = trace.progress.model_copy(update={"status": "staged"})
             trace.record("staged")
             return None
         except JobCancelled:
             raise
         except Exception as exc:
-            error = _failure(exc, stage, context)
-            if stage == "load":
-                with suppress(OSError, ValueError):
-                    version_id = loader.version_id(Path(item.document.source_key))
+            error = _failure(exc, "load" if stage == "parse" else stage, context)
+            assert trace.progress
+            trace.progress = trace.progress.model_copy(
+                update={"status": "failed", "failure_stage": stage}
+            )
         manifest.checkpoint(
             report.run_id,
             Checkpoint(
@@ -745,6 +755,7 @@ class Ingestion:
             )
 
         traces: list[IngestTrace] = []
+        failures: dict[str, ContractError] = {}
         batch = None
         stage = "discover"
         try:
@@ -826,6 +837,8 @@ class Ingestion:
                     report,
                     encoding,
                 )
+                if error:
+                    failures[trace.context.trace_id] = error
                 report.error = report.error or error
             manifest.check_cancelled(report.run_id)
             if not report.error:
@@ -874,6 +887,17 @@ class Ingestion:
         if report.error and report.error.code == "CANCELLED":
             report.status = "cancelled"
         for trace in traces:
-            trace.record(report.status, report.error)
-        batch.record(report.status, report.error)
+            if report.status == "published" and trace.progress:
+                trace.progress = trace.progress.model_copy(
+                    update={"status": "published"}
+                )
+            failure = failures.get(trace.context.trace_id)
+            trace.record("failed" if failure else report.status, failure)
+        partial_publication = (
+            partial
+            and report.status == "published"
+            and job
+            and any(doc.status == "failed" for doc in job.documents)
+        )
+        batch.record("partial" if partial_publication else report.status, report.error)
         return report

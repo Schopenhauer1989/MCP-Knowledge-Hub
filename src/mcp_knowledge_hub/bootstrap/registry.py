@@ -2,21 +2,24 @@ import logging
 import os
 from collections.abc import Mapping
 from contextlib import AbstractContextManager
+from datetime import UTC, datetime
 from functools import partial
 from importlib import import_module
 from inspect import isabstract, iscoroutinefunction, signature
 from pathlib import Path
 from threading import Event
+from time import monotonic
 from typing import TYPE_CHECKING
 
 from pydantic import ValidationError
 
 from ..contracts import Resources, Stage, StageDescription, StageParams
+from ..contracts.execution import PipelineLink
 from ..core.stages import StageBinding, StageRunner
 from ..infrastructure import ResourcePool
 from ..infrastructure.model_files import BGE_FILES, CROSS_ENCODER, ModelFiles
 from ..infrastructure.workspace import Workspace, open_workspace
-from ..observability import NoOpTracer, Tracer
+from ..observability import LocalDebug, NoOpTracer, Tracer
 from ..observability.events import Subscriber, local_dispatcher
 from .schema import Config, Plugin
 from .sources import ConfigError
@@ -357,7 +360,10 @@ class Registry(AbstractContextManager["Registry"]):
         top_k: int | None = None,
         max_tokens: int | None = None,
         cancellation: Event | None = None,
+        pipeline: PipelineLink | None = None,
+        debug: LocalDebug | None = None,
     ):
+        started = monotonic(), datetime.now(UTC)
         from ..application.retrieval import search
         from ..application.routes import RetrievalPolicy
         from ..contracts.query import SearchFilters
@@ -398,7 +404,12 @@ class Registry(AbstractContextManager["Registry"]):
                 ),
                 retrieval.allowed_collections,
                 conditions,
-                Tracer(config_fingerprint=self._config.fingerprint)
+                Tracer(
+                    config_fingerprint=self._config.fingerprint,
+                    pipeline=pipeline,
+                    root_start=started,
+                    debug=debug,
+                )
                 if self._config.features.observability
                 else NoOpTracer(),
                 local_dispatcher(
@@ -407,6 +418,7 @@ class Registry(AbstractContextManager["Registry"]):
                     jsonl=self._config.observability.log_jsonl,
                 ),
                 cancellation,
+                run_id=pipeline.run_id if pipeline else None,
             )
 
     def runner(self, *, input_fields: set[str]) -> StageRunner:

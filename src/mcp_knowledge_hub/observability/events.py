@@ -77,10 +77,14 @@ class EventDispatcher:
                 if event.parent_span_id is None and event.stage == stage:
                     roots[event.trace_id] = event
             for root in roots.values():
+                progress = root.ingest
+                if progress and kind == "published":
+                    progress = progress.model_copy(update={"status": "published"})
                 self.publish(
                     root.model_copy(
                         update={
                             "kind": kind,
+                            "ingest": progress,
                             "event_id": uuid4().hex,
                             "seq": last[root.trace_id] + 1,
                             "timestamp": datetime.now(UTC),

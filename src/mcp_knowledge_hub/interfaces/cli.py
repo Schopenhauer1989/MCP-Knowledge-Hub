@@ -20,6 +20,7 @@ from ..infrastructure.model_files import BGE_FILES, MODELS, ModelFiles
 from ..observability import TraceHistory
 from ..observability.events import Subscriber, read_trace
 from ..observability.redaction import safe_version
+from ..observability.replay import replay
 
 PROFILE = Path("config.yaml")
 DEFAULT_PROFILE = """profile: local
@@ -144,7 +145,9 @@ def main(*, subscribers: tuple[Subscriber, ...] = ()) -> int:
     sync.add_argument("--collection", default="default")
     sync.add_argument("--dry-run", action="store_true")
     trace = commands.add_parser("trace").add_subparsers(dest="action", required=True)
-    trace.add_parser("show").add_argument("trace_id")
+    show = trace.add_parser("show")
+    show.add_argument("trace_id")
+    show.add_argument("--chunk-id")
     export = trace.add_parser("export")
     export.add_argument("path", type=Path)
     export.add_argument("--trace-id")
@@ -212,7 +215,10 @@ def main(*, subscribers: tuple[Subscriber, ...] = ()) -> int:
                     )
                     return 0
                 record = read_trace(config.workspace, args.trace_id)
-                print(record.model_dump_json(exclude_none=True))
+                if args.chunk_id is not None:
+                    print(replay(record, args.chunk_id).model_dump_json())
+                else:
+                    print(record.model_dump_json(exclude_none=True))
                 return int(not record.events)
             except FileExistsError:
                 print(json.dumps({"error": "trace export already exists"}))

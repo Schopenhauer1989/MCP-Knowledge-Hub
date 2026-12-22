@@ -61,6 +61,7 @@ def _index(db: sqlite3.Connection, key: str) -> None:
             "timeout",
             "cancelled",
             "published",
+            "partial",
             "skipped",
         }
     )

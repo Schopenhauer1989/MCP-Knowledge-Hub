@@ -4,7 +4,7 @@ from hashlib import sha256
 
 from ..contracts import ContractError, TraceEvent
 from ..contracts.base import FrozenJson
-from ..contracts.execution import RERANK_ERRORS
+from ..contracts.execution import RERANK_ERRORS, EvidenceReference
 
 _CREDENTIAL = re.compile(
     r"authorization|bearer|api[-_ ]?key|secret|password|token|^sk[-_]|^gh[pousr]_|^xox[a-z]-|^eyJ",
@@ -79,6 +79,17 @@ def _display_schema(
     return result
 
 
+def _reference(ref: EvidenceReference) -> EvidenceReference:
+    return ref.model_copy(
+        update={
+            "source_ranges": tuple(
+                span.model_copy(update={"block_id": identifier(span.block_id)})
+                for span in ref.source_ranges
+            )
+        }
+    )
+
+
 def safe_event(event: TraceEvent) -> TraceEvent:
     trace_id = identifier(event.trace_id)
     stage = identifier(event.stage)
@@ -96,6 +107,15 @@ def safe_event(event: TraceEvent) -> TraceEvent:
             safe_message=message,
             retryable=event.error.retryable if event.error else False,
         )
+    context = event.context
+    if context:
+        hits = tuple(
+            hit.model_copy(update={"reference": _reference(hit.reference)})
+            if hit.reference
+            else hit
+            for hit in context.hits
+        )
+        context = context.model_copy(update={"hits": hits})
     rerank = event.rerank
     if rerank:
         hits = tuple(
@@ -109,16 +129,27 @@ def safe_event(event: TraceEvent) -> TraceEvent:
         if identifier(k) == k or k == "token_count"
     }
     return TraceEvent(
+        pipeline_trace_id=identifier(event.pipeline_trace_id)
+        if event.pipeline_trace_id
+        else None,
+        parent_run_id=identifier(event.parent_run_id) if event.parent_run_id else None,
+        attempt=event.attempt,
+        variant_id=identifier(event.variant_id) if event.variant_id else None,
         metrics=metrics or None,
         display_schema=_display_schema(event, metrics),
         filter_sources=event.filter_sources,
         dense=event.dense,
         bm25=event.bm25,
         fusion=event.fusion,
-        context=event.context,
+        context=context,
         rerank=rerank,
         ingest=event.ingest,
         config_fingerprint=event.config_fingerprint,
+        component_id=identifier(event.component_id) if event.component_id else None,
+        top_k=event.top_k,
+        references={key: _reference(ref) for key, ref in event.references.items()}
+        if event.references is not None
+        else None,
         component_version=safe_version(event.component_version)
         if event.component_version
         else None,

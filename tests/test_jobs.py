@@ -78,6 +78,17 @@ def test_cancel_resume_twice_preserves_only_matching_staged_work(tmp_path):
         assert resumed.status == "published"
         assert [d.status for d in resumed.documents] == ["published", "published"]
         assert resumed.documents[0].trace_id == job.documents[0].trace_id
+        staged_id = job.documents[0].trace_id
+        trace = read_trace(config.workspace, staged_id)
+        assert trace.status == "published"
+        assert [
+            (event.kind, event.ingest.status) for event in trace.events if event.ingest
+        ][-3:] == [
+            ("staged", "staged"),
+            ("cancelled", "staged"),
+            ("published", "published"),
+        ]
+        assert read_trace(config.workspace, resumed.trace_id).status == "published"
         assert resumed.generation == job.generation
         for _ in range(2):
             assert jobs.resume(report.run_id) == resumed
@@ -138,6 +149,7 @@ def test_confirmed_partial_publish_retains_prior_and_excludes_new_failure(tmp_pa
         assert search(registry, workspace, "proposal").context == (ref,)
         result = jobs.publish(report.run_id, preview.confirmation)
         assert result.status == "partial"
+        assert read_trace(config.workspace, result.trace_id).status == "partial"
         published = next(d for d in result.documents if d.status == "published")
         trace = read_trace(config.workspace, published.trace_id)
         assert trace.status == "published"

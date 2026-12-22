@@ -14,6 +14,7 @@ from ..contracts import (
     QueryResult,
 )
 from ..contracts.embedding import ModelUnavailable
+from ..contracts.execution import EvidenceReference
 from ..contracts.query import SearchFilters
 from ..contracts.storage import Snapshot
 from ..core.bm25 import Tokenizer
@@ -59,7 +60,7 @@ def read_evidence(
             ref = EvidenceId.parse(evidence_id)
             member = workspace.manifest.published_member(ref.set_id)
             if denied := check_access(member.document.collection_id, allowed, trace_id):
-                return denied
+                return denied.model_copy(update={"safe_message": "原文不可用"})
             chunks = {c.id: c for c in member.chunk_set.chunks}
             if len(set(ref.chunk_ids)) != len(ref.chunk_ids):
                 raise ValueError("Repeated chunk")
@@ -77,7 +78,7 @@ def read_evidence(
             stage="read",
             retryable=False,
             trace_id=trace_id,
-            safe_message="Published source unavailable",
+            safe_message="原文不可用",
         )
 
 
@@ -126,15 +127,21 @@ def search(
     tracer: Tracer | NoOpTracer,
     dispatcher: EventDispatcher,
     cancellation: Event | None = None,
+    run_id: str | None = None,
 ) -> QueryResult | ContractError:
     trace_id = uuid4().hex
     snapshot = pin_snapshot(workspace, collection_id, allowed, trace_id)
     if isinstance(snapshot, ContractError):
         return tracer.trace(
-            ExecutionContext(trace_id=trace_id), dispatcher, lambda _: snapshot
+            ExecutionContext(trace_id=trace_id, run_id=run_id),
+            dispatcher,
+            lambda _: snapshot,
+            query=Query(text=text, collection_id=collection_id, snapshot_id=""),
         )
     build = snapshot.build
-    context = ExecutionContext(trace_id=trace_id, snapshot_id=build.generation)
+    context = ExecutionContext(
+        trace_id=trace_id, run_id=run_id, snapshot_id=build.generation
+    )
     original = Query(
         text=text, collection_id=collection_id, snapshot_id=build.generation
     )
@@ -204,6 +211,14 @@ def search(
         index = workspace.sparse.open(collection_id, build.generation, tokenizer)
         return index.retrieve(normalized, limit=deadline.route.top_k, domain=domain)
 
+    def reference(chunk_id: str) -> EvidenceReference:
+        chunk = chunks[chunk_id][1]
+        return EvidenceReference(
+            evidence_id=str(EvidenceId(chunk.chunk_set_id, (chunk.id,))),
+            document_version_id=chunk.document_version_id,
+            source_ranges=chunk.source_ranges,
+        )
+
     def revoked(candidates: tuple[Candidate, ...]) -> ContractError | None:
         try:
             deleted = workspace.manifest.any_revoked(
@@ -254,13 +269,14 @@ def search(
                     return store_error(
                         trace_id, route.provider, "Hit outside candidate domain"
                     )
-                span.record_route(route.provider, hits)
+                span.record_route(route.provider, hits, reference)
                 return hits
 
             return root.run(
                 route.provider,
                 observe,
                 filter_sources=sources,
+                top_k=route.top_k,
                 component_version=build.space.revision
                 if route.provider == "dense"
                 else snapshot.sparse_fingerprint,
@@ -336,7 +352,7 @@ def search(
                     trace_id=trace_id,
                     safe_message="Context tokenizer unavailable",
                 )
-            span.record_context(progress)
+            span.record_context(progress, items)
             return QueryResult(
                 trace_id=trace_id,
                 snapshot_id=build.generation,

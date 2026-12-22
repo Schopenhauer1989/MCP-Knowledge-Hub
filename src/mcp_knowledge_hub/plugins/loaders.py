@@ -229,17 +229,27 @@ class Loader:
             )
 
     def load(self, source: str | Path) -> tuple[Document, DocumentVersion]:
+        document, _, parse = self.read(source)
+        return document, parse()
+
+    def read(
+        self, source: str | Path
+    ) -> tuple[Document, str, Callable[[], DocumentVersion]]:
         document, path, parser_fingerprint, parse = self._input(source)
         raw = path.read_bytes()
-        text, blocks = parse(raw)
         file_hash = sha256(raw).hexdigest()
-        version = DocumentVersion(
-            id=self._version(document, file_hash, parser_fingerprint),
-            document_id=document.id,
-            file_hash=file_hash,
-            parser_fingerprint=parser_fingerprint,
-            normalized_text=text,
-            normalized_text_hash=sha256(text.encode()).hexdigest(),
-            blocks=blocks,
-        )
-        return document, version
+        version_id = self._version(document, file_hash, parser_fingerprint)
+
+        def parse_version() -> DocumentVersion:
+            text, blocks = parse(raw)
+            return DocumentVersion(
+                id=version_id,
+                document_id=document.id,
+                file_hash=file_hash,
+                parser_fingerprint=parser_fingerprint,
+                normalized_text=text,
+                normalized_text_hash=sha256(text.encode()).hexdigest(),
+                blocks=blocks,
+            )
+
+        return document, version_id, parse_version
