@@ -6,7 +6,7 @@
 
 Status: ready-for-agent
 
-Progress: in-progress
+Progress: verifying
 
 [原任务与模块规格 10、11](../../../planning/tasks/M6-release.md#m6-02)　｜　**设计决策**　[R39](../../../planning/decision-record.md#r39)、[R41](../../../planning/decision-record.md#r41)、[R42](../../../planning/decision-record.md#r42)、[R43](../../../planning/decision-record.md#r43)、[R49](../../../planning/decision-record.md#r49)、[R50](../../../planning/decision-record.md#r50)　｜　**验收场景**　[AC16 后台与管理](../../../planning/acceptance-criteria.md)
 
