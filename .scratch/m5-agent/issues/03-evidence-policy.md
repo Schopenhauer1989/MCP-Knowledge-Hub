@@ -6,7 +6,11 @@
 
 Status: ready-for-agent
 
-Progress: verifying
+Progress: completed
+
+Commits: 3251b55ddd0c700569374e4c7c4bbd2e20d1453e,fbd7c912626892f55cb4b3bb53021b63283a4d11,aa5d1b0473b5a922bf2c49c70f0a03a1da4cd332,31d31c066c948b7b810520a53a96d986aa4b66c4
+
+Verification: docs/verification/M5-03.md
 
 [原任务与模块规格 07、09](../../../planning/tasks/M5-agent.md#m5-03)　｜　**设计决策**　[R20](../../../planning/decision-record.md#r20)、[R21](../../../planning/decision-record.md#r21)　｜　**验收场景**　[AC15 问答](../../../planning/acceptance-criteria.md)
 
@@ -20,9 +24,9 @@ Progress: verifying
 
 ## 验收条件
 
-- [ ] 先检查空结果及问题显式指定的对象、文档和时间约束。规则足以判断时不调用语义模型。对高分但无关的片段不能只凭分数判充分。
-- [ ] 需要语义判断时校验 `LLMAssessor` 返回的 `sufficient`、`missing_aspects`、`evidence_ids` 和 `suggested_query`。只接受本次可见的证据 ID，改写建议只针对已识别的缺口。分别注入坏 JSON、错误结构、未见或越权 ID，保留降级标记，按可信规则保守判断，不默认充分。
-- [ ] 充分时返回 `complete` 和支持证据。缺一项时默认 `partial` 只允许有据部分并列出缺口，切到 `strict` 返回 `insufficient`。无可支持内容时两种策略均停止推断。
-- [ ] 证据相互矛盾时返回 `conflicting` 并列出冲突来源。无法继续的工具、模型或服务故障返回 `error` 和诊断标识，区别于可降级的语义判定异常。
-- [ ] 固定无答案样本经评估器分别验证正确拒答和错误作答。无答案题不进入正例分母，缺少回答判定时跳过相应统计。评分标注不进入判定请求。
-- [ ] 留存可复现的命令、版本、日期、环境、脱敏配置摘要、输入、实际结果、断言、失败原因与已知限制。
+- [x] 先检查空结果及问题显式指定的对象、文档和时间约束。规则足以判断时不调用语义模型。对高分但无关的片段不能只凭分数判充分。
+- [x] 需要语义判断时校验 `LLMAssessor` 返回的 `sufficient`、`missing_aspects`、`evidence_ids` 和 `suggested_query`。只接受本次可见的证据 ID，改写建议只针对已识别的缺口。分别注入坏 JSON、错误结构、未见或越权 ID，保留降级标记，按可信规则保守判断，不默认充分。
+- [x] 充分时返回 `complete` 和支持证据。缺一项时默认 `partial` 只允许有据部分并列出缺口，切到 `strict` 返回 `insufficient`。无可支持内容时两种策略均停止推断。
+- [x] 证据相互矛盾时返回 `conflicting` 并列出冲突来源。无法继续的工具、模型或服务故障返回 `error` 和诊断标识，区别于可降级的语义判定异常。
+- [x] 固定无答案样本经评估器分别验证正确拒答和错误作答。无答案题不进入正例分母，缺少回答判定时跳过相应统计。评分标注不进入判定请求。
+- [x] 留存可复现的命令、版本、日期、环境、脱敏配置摘要、输入、实际结果、断言、失败原因与已知限制。
