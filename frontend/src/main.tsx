@@ -1,3 +1,5 @@
+import { Evaluation } from "./Evaluation"
+import { ChartNoAxesCombined } from "lucide-react"
 import { Documents } from "./Documents"
 import { Ingestion } from "./Ingestion"
 import "./style.css"
@@ -18,6 +20,7 @@ const routes = [
   { path: "playground", label: "Playground", icon: Search, page: Playground },
   { path: "traces", label: "Traces", icon: Activity, page: Traces },
   { path: "components", label: "Components", icon: Boxes, page: Components },
+  { path:"evaluation",label:"Evaluation",icon:ChartNoAxesCombined,page:Evaluation },
 ]
 
 function Dashboard() {

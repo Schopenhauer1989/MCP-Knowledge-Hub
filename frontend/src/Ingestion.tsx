@@ -21,10 +21,10 @@ async function readFile(file: File): Promise<Schema["Upload"]> {
   return { name: file.name, content_base64: content }
 }
 
-function useSubmit(refresh?: () => void, conflict?: () => void) {
+export function useSubmit(refresh?: () => void, conflict?: () => void, section = "ingestion") {
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState("")
-  async function submit(path: string, prepare?: () => Promise<Schema["Import"] | Schema["Retry"] | Schema["Publish"]>) {
+  async function submit(path: string, prepare?: () => Promise<Schema["Import"] | Schema["Retry"] | Schema["Publish"] | Schema["EvaluationRequest"]>) {
     setBusy(true)
     setError("")
     try {
@@ -34,7 +34,7 @@ function useSubmit(refresh?: () => void, conflict?: () => void) {
       })
       if (!response.ok) throw response
       const { job_id }: Schema["Submitted"] = await response.json()
-      const next = "#/ingestion/" + encodeURIComponent(job_id)
+      const next = "#/" + section + "/" + encodeURIComponent(job_id)
       if (next === location.hash) refresh?.()
       else location.hash = next
     } catch (reason) {
@@ -68,7 +68,7 @@ export function Upload({ target, collections }: { target: string, collections?: 
   </form>
 }
 
-function finished(job: Job) {
+export function finished(job: Job) {
   return job.status !== "queued" && job.status !== "running"
 }
 
