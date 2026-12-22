@@ -53,7 +53,7 @@ def _field(value: str) -> str:
 def config_error(exc: ConfigError):
     path = ".".join(_field(part) for part in exc.path.split("."))
     message = str(exc).removeprefix(f"{exc.path}: ")
-    if message.startswith("missing credential in "):
+    if not message.startswith(("network disabled for ", "missing capability: ")):
         return {"path": path, "error": message}
     return {"path": path, "error": "Check configuration at this field"}
 
