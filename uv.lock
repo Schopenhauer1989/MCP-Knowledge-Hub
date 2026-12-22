@@ -760,6 +760,9 @@ dependencies = [
 ]
 
 [package.optional-dependencies]
+agent = [
+    { name = "mcp-knowledge-hub-agent" },
+]
 ja = [
     { name = "sudachidict-core" },
     { name = "sudachipy" },
@@ -771,6 +774,7 @@ zh = [
 [package.dev-dependencies]
 dev = [
     { name = "hub-stage-fixture" },
+    { name = "mcp-knowledge-hub-agent" },
     { name = "pyright" },
     { name = "pytest" },
     { name = "ruff" },
@@ -786,6 +790,7 @@ requires-dist = [
     { name = "jieba", marker = "extra == 'zh'", specifier = ">=0.42.1,<1" },
     { name = "markdown-it-py", specifier = ">=4.2,<5" },
     { name = "mcp", specifier = ">=1.26,<2" },
+    { name = "mcp-knowledge-hub-agent", marker = "extra == 'agent'", editable = "agent" },
     { name = "numpy", specifier = ">=2.2,<3" },
     { name = "onnxruntime", specifier = ">=1.22,<2" },
     { name = "portalocker", specifier = ">=3.2,<4" },
@@ -796,16 +801,28 @@ requires-dist = [
     { name = "sudachipy", marker = "extra == 'ja'", specifier = ">=0.7,<1" },
     { name = "tokenizers", specifier = ">=0.22,<1" },
 ]
-provides-extras = ["zh", "ja"]
+provides-extras = ["agent", "zh", "ja"]
 
 [package.metadata.requires-dev]
 dev = [
     { name = "hub-stage-fixture", editable = "examples/stage_fixture" },
+    { name = "mcp-knowledge-hub-agent", editable = "agent" },
     { name = "pyright", specifier = ">=1.1.400" },
     { name = "pytest", specifier = ">=9" },
     { name = "ruff", specifier = ">=0.14" },
     { name = "types-pyyaml", specifier = ">=6.0.12" },
 ]
+
+[[package]]
+name = "mcp-knowledge-hub-agent"
+version = "0.1.0"
+source = { editable = "agent" }
+dependencies = [
+    { name = "mcp-knowledge-hub" },
+]
+
+[package.metadata]
+requires-dist = [{ name = "mcp-knowledge-hub", specifier = "==0.1.0" }]
 
 [[package]]
 name = "mdurl"

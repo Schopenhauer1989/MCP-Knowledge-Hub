@@ -2,8 +2,8 @@ import asyncio
 import json
 
 import pytest
+from mcp_knowledge_hub_agent.policy import LLMAssessor, assess_evidence
 
-from mcp_knowledge_hub.agent.policy import LLMAssessor, assess_evidence
 from mcp_knowledge_hub.contracts.documents import SourceRange
 from mcp_knowledge_hub.contracts.execution import ContractError
 from mcp_knowledge_hub.contracts.generation import Message

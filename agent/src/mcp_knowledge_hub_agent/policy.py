@@ -6,10 +6,10 @@ from typing import Annotated, Literal
 
 from pydantic import Field
 
-from ..contracts.base import Contract
-from ..contracts.execution import ContractError
-from ..contracts.generation import Message
-from ..contracts.query import ContextItem
+from mcp_knowledge_hub.contracts.base import Contract
+from mcp_knowledge_hub.contracts.execution import ContractError
+from mcp_knowledge_hub.contracts.generation import Message
+from mcp_knowledge_hub.contracts.query import ContextItem
 
 type _Text = Annotated[str, Field(pattern=r"\S")]
 

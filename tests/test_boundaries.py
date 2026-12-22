@@ -26,6 +26,7 @@ def test_installed_packages_import_outside_checkout(tmp_path: Path):
         ("core", "if False:\n    import fastapi"),
         ("core", "from mcp import Client"),
         ("core", "from ..agent import search"),
+        ("core", "import mcp_knowledge_hub_agent"),
         ("core", "from hub_stage_fixture import Append"),
         ("core", "import os, chromadb"),
         ("core", "import ragas"),
