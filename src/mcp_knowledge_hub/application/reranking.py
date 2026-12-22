@@ -101,6 +101,8 @@ class Reranker:
         texts: Mapping[str, str],
         context: ExecutionContext,
         parent: Span,
+        authorize: Callable[[tuple[Candidate, ...]], ContractError | None]
+        | None = None,
     ) -> RerankResult | ContractError:
         def execute(span: Span):
             def failure(code: str | ContractError):
@@ -125,6 +127,8 @@ class Reranker:
 
             if context.cancellation.is_set():
                 return failure("CANCELLED")
+            if authorize and (error := authorize(candidates)):
+                return error
             if self.borrow is None and self.order is None:
                 return RerankResult(status="skipped", candidates=candidates)
             if not candidates:

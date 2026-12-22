@@ -204,6 +204,27 @@ def search(
         index = workspace.sparse.open(collection_id, build.generation, tokenizer)
         return index.retrieve(normalized, limit=deadline.route.top_k, domain=domain)
 
+    def revoked(candidates: tuple[Candidate, ...]) -> ContractError | None:
+        try:
+            deleted = workspace.manifest.any_revoked(
+                {chunks[hit.chunk_id][1].document_version_id for hit in candidates}
+            )
+        except Exception:
+            return store_error(trace_id, "access", "Cannot verify search result access")
+        if deleted:
+            return ContractError(
+                code="EVIDENCE_UNAVAILABLE",
+                stage="access",
+                retryable=False,
+                trace_id=trace_id,
+                safe_message="A search result has been deleted",
+            )
+
+    def checked(result: QueryResult | ContractError):
+        if isinstance(result, QueryResult) and (error := revoked(result.candidates)):
+            return error
+        return result
+
     def execute(root: Span):
         if mismatch := encoder.space.check_index(build.space, "embed_query", trace_id):
             return mismatch
@@ -291,6 +312,7 @@ def search(
                 },
                 context=context,
                 parent=root,
+                authorize=revoked,
             )
             if isinstance(ranked, ContractError):
                 return ranked
@@ -325,17 +347,7 @@ def search(
                 tokens_used=sum(hit.tokens_used for hit in progress.hits),
             )
 
-        return root.run("context", assemble)
+        return checked(root.run("context", assemble))
 
     result = tracer.trace(context, dispatcher, execute, query=original)
-    if isinstance(result, QueryResult) and workspace.manifest.any_revoked(
-        {chunks[hit.chunk_id][1].document_version_id for hit in result.candidates}
-    ):
-        return ContractError(
-            code="EVIDENCE_UNAVAILABLE",
-            stage="access",
-            retryable=False,
-            trace_id=trace_id,
-            safe_message="A search result has been deleted",
-        )
-    return result
+    return checked(result)

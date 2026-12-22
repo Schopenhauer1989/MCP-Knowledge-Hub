@@ -12,6 +12,7 @@ from mcp_knowledge_hub.contracts import ContractError
 from mcp_knowledge_hub.interfaces.cli import main
 
 from .test_ingest_cache import profile, search
+from .test_llm_rerank import judge
 
 
 def test_preview_scopes_changes_to_the_bound_source_without_revoking_evidence(
@@ -209,18 +210,48 @@ def test_reimporting_identical_bytes_does_not_reauthorize_deleted_versions(
         )
 
 
-def test_search_lease_does_not_override_revocation_during_query(tmp_path: Path):
-    config = profile(tmp_path)
+@pytest.mark.parametrize(
+    "stage,kind",
+    [
+        ("root", "start"),
+        ("rerank", "start"),
+        ("context", "success"),
+        ("root", "success"),
+    ],
+)
+def test_search_lease_does_not_override_revocation_during_query(
+    tmp_path: Path, stage, kind
+):
+    prompts = []
+    events = []
+
+    def respond(prompt):
+        prompts.append(prompt)
+        return json.dumps(list(prompt["candidates"]))
+
+    registry = judge(
+        respond,
+        policy="fallback",
+        workspace=str(tmp_path / "data"),
+        models={"fixed": {"name": "fixed-vector", "revision": "fixture-v1"}},
+        providers={
+            "embedding": {"fixed": {"provider": "fake", "model_ref": "fixed"}},
+            "vector_store": {"memory": {"provider": "memory"}},
+        },
+        active={"embedding": "fixed", "vector_store": "memory", "reranker": "judge"},
+    )
+
     root = tmp_path / "root"
     root.mkdir()
     source = root / "doc.txt"
     source.write_text("atlas")
-    with Registry(config) as registry, registry.workspace() as workspace:
+    with registry, registry.workspace() as workspace:
         assert registry.ingest(workspace, root).status == "published"
         outcomes = []
 
         def revoke(event):
-            if event.stage == "root" and event.kind == "start":
+            events.append(event)
+            if event.stage == stage and event.kind == kind:
                 source.unlink()
                 outcomes.append(
                     registry.ingestion(workspace)
@@ -230,6 +261,10 @@ def test_search_lease_does_not_override_revocation_during_query(tmp_path: Path):
 
         result = registry.search(workspace, "atlas", "default", (revoke,))
         assert outcomes == ["published"]
+        if kind == "start":
+            assert prompts == []
+        if (stage, kind) != ("root", "success"):
+            assert events[-1].stage == "root" and events[-1].kind == "failed"
         assert (
             isinstance(result, ContractError) and result.code == "EVIDENCE_UNAVAILABLE"
         )
