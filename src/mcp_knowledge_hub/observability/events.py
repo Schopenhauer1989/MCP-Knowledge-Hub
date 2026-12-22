@@ -6,7 +6,7 @@ from pathlib import Path
 from threading import Lock
 from uuid import uuid4
 
-from ..contracts import Trace, TraceEvent
+from ..contracts import ContractError, Trace, TraceEvent
 from .redaction import identifier, safe_event
 
 
@@ -51,6 +51,14 @@ class EventDispatcher:
             pass
 
     def record_publication(self, trace_ids: set[str]) -> None:
+        self._append_outcome(trace_ids, "ingest", "published", None)
+
+    def record_delivery_failure(self, error: ContractError) -> None:
+        self._append_outcome({error.trace_id}, "root", "failed", error)
+
+    def _append_outcome(
+        self, trace_ids: set[str], stage: str, kind: str, error: ContractError | None
+    ) -> None:
         if not trace_ids or not isinstance(self._writer, JsonlWriter):
             return
         try:
@@ -58,23 +66,23 @@ class EventDispatcher:
             last: dict[str, int] = {}
             for event in self._writer.read(trace_ids):
                 last[event.trace_id] = event.seq
-                if event.parent_span_id is None and event.stage == "ingest":
+                if event.parent_span_id is None and event.stage == stage:
                     roots[event.trace_id] = event
             for root in roots.values():
                 self.publish(
                     root.model_copy(
                         update={
-                            "kind": "published",
+                            "kind": kind,
                             "event_id": uuid4().hex,
                             "seq": last[root.trace_id] + 1,
                             "timestamp": datetime.now(UTC),
                             "duration_ms": None,
-                            "error": None,
+                            "error": error,
                         }
                     )
                 )
         except Exception:
-            self.report_failure("publication")
+            self.report_failure("outcome")
 
     def publish(self, event: TraceEvent) -> bool:
         event = safe_event(event)

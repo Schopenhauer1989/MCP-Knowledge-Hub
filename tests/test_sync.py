@@ -10,6 +10,7 @@ from mcp_knowledge_hub.application.retrieval import read_evidence
 from mcp_knowledge_hub.bootstrap import Registry
 from mcp_knowledge_hub.contracts import ContractError
 from mcp_knowledge_hub.interfaces.cli import main
+from mcp_knowledge_hub.observability.events import read_trace
 
 from .test_ingest_cache import profile, search
 from .test_llm_rerank import judge
@@ -319,11 +320,11 @@ def test_search_lease_does_not_override_revocation_during_query(
         assert outcomes == ["published"]
         if kind == "start":
             assert prompts == []
-        if (stage, kind) != ("root", "success"):
-            assert events[-1].stage == "root" and events[-1].kind == "failed"
         assert (
             isinstance(result, ContractError) and result.code == "EVIDENCE_UNAVAILABLE"
         )
+        assert read_trace(str(tmp_path / "data"), result.trace_id).status == "failed"
+        assert events[-1].stage == "root" and events[-1].kind == "failed"
 
 
 def test_sync_rebuilds_retained_sources_in_a_new_embedding_space(tmp_path: Path):

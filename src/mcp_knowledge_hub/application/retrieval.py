@@ -220,8 +220,10 @@ def search(
                 safe_message="A search result has been deleted",
             )
 
-    def checked(result: QueryResult | ContractError):
+    def checked(result: QueryResult | ContractError, *, delivery: bool = False):
         if isinstance(result, QueryResult) and (error := revoked(result.candidates)):
+            if delivery:
+                dispatcher.record_delivery_failure(error)
             return error
         return result
 
@@ -350,4 +352,4 @@ def search(
         return checked(root.run("context", assemble))
 
     result = tracer.trace(context, dispatcher, execute, query=original)
-    return checked(result)
+    return checked(result, delivery=True)
