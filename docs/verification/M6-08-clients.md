@@ -1,6 +1,6 @@
 # M6-08 · 真实客户端复测
 
-2026-12-23（日本时间），Linux x86_64、WSL2、Python 3.13.14。按 [M6-07 的锁定安装流程](M6-07.md)使用审查修复版 `4cb422f2cd736618dacb7fb22d62d2ec6cebd41e`，主 wheel SHA-256 为 `5d8f0518ea6e7a3bfb5ddab0d8acb3a3fa115a4a22ceb32f72b71301e9dcf606`。已核对锁定环境中的 90 个运行包文件与该 wheel 一致。主包与可选 Agent wheel 中均无 SKILL.md。[指南](../../examples/skills/knowledge-hub/SKILL.md) SHA-256 为 `db020360c81d2da6ed9474f61eae00ff2d5c4a6d3ffa93eff53286fdb4ba4394`。
+2026-12-23（日本时间），Linux x86_64、WSL2、Python 3.13.14。各轮均使用 [AC18 复核的发行包](M6-review.md)，构建版本 `4cb422f2cd736618dacb7fb22d62d2ec6cebd41e`，主 wheel SHA-256 为 `5d8f0518ea6e7a3bfb5ddab0d8acb3a3fa115a4a22ceb32f72b71301e9dcf606`。已核对锁定环境中的 90 个运行包文件与该 wheel 一致。主包与可选 Agent wheel 中均无 SKILL.md。[指南](../../examples/skills/knowledge-hub/SKILL.md) SHA-256 为 `db020360c81d2da6ed9474f61eae00ff2d5c4a6d3ffa93eff53286fdb4ba4394`。
 
 每轮用独立目录和新 CLI Demo，仅用公开样例。CLI 发布两份文档、六块。Demo 使用本地 BGE、Chroma、Dense 和 BM25 经 RRF 合并，允许集合只有 demo，关闭生成、Agent、问答工具和重排。默认 Stdio 别名 `knowledge-hub-stdio`，Streamable HTTP 别名 `knowledge-hub-http`，地址 `http://127.0.0.1:18308/mcp`，授权仅通过临时环境变量传入。每种传输都先无指南再装指南。以下 ID 只供核对本次记录，重跑时以当轮为准。
 
