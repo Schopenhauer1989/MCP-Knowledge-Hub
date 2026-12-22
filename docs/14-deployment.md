@@ -1,6 +1,6 @@
 # 14 · 本地部署、打包与诊断
 
-**交付目标**　一个 Python 主发行包附预构建的前端。基础安装包含 CLI、MCP、可用的轻量本地检索路径和 Dashboard，终端用户不需要安装 Node.js。可选安装组 local 增加完整本地推理支持，agent 增加问答决策能力，eval 在真实框架接入后提供对应依赖，all 汇总已发布组。发布前实际检查包名、模型授权、修订和安装体积。
+**交付目标**　一个 Python 主发行包附预构建的前端。基础安装包含 CLI、MCP、可用的轻量本地检索路径和 Dashboard，终端用户不需要安装 Node.js。本地模型运行库随基础包安装，权重独立准备。可选组 `local` 合并中日文分词支持，`agent` 增加问答决策能力，`all` 汇总已发布组。`eval` 留待[真实框架接入](09-evaluation.md)后提供。发布前实际检查包名、模型授权、修订和安装体积。
 
 ## M0 本地验证
 
@@ -106,9 +106,38 @@ trace=$(python3 -c 'import json; print(json.load(open("result.json"))["trace_id"
 
 ## 构建与启动
 
-- 源码以 uv 管理 Python 依赖，pnpm 管理前端开发依赖。前端构建在 wheel 构建前完成，资源、图标、字体和脚本随包提供。安装检查在仓库外运行。
-- [本机 HTTP](08-mcp-server.md#本机-http) 与 Stdio 共用核心。端口被占用时选择其他端口，工作区仍由当前配置决定。
-- Dockerfile 采用独立前端构建阶段，运行阶段使用非特权用户和可持久化数据卷。若容器内部需绑定全部接口，仅显式容器模式允许，宿主示例限制到回环，服务端校验 Origin 与访问授权。重建容器后数据可恢复。
+### 安装发行包
+
+从源码发布时用 `make wheel`。它按锁文件检查前端与 OpenAPI，构建 Dashboard 后在临时目录组装发行包。直接运行 Python 构建后端不会编译前端。将 `dist` 中的主 wheel 复制到仓库外，在干净目录里安装。
+
+```bash
+uv venv --python 3.13
+uv pip install mcp_knowledge_hub-*.whl
+source .venv/bin/activate
+knowledge-hub prepare-model --check
+knowledge-hub demo
+```
+
+若检查失败，先[准备模型](#本地向量模型)。进入样例返回的 `workspace`，按[本机 HTTP](08-mcp-server.md#本机-http)启动服务。只需浏览器即可打开终端给出的地址。
+
+### 容器与持久卷
+
+以下 Bash 示例适用于非 root 的 Linux 用户。先在宿主准备模型，构建时传入本机 UID，以便非特权进程读取只读模型缓存。
+
+```bash
+docker build --build-arg HUB_UID="$(id -u)" -t knowledge-hub .
+docker volume create hub-data
+hub=(docker run --rm -v hub-data:/data -v "$HOME/.cache/mcp-knowledge-hub:/home/hub/.cache/mcp-knowledge-hub:ro")
+"${hub[@]}" knowledge-hub demo
+```
+
+把返回的 `workspace` 绝对路径保存到宿主变量 `workspace`。重建镜像后保留卷名和容器内挂载路径，直接重复启动命令。再次运行 `demo` 会创建新工作区。
+
+```bash
+"${hub[@]}" -w "$workspace" -e HUB_MCP_TOKEN -p 127.0.0.1:8000:8000 knowledge-hub start --container
+```
+
+`--container` 把容器内监听扩大到所有接口。宿主仅发布到回环，保持内外端口相同，以便校验 Host 与 Origin。只在受信任的容器网络中使用。MCP 令牌与浏览器会话沿用[本机 HTTP](08-mcp-server.md#本机-http)约定。
 
 ## doctor 与自愿反馈
 

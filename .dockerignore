@@ -1,0 +1,14 @@
+**
+!pyproject.toml
+!uv.lock
+!src/**
+!agent/pyproject.toml
+!examples/stage_fixture/pyproject.toml
+!tools/build-wheel.sh
+!frontend/index.html
+!frontend/package.json
+!frontend/pnpm-lock.yaml
+!frontend/api.mjs
+!frontend/tsconfig.json
+!frontend/src/**
+**/__pycache__

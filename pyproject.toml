@@ -28,6 +28,8 @@ dependencies = [
 agent = ["mcp-knowledge-hub-agent==0.1.0"]
 zh = ["jieba>=0.42.1,<1"]
 ja = ["sudachipy>=0.7,<1", "sudachidict-core"]
+local = ["mcp-knowledge-hub[zh,ja]"]
+all = ["mcp-knowledge-hub[local,agent]"]
 
 [project.scripts]
 knowledge-hub = "mcp_knowledge_hub.interfaces.cli:main"

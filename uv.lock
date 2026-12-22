@@ -783,7 +783,18 @@ dependencies = [
 agent = [
     { name = "mcp-knowledge-hub-agent" },
 ]
+all = [
+    { name = "jieba" },
+    { name = "mcp-knowledge-hub-agent" },
+    { name = "sudachidict-core" },
+    { name = "sudachipy" },
+]
 ja = [
+    { name = "sudachidict-core" },
+    { name = "sudachipy" },
+]
+local = [
+    { name = "jieba" },
     { name = "sudachidict-core" },
     { name = "sudachipy" },
 ]
@@ -814,6 +825,8 @@ requires-dist = [
     { name = "jieba", marker = "extra == 'zh'", specifier = ">=0.42.1,<1" },
     { name = "markdown-it-py", specifier = ">=4.2,<5" },
     { name = "mcp", specifier = ">=1.26,<2" },
+    { name = "mcp-knowledge-hub", extras = ["local", "agent"], marker = "extra == 'all'" },
+    { name = "mcp-knowledge-hub", extras = ["zh", "ja"], marker = "extra == 'local'" },
     { name = "mcp-knowledge-hub-agent", marker = "extra == 'agent'", editable = "agent" },
     { name = "numpy", specifier = ">=2.2,<3" },
     { name = "onnxruntime", specifier = ">=1.22,<2" },
@@ -826,7 +839,7 @@ requires-dist = [
     { name = "tokenizers", specifier = ">=0.22,<1" },
     { name = "uvicorn", specifier = ">=0.35,<1" },
 ]
-provides-extras = ["agent", "zh", "ja"]
+provides-extras = ["agent", "zh", "ja", "local", "all"]
 
 [package.metadata.requires-dev]
 dev = [

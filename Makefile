@@ -32,3 +32,7 @@ check-embedding-offline:
 	$(offline) knowledge-hub prepare-model --model cross-encoder --check
 	$(offline) python examples/check_embedding.py
 	$(offline) pytest $(junit) -q --require-local-models -m "local_model or (ac04 and not live)"
+
+.PHONY: wheel
+wheel:
+	bash tools/build-wheel.sh

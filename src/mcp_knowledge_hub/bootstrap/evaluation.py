@@ -22,7 +22,9 @@ async def evaluate(
             continue
         path = f"evaluation.evaluators.{index}.provider"
         if entry.provider not in available:
-            raise ConfigError(path, "unknown evaluator")
+            raise ConfigError(
+                path, "unknown evaluator, disable this entry or use custom"
+            )
         adapter = available[entry.provider]()
         for key, result in (await adapter.evaluate(batch)).items():
             if (

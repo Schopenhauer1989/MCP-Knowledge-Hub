@@ -1,3 +1,4 @@
+import "@fontsource-variable/inter"
 import { Evaluation } from "./Evaluation"
 import { Documents } from "./Documents"
 import { Ingestion } from "./Ingestion"

@@ -95,7 +95,12 @@ def main(*, subscribers: tuple[Subscriber, ...] = ()) -> int:
         workspace_id=None, interface_version=None, ready_timeout_ms=20000
     )
     mcp = commands.add_parser("mcp")
-    start = commands.add_parser("start")
+    start = commands.add_parser("start", allow_abbrev=False)
+    start.add_argument(
+        "--container",
+        action="store_true",
+        help="Bind all interfaces inside a loopback-published container",
+    )
     start.set_defaults(transport="http")
     mcp.add_argument("--transport", choices=["stdio", "http"], default="stdio")
     for entry in (mcp, start):
@@ -178,6 +183,7 @@ def main(*, subscribers: tuple[Subscriber, ...] = ()) -> int:
             if getattr(args, "transport", None) == "http"
             else None,
             port=getattr(args, "port", None),
+            container=getattr(args, "container", False),
         )
     try:
         if args.command == "diagnostics":

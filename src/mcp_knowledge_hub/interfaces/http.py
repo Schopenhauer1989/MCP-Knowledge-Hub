@@ -197,7 +197,8 @@ async def listen(jobs, server, options, reader, writer):
     with socket.socket() as listener:
         try:
             listener.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
-            listener.bind((host, port))
+            bind = "0.0.0.0" if options.get("container") is True else host
+            listener.bind((bind, port))
             listener.listen()
         except OSError:
             writer.write(b'{"error":"PORT_IN_USE"}\n')

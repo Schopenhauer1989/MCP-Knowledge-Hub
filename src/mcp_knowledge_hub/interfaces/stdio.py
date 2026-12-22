@@ -75,6 +75,7 @@ def connect(
     ready_timeout_ms: int,
     listener: str | None = None,
     port: int | None = None,
+    container: bool = False,
 ) -> int:
     try:
         config = settings(profile)
@@ -148,6 +149,7 @@ def connect(
                 elif listener:
                     request = {
                         "command": listener,
+                        "container": container,
                         "port": config.mcp.port if port is None else port,
                         "token": os.getenv("HUB_MCP_TOKEN", ""),
                     }
