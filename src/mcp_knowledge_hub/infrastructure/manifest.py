@@ -1,6 +1,7 @@
 import sqlite3
 from collections.abc import Callable
-from contextlib import contextmanager
+from contextlib import closing, contextmanager
+from datetime import UTC, datetime
 from hashlib import sha256
 from itertools import batched
 from pathlib import Path
@@ -28,6 +29,22 @@ from ..contracts.storage import (
 from ..core.bm25 import Tokenizer
 from .sparse import SparseIndexes
 from .vectors import VectorStore, Writer
+
+
+def _pending(db: sqlite3.Connection) -> dict[str, str]:
+    return dict(db.execute("SELECT document_id, deleted_at FROM pending_trace_cleanup"))
+
+
+def pending_trace_cleanup(root: Path) -> dict[str, str]:
+    path = root / "manifest.sqlite3"
+    if not path.is_file():
+        return {}
+    with closing(sqlite3.connect(path.resolve().as_uri() + "?mode=ro", uri=True)) as db:
+        if not db.execute(
+            "SELECT 1 FROM sqlite_master WHERE name='pending_trace_cleanup'"
+        ).fetchone():
+            return {}
+        return _pending(db)
 
 
 class Manifest:
@@ -90,6 +107,9 @@ class Manifest:
                 version_id TEXT PRIMARY KEY, document_id TEXT NOT NULL
             );
             CREATE INDEX IF NOT EXISTS revocations_by_document ON revoked_versions(document_id);
+            CREATE TABLE IF NOT EXISTS pending_trace_cleanup (
+                document_id TEXT PRIMARY KEY, deleted_at TEXT NOT NULL
+            );
             CREATE VIEW IF NOT EXISTS readable_members AS
                 SELECT set_id, collection_id, version_id, data FROM members
                 JOIN snapshots USING(generation) JOIN chunk_sets USING(set_id)
@@ -231,6 +251,17 @@ class Manifest:
                     else None,
                 }
             )
+
+    def clean_traces(self, forget: Callable[[dict[str, str]], None]) -> None:
+        with self._writer.access():
+            pending = _pending(self._db)
+        if pending:
+            forget(pending)
+            with self._writer.access(), self._db:
+                self._db.executemany(
+                    "DELETE FROM pending_trace_cleanup WHERE document_id=? AND deleted_at=?",
+                    pending.items(),
+                )
 
     def collect(self, remove_vectors: Callable[[str], None]) -> None:
         with self._writer.access():
@@ -696,6 +727,12 @@ class Manifest:
                 """,
                 ((document_id,) for document_id in removed),
             )
+            if removed:
+                deleted_at = datetime.now(UTC).isoformat(timespec="microseconds")
+                self._db.executemany(
+                    "INSERT OR REPLACE INTO pending_trace_cleanup VALUES (?,?)",
+                    ((doc, deleted_at) for doc in removed),
+                )
             index.seal()
 
     def _checkpoint(self, run_id: str, record: Checkpoint) -> None:

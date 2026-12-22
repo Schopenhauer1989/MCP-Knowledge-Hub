@@ -51,13 +51,6 @@ class EventDispatcher:
         except (Exception, CancelledError):
             pass
 
-    def forget_documents(self, document_ids: frozenset[str]) -> None:
-        if isinstance(self._writer, TraceHistory):
-            try:
-                self._writer.forget_documents(document_ids)
-            except Exception:
-                self.report_failure("cleanup")
-
     def record_publication(self, trace_ids: set[str]) -> None:
         self._append_outcome(trace_ids, "ingest", "published", None)
 

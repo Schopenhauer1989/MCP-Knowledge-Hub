@@ -49,7 +49,7 @@
 
 - `knowledge-hub trace show TRACE_ID` 无需加载插件。Python 入口 `mcp_knowledge_hub.observability.TraceHistory(workspace).query(...)` 按开始时间倒序、同一时刻按 Trace ID 升序分页。可组合 `run_id`、`trace_id`、`status`、`component`（阶段名）及带时区的 `since`（含）、`before`（不含），用 `limit`、`offset` 翻页。
 - `knowledge-hub trace export history.jsonl [--trace-id TRACE_ID]` 新建脱敏导出文件，副本由导出者保管和清理。
-- `knowledge-hub trace cleanup` 按 `observability.retention_days`（默认 30 天）清除过期 Trace 和相应日志。同步删除文档后会清理关联摄取记录中的内容标识与摘要，保留阶段、时间和终态。日志重写失败时先修复写权限，再运行 `trace cleanup` 同步日志。
+- `knowledge-hub trace cleanup` 按 `observability.retention_days`（默认 30 天）清除过期 Trace 和相应日志。执行清理时需独占工作区。同步删除文档时，发布事务同时登记待清理的文档和删除时间。发布后清理此前摄取记录中的内容标识与摘要，保留阶段、时间和终态。历史库或日志故障不会撤回发布，修复后重新打开持久工作区、再次同步或执行 `trace cleanup` 可重试。
 
 外部客户端获得业务结果和 trace_id，不附带完整的内部执行记录。Dashboard 查完整轨迹无需独立监控服务器。
 

@@ -1,5 +1,6 @@
+import json
 import sqlite3
-from collections.abc import Callable, Iterator, Set
+from collections.abc import Callable, Iterator, Mapping, Set
 from contextlib import closing, contextmanager
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
@@ -8,6 +9,7 @@ from tempfile import NamedTemporaryFile
 import portalocker
 
 from ..contracts import Trace, TraceEvent
+from ..infrastructure.manifest import pending_trace_cleanup
 from .redaction import identifier, safe_event
 
 _SCHEMA = """
@@ -241,8 +243,10 @@ class TraceHistory:
         if retention_days < 1:
             raise ValueError("Expected positive retention days")
         cutoff = _utc((now or datetime.now(UTC)) - timedelta(days=retention_days))
+        pending = pending_trace_cleanup(self._path.parent)
         with self._writer(), self._connect() as db:
             db.execute("BEGIN IMMEDIATE")
+            self._forget(db, pending)
             db.execute(
                 "DELETE FROM events WHERE trace_id IN (SELECT trace_id FROM traces WHERE started < ?)",
                 (cutoff,),
@@ -254,27 +258,34 @@ class TraceHistory:
             self._refresh_log(db)
             return deleted
 
-    def forget_documents(self, document_ids: Set[str]) -> None:
+    def forget_documents(self, document_ids: Set[str] | Mapping[str, str]) -> None:
         if not document_ids or not (self._path.exists() or self._log_path.is_file()):
             return
         with self._writer(), self._connect() as db:
             db.execute("BEGIN IMMEDIATE")
-            ids = {
-                key
-                for document_id in document_ids
-                for (key,) in db.execute(
-                    "SELECT DISTINCT trace_id FROM events WHERE json_extract(payload, '$.ingest.document_id') = ?",
-                    (document_id,),
-                )
-            }
-            db.executemany(
-                """UPDATE events SET payload = json_remove(payload, '$.ingest', '$.query_length',
-                   '$.source_ranges', '$.metrics', '$.display_schema', '$.snapshot_id')
-                   WHERE trace_id = ?""",
-                ((key,) for key in ids),
+            pending = (
+                document_ids
+                if isinstance(document_ids, Mapping)
+                else dict.fromkeys(document_ids)
             )
+            self._forget(db, pending)
             db.commit()
             self._refresh_log(db)
+
+    @staticmethod
+    def _forget(db: sqlite3.Connection, pending: Mapping[str, str | None]) -> None:
+        if not pending:
+            return
+        db.execute(
+            """UPDATE events SET payload = json_remove(payload, '$.ingest', '$.query_length',
+               '$.source_ranges', '$.metrics', '$.display_schema', '$.snapshot_id')
+               WHERE trace_id IN (
+                    SELECT trace_id FROM events JOIN traces USING(trace_id)
+                    JOIN json_each(?) AS removed ON removed.key=json_extract(payload, '$.ingest.document_id')
+                    WHERE removed.value IS NULL OR started<=removed.value
+               )""",
+            (json.dumps(dict(pending)),),
+        )
 
     def _refresh_log(self, db: sqlite3.Connection) -> None:
         path = self._log_path

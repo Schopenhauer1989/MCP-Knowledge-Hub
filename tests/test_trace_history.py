@@ -243,8 +243,9 @@ def test_deleting_document_clears_its_history_even_when_capture_is_now_disabled(
         assert all(not event.ingest for event in record.events)
 
 
+@pytest.mark.parametrize("recover", ["cleanup", "reopen", "sync"])
 def test_trace_failure_during_deletion_is_diagnosed_without_changing_publication(
-    tmp_path, caplog
+    tmp_path, caplog, recover
 ):
     from mcp_knowledge_hub.bootstrap import Registry
     from tests.test_ingest_cache import profile
@@ -256,12 +257,36 @@ def test_trace_failure_during_deletion_is_diagnosed_without_changing_publication
     source.write_text("body-sentinel")
     with Registry(config) as registry, registry.workspace() as workspace:
         registry.ingest(workspace, root)
-        (tmp_path / "workspace" / "traces.sqlite3").write_bytes(b"interrupted")
+        history = TraceHistory(config.workspace)
+        (old,) = history.query(component="ingest")
+        assert old.events[-1].ingest and old.events[-1].ingest.version_id
+        version = old.events[-1].ingest.version_id
+        db = tmp_path / "workspace" / "traces.sqlite3"
+        saved = db.rename(tmp_path / "backup")
+        db.write_bytes(b"interrupted")
         source.unlink()
         report = registry.ingestion(workspace).sync(root, "default", dry_run=False)
         assert report.status == "published"
         assert "trace cleanup failed" in caplog.text
         assert_redacted(caplog.text, sentinels=("body-sentinel",))
+        saved.replace(db)
+        if recover == "sync":
+            registry.ingestion(workspace).sync(root, "default", dry_run=False)
+    if recover == "cleanup":
+        history.cleanup(retention_days=30)
+    elif recover == "reopen":
+        with Registry(config) as registry, registry.workspace():
+            pass
+    (record,) = history.query(trace_id=old.trace_id)
+    assert record.status == "published"
+    export = tmp_path / "export.jsonl"
+    history.export_jsonl(export)
+    assert_redacted(
+        record,
+        export.read_text(),
+        (db.parent / "events.jsonl").read_text(),
+        sentinels=(version,),
+    )
 
 
 def test_local_export_and_cleanup_follow_configured_retention(
