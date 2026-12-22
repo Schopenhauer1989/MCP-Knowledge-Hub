@@ -9,7 +9,7 @@ from typing import Literal, Protocol
 from pydantic import StrictBool, TypeAdapter, ValidationError
 
 from ..contracts.base import Contract, decode_json
-from ..contracts.dataset import Annotation, Evidence, NonBlank
+from ..contracts.dataset import Annotation, DatasetIssue, Evidence, NonBlank
 from ..contracts.documents import ChunkSet, DocumentVersion
 from ..contracts.query import SearchFilters
 
@@ -54,14 +54,6 @@ class Case:
             top_k=top_k,
             max_tokens=max_tokens,
         )
-
-
-@dataclass(frozen=True)
-class DatasetIssue:
-    line: int
-    case_id: str | None
-    reason: str
-    status: Literal["invalid", "stale", "pending"] = "invalid"
 
 
 @dataclass(frozen=True)
@@ -171,7 +163,11 @@ def _parse_case(row: dict[str, object], catalog: _Catalog) -> Case | None:
         raise ValueError("missing_target")
     if not annotation.answerable and targets:
         raise ValueError("unexpected_target")
-    for target in chunks:
+    if len(
+        {(item.chunk_set_id, item.chunk_id) for item in annotation.candidate_labels}
+    ) != len(annotation.candidate_labels):
+        raise ValueError("duplicate_candidate_label")
+    for target in (*chunks, *annotation.candidate_labels):
         active = catalog.chunks.get(target.chunk_set_id)
         if active is None:
             raise _Stale("inactive_chunk_set")
