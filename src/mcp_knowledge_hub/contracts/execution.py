@@ -71,7 +71,7 @@ class RouteProgress(Contract):
 class RerankHit(Contract):
     chunk_id: str
     rank: int = Field(gt=0)
-    score: float
+    score: float | None = None
     original_rank: int = Field(gt=0)
     drop_reason: Literal["top_k"] | None = None
 
@@ -153,10 +153,11 @@ class ExecutionContext(Contract):
 
 RERANK_ERRORS = {
     "CANCELLED": "Reranking cancelled",
-    "RERANK_FAILED": "Cross-Encoder inference failed",
+    "RERANK_FAILED": "Reranking inference failed",
     "INVALID_CANDIDATES": "Expected unique chunk IDs with matching text",
     "TIMEOUT": "Reranking timed out",
     "MODEL_UNAVAILABLE": "Check local Cross-Encoder weights and tokenizer",
+    "INVALID_PERMUTATION": "Expected every candidate ID exactly once",
     "INVALID_SCORES": "Expected one finite score per candidate",
 }
 

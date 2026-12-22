@@ -8,6 +8,9 @@ from itertools import batched
 from pathlib import Path
 from typing import TYPE_CHECKING
 
+import httpx
+from pydantic import BaseModel, ConfigDict, ValidationError
+
 from ..contracts import (
     ContractError,
     EmbeddingSpace,
@@ -138,25 +141,21 @@ class Embedding:
         stage: str,
         expected_space: EmbeddingSpace | None,
     ) -> tuple[EmbeddingVector, ...] | ContractError:
-        def fail(code: str, message: str) -> ContractError:
+        def fail(code: str, message: str, *, retryable: bool = False) -> ContractError:
             return ContractError(
                 code=code,
                 stage=stage,
                 trace_id=context.trace_id,
-                retryable=False,
+                retryable=retryable,
                 safe_message=message,
             )
 
         def cancelled() -> ContractError:
             return fail("CANCELLED", "Execution cancelled")
 
-        if expected_space is not None and expected_space != self.space:
-            if expected_space.dimension != self.space.dimension:
-                return fail("DIMENSION_MISMATCH", "Index and encoder dimensions differ")
-            return fail(
-                "SPACE_MISMATCH",
-                "Incompatible embedding space, rebuild the dense index",
-            )
+        if expected_space is not None:
+            if error := self.space.check_index(expected_space, stage, context.trace_id):
+                return error
         if context.cancellation.is_set():
             return cancelled()
         if (
@@ -192,6 +191,22 @@ class Embedding:
                                 space=self.space, values=tuple(v / norm for v in row)
                             )
                         )
+        except httpx.HTTPStatusError as exc:
+            if exc.response.status_code == 429:
+                return fail("RATE_LIMITED", "Embedding rate limited", retryable=True)
+            if exc.response.is_server_error:
+                return fail(
+                    "SERVICE_UNAVAILABLE",
+                    "Embedding service unavailable",
+                    retryable=True,
+                )
+            return fail("REQUEST_REJECTED", "Embedding request rejected")
+        except httpx.TimeoutException:
+            return fail("TIMEOUT", "Embedding timed out", retryable=True)
+        except httpx.HTTPError:
+            return fail(
+                "CONNECTION_FAILED", "Embedding connection failed", retryable=True
+            )
         except _InvalidOutput:
             return fail("INVALID_OUTPUT", "Invalid embedding shape or vector norm")
         except _TooLong:
@@ -240,3 +255,62 @@ class Embedding:
             if cost <= max_tokens:
                 return end, cost
         return 0, 0
+
+
+class _Row(BaseModel):
+    model_config = ConfigDict(strict=True, allow_inf_nan=False)
+    index: int
+    embedding: list[float]
+
+
+class _Response(BaseModel):
+    model: str
+    data: list[_Row]
+    error: None = None
+
+
+def remote_embedding(
+    model: str,
+    revision: str,
+    dimension: int,
+    endpoint: str,
+    key: str,
+    resources: Resources,
+    transport: httpx.BaseTransport | None,
+) -> Embedding:
+    url = endpoint.rstrip("/") + "/embeddings"
+    space = EmbeddingSpace(
+        provider="remote",
+        model=model,
+        revision=revision,
+        preprocessing=f"remote/no-prefix/{sha256(url.encode()).hexdigest()}",
+        dimension=dimension,
+    )
+
+    @contextmanager
+    def load() -> Iterator[Encode]:
+        with httpx.Client(
+            transport=transport,
+            headers={"Authorization": f"Bearer {key}"},
+            trust_env=False,
+        ) as client:
+
+            def encode(batch: Batch, limit: int) -> list[list[float]]:
+                if any(len(text) > limit for text in batch):
+                    raise _TooLong
+                response = client.post(url, json={"model": model, "input": batch})
+                response.raise_for_status()
+                try:
+                    result = _Response.model_validate_json(response.content)
+                except ValidationError:
+                    raise _InvalidOutput from None
+                rows = sorted(result.data, key=lambda row: row.index)
+                if result.model != model or [row.index for row in rows] != list(
+                    range(len(batch))
+                ):
+                    raise _InvalidOutput
+                return [row.embedding for row in rows]
+
+            yield encode
+
+    return Embedding(space, 8, resources, load)

@@ -8,13 +8,20 @@ active:
   vector_store: embedded
   llm: chat
 models:
-  bge: {name: bge-local, revision: fixture-v1}
+  bge: {name: Xenova/bge-small-zh-v1.5, revision: 75c43b069aac4d136ba6bc1122f995fedcfd2781}
+  vector: {name: vector-model, revision: fixture-v1}
   answer: {name: chat-model, revision: fixture-v2}
   deepseek: {name: deepseek-model, revision: fixture-v1}
   ollama: {name: local-model:fixture, revision: fixture-v1}
 providers:
   embedding:
     local_index: {provider: local, model_ref: bge}
+    api:
+      provider: remote
+      model_ref: vector
+      dimension: 2
+      endpoint: https://embed.example.invalid/v1
+      api_key_env: HUB_EMBED_KEY
   vector_store:
     embedded: {provider: chroma, path: indexes/chroma}
   llm:
