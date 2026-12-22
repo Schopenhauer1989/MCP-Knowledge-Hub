@@ -1,3 +1,4 @@
+import {finished,useSubmit} from "./jobs"
 import { ArrowUpRight, CloudUpload, Files } from "lucide-react"
 import { useState } from "react"
 import { Confirmation } from "./Confirmation"
@@ -21,37 +22,8 @@ async function readFile(file: File): Promise<Schema["Upload"]> {
   return { name: file.name, content_base64: content }
 }
 
-export function useSubmit(refresh?: () => void, conflict?: () => void, section = "ingestion") {
-  const [busy, setBusy] = useState(false)
-  const [error, setError] = useState("")
-  async function submit(path: string, prepare?: () => Promise<Schema["Import"] | Schema["Retry"] | Schema["Publish"] | Schema["EvaluationRequest"]>) {
-    setBusy(true)
-    setError("")
-    try {
-      const body = await prepare?.()
-      const response = await fetch("/api/v1" + path, {
-        method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body),
-      })
-      if (!response.ok) throw response
-      const { job_id }: Schema["Submitted"] = await response.json()
-      const next = "#/" + section + "/" + encodeURIComponent(job_id)
-      if (next === location.hash) refresh?.()
-      else location.hash = next
-    } catch (reason) {
-      if (reason instanceof Response && reason.status === 409) {
-        setError("版本冲突，请重新核对影响范围")
-        conflict?.()
-        refresh?.()
-      } else setError(reason instanceof Response ? "提交失败 " + reason.status : "读取或上传失败，请检查文件及连接")
-    } finally {
-      setBusy(false)
-    }
-  }
-  return { busy, error, submit }
-}
-
 export function Upload({ target, collections }: { target: string, collections?: Schema["Collection"][] }) {
-  const { busy, error, submit } = useSubmit()
+  const { busy, error, submit } = useSubmit("ingestion")
   return <form className="card upload" onSubmit={e => {
     e.preventDefault()
     const values = new FormData(e.currentTarget)
@@ -66,10 +38,6 @@ export function Upload({ target, collections }: { target: string, collections?: 
     <button className="primary" disabled={busy}><CloudUpload /> {busy ? "正在上传…" : "上传并导入"}</button>
     {error && <div role="alert">{error}</div>}
   </form>
-}
-
-export function finished(job: Job) {
-  return job.status !== "queued" && job.status !== "running"
 }
 
 export function Ingestion() {
@@ -90,7 +58,7 @@ function Batch({ id }: { id: string }) {
   const [preview, show] = useState(0)
   const resource = useResource<Job>("/jobs/" + id, 2000, finished)
   const { data: job } = resource
-  const { busy, error, submit } = useSubmit(resource.retry, () => show(n => n && n + 1))
+  const { busy, error, submit } = useSubmit("ingestion",resource.retry, () => show(n => n && n + 1))
   const batch = job?.ingestion
   const unpublished = batch && (job.status === "failed" || job.status === "cancelled")
   const stale = unpublished && batch.parent !== (job.active_generation ?? null)

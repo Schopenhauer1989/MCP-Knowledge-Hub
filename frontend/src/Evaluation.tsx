@@ -1,13 +1,13 @@
 import {useState} from "react"
 import { ChartNoAxesCombined, Play } from "lucide-react"
 import { type Schema, Notice, useResource } from "./resource"
-import { finished, useSubmit } from "./Ingestion"
+import { finished, useSubmit } from "./jobs"
 
 const statuses = {queued:"排队中",running:"评估中",failed:"失败",cancelled:"已取消",succeeded:"成功"}
 
 export function Evaluation(){
   const id = location.hash.split("?")[0].split("/")[2]
-  const {busy,error,submit}=useSubmit(undefined,undefined,"evaluation")
+  const {busy,error,submit}=useSubmit("evaluation")
   return <>
     <header><h1>Evaluation</h1>
       <form onSubmit={event=>{
@@ -53,7 +53,7 @@ export function Evaluation(){
 
 function Run({id}:{id:string}){
   const resource=useResource<Schema["Job"]>("/jobs/"+id,2000,finished)
-  const {busy,error,submit}=useSubmit(resource.retry,undefined,"evaluation")
+  const {busy,error,submit}=useSubmit("evaluation",resource.retry)
   const job=resource.data
   return <div className="ingestion">
     <Notice resource={resource}/>
@@ -83,7 +83,11 @@ function Result({id}:{id:string}){
   if(!report)return <Notice resource={resource}/>
   return <>
     <section className="card">
-      <h2>{report.variant_id} · 共 {report.total} 题</h2>
+      <div className="row"><h2>{report.variant_id} · 共 {report.total} 题</h2>
+      <button disabled={baseline===id} onClick={()=>{
+        location.hash=location.hash.split("?")[0]+"?"+new URLSearchParams({baseline:id})
+        window.scrollTo(0,0)
+      }}>{baseline===id?"已设为 Baseline":"设为下一次 Baseline"}</button></div>
       <p>报告标识 <code>{report.run_id}</code> 快照 <code>{report.snapshot_id}</code></p>
       <p>Top-K {Object.entries(report.cutoffs).map(([name,k])=><code key={name}>{name} {k}</code>)} 预算 {report.max_tokens} tokens · 覆盖阈值 {report.evidence_threshold}</p>
     </section>
@@ -96,7 +100,7 @@ function Result({id}:{id:string}){
       {baseline&&<a href={location.hash.split("?")[0]}>清除对照</a>}
     </form>
     <Exclusions label="当前" issues={report.issues} reasons={report.quality_exclusions}/>
-    {baseline?<Compare report={report} baseline={baseline}/>:<Metrics report={report}/>}
+    {baseline&&baseline!==id?<Compare report={report} baseline={baseline}/>:<Metrics report={report}/>}
     <section className="card">
       <h2>原执行 · case_id</h2>
       {Object.entries(report.cases).map(([name,item])=><p key={name}>
@@ -121,11 +125,14 @@ function Exclusions({label,issues,reasons}:{label:string,issues:Schema["DatasetI
 
 function Compare({report,baseline}:{report:Report,baseline:string}){
   const resource=useResource<Comparison>("/evaluations/"+report.run_id+"/compare?"+new URLSearchParams({baseline}))
+  const previous=useResource<Report>("/evaluations/"+encodeURIComponent(baseline))
   const diff=resource.data
   if(!diff)return <Notice resource={resource}/>
   return <>
     <section className="card">
       <h2>{diff.baseline_variant_id} → {report.variant_id}</h2>
+      <Notice resource={previous}/>
+      {previous.data&&<p>上下文 Top-K {previous.data.cutoffs.context} → {report.cutoffs.context}</p>}
       {!!diff.incompatible.length&&<p role="alert">不兼容 · {diff.incompatible.join("、")}</p>}
       <p>Baseline {diff.baseline_total} 题 · 当前 {diff.current_total} 题</p>
       {!!diff.baseline_only.length&&<p>仅 Baseline · {diff.baseline_only.join("、")}</p>}
