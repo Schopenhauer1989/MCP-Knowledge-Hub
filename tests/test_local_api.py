@@ -683,3 +683,40 @@ raise SystemExit(main())
         assert stage["metrics"]["requests"] == 1
         assert stage["display_schema"]["properties"]["requests"]["unit"] == "calls"
         assert api.get("traces/" + stage["trace_id"]).is_success
+
+
+def test_readback_only_returns_the_authorized_visible_version(tmp_path):
+    from urllib.parse import quote
+
+    configure(tmp_path, max_tokens=3)
+    with listening(tmp_path) as api:
+
+        def replace(text):
+            return completed(
+                api,
+                api.post(
+                    "ingestions",
+                    json={"collection": "demo", "files": [upload("read.txt", text)]},
+                ),
+            )
+
+        replace("abcdef")
+        query = api.post("search", json={"collection": "demo", "query": "abc"}).json()
+        [item] = query["context"]
+        trace = api.get("traces/" + query["trace_id"]).json()
+        context = next(e["context"] for e in trace["events"] if e["context"])
+        reference = context["hits"][0]["reference"]
+        path = "evidence/" + quote(reference["evidence_id"], safe="")
+        response = api.get(path)
+        assert response.is_success, response.text
+        assert response.json() == item
+        assert response.json()["text"] == "abc" and response.json()["truncated"]
+        for key in ("source_ranges", "document_version_id", "evidence_id"):
+            assert response.json()[key] == reference[key]
+        configure(tmp_path, allowed=(), max_tokens=3)
+        assert api.get(path).status_code == 403
+        configure(tmp_path, max_tokens=3)
+        replace("updated")
+        assert api.get(path).json() == item
+        replace("newest")
+        assert api.get(path).status_code == 404

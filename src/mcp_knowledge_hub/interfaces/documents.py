@@ -5,7 +5,10 @@ from fastapi import HTTPException
 from pydantic import BaseModel
 
 from ..application.catalog import Catalog, Unavailable
+from ..application.retrieval import read_evidence
 from ..contracts.documents import Chunk
+from ..contracts.execution import ContractError
+from ..contracts.query import ContextItem
 from ..contracts.storage import JobError, SnapshotMember
 from .jobs import Management
 from .mcp import Input, summary
@@ -93,6 +96,20 @@ def routes(app: Management):
                             chunks=member.chunk_set.chunks,
                         )
         raise Unavailable
+
+    @app.get("/api/v1/evidence/{id}")
+    def evidence(id: str) -> ContextItem:
+        item = read_evidence(app.jobs.workspace, id, app.jobs.allowed())
+        if isinstance(item, ContractError):
+            if item.code == "ACCESS_DENIED":
+                raise PermissionError
+            raise Unavailable
+        app.jobs.authorize(item.collection_id)
+        if item.evidence_id != id or app.jobs.workspace.manifest.any_revoked(
+            {item.document_version_id}
+        ):
+            raise Unavailable
+        return item
 
     @app.get("/api/v1/chunks/{id}")
     def chunk(id: str, document_version_id: str) -> Chunk:
