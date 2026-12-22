@@ -1,14 +1,18 @@
 import "./style.css"
+import { Traces } from "./Traces"
+import { Playground } from "./Playground"
 import { TraceMetrics } from "./TraceMetrics"
 import { useEffect, useState } from "react"
 import { createRoot } from "react-dom/client"
-import { Boxes, Layers, LayoutDashboard, Monitor } from "lucide-react"
+import { Boxes, Layers, LayoutDashboard, Monitor, Search, Activity } from "lucide-react"
 import { Overview } from "./Overview"
 import { Components } from "./Components"
 import { Notice, useResource, type Schema } from "./resource"
 
 const routes = [
   { path: "overview", label: "Overview", icon: LayoutDashboard, page: Overview },
+  { path: "playground", label: "Playground", icon: Search, page: Playground },
+  { path: "traces", label: "Traces", icon: Activity, page: Traces },
   { path: "components", label: "Components", icon: Boxes, page: Components },
 ]
 

@@ -64,7 +64,7 @@
 
 ## M6-04
 
-**完成 Playground 与 Traces**　前端 · 完整首版 · 第 11 批 · 待开发
+**完成 Playground 与 Traces**　前端 · 完整首版 · 第 11 批 · 进行中
 
 **前置**　[M6-02](../tasks/M6-release.md#m6-02)、[M4-02](../tasks/M4-evaluation.md#m4-02)
 

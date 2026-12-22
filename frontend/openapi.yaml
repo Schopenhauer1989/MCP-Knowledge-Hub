@@ -41,6 +41,50 @@ paths:
           content:
             application/json:
               schema: { $ref: "#/components/schemas/TraceDetail" }
+  /api/v1/collections:
+    get:
+      responses:
+        "200":
+          description: Collections
+          content:
+            application/json:
+              schema: {items: {$ref: '#/components/schemas/Collection'}, type: array}
+  /api/v1/diagnostics:
+    get:
+      responses:
+        "200":
+          description: Diagnostics
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/Diagnostics'}
+  /api/v1/search:
+    post:
+      requestBody: {content: {application/json: {schema: {$ref: '#/components/schemas/SearchRequest'}}}, required: true}
+      responses:
+        "200":
+          description: Search
+          content:
+            application/json:
+              schema: {anyOf: [{$ref: '#/components/schemas/QueryResult'}, {$ref: '#/components/schemas/RequestFailure'}]}
+  /api/v1/ask:
+    post:
+      requestBody: {content: {application/json: {schema: {$ref: '#/components/schemas/Ask'}}}, required: true}
+      responses:
+        "200":
+          description: Ask
+          content:
+            application/json:
+              schema: {anyOf: [{$ref: '#/components/schemas/Answer'}, {$ref: '#/components/schemas/RequestFailure'}]}
+  /api/v1/traces:
+    get:
+      parameters:
+        - {in: query, name: minutes, required: false, schema: {default: 60, maximum: 10080, minimum: 1, type: integer}}
+      responses:
+        "200":
+          description: Traces
+          content:
+            application/json:
+              schema: {items: {$ref: '#/components/schemas/TraceSummary'}, type: array}
 components:
   schemas:
     Session:
@@ -102,3 +146,114 @@ components:
         component_version: { type: [string, "null"] }
         metrics: { type: [object, "null"], additionalProperties: true }
         display_schema: { type: [object, "null"], additionalProperties: true }
+    Collection:
+      type: object
+      required: [generation, collection]
+      properties:
+        collection: {type: string}
+        generation: {type: string}
+    Diagnostics:
+      type: object
+      required: [workspace_id, interface_version, pid, agent, rerank]
+      properties:
+        agent: {type: boolean}
+        interface_version: {type: string}
+        pid: {type: integer}
+        rerank: {type: boolean}
+        workspace_id: {type: string}
+    SearchRequest:
+      type: object
+      required: [query, collection]
+      properties:
+        collection: {minLength: 1, type: string}
+        filters: {anyOf: [{$ref: '#/components/schemas/SearchFilters'}, {type: 'null'}]}
+        query: {maxLength: 8192, minLength: 1, pattern: \S, type: string}
+        rerank: {default: true, type: boolean}
+        top_k: {anyOf: [{exclusiveMinimum: 0.0, type: integer}, {type: 'null'}]}
+    SearchFilters:
+      type: object
+      properties:
+        chunk_id: {anyOf: [{type: string}, {type: 'null'}]}
+        document_id: {anyOf: [{type: string}, {type: 'null'}]}
+        document_version_id: {anyOf: [{type: string}, {type: 'null'}]}
+        source_id: {anyOf: [{type: string}, {type: 'null'}]}
+        source_key: {anyOf: [{type: string}, {type: 'null'}]}
+    QueryResult:
+      type: object
+      required: [trace_id, snapshot_id, status, candidates, context]
+      properties:
+        candidates: {items: {$ref: '#/components/schemas/Candidate'}, type: array}
+        context: {items: {$ref: '#/components/schemas/ContextItem'}, type: array}
+        evaluation_eligible: {default: true, type: boolean}
+        failed_routes: {additionalProperties: {type: string}, type: object}
+        snapshot_id: {type: string}
+        status: {pattern: \S, type: string}
+        tokens_used: {default: 0, minimum: 0.0, type: integer}
+        trace_id: {type: string}
+        warnings: {default: [], items: {type: string}, type: array}
+    Candidate:
+      type: object
+      required: [chunk_id, route_ranks, scores, stage_rank]
+      properties:
+        chunk_id: {type: string}
+        route_ranks: {additionalProperties: {exclusiveMinimum: 0.0, type: integer}, type: object}
+        scores: {additionalProperties: {type: number}, type: object}
+        stage_rank: {exclusiveMinimum: 0.0, type: integer}
+    ContextItem:
+      type: object
+      required: [document_version_id, source_ranges, evidence_id, collection_id, title, chunk_ids, text, truncated]
+      properties:
+        chunk_ids: {items: {type: string}, minItems: 1, type: array}
+        collection_id: {type: string}
+        document_version_id: {type: string}
+        evidence_id: {type: string}
+        source_ranges: {items: {$ref: '#/components/schemas/SourceRange'}, minItems: 1, type: array}
+        text: {type: string}
+        title: {type: string}
+        truncated: {type: boolean}
+    SourceRange:
+      type: object
+      required: [start, end, block_id]
+      properties:
+        block_id: {type: string}
+        end: {type: integer}
+        page: {anyOf: [{exclusiveMinimum: 0.0, type: integer}, {type: 'null'}]}
+        start: {type: integer}
+    RequestFailure:
+      type: object
+      required: [trace_id, code, retryable]
+      properties:
+        code: {type: string}
+        retryable: {type: boolean}
+        trace_id: {type: string}
+    Ask:
+      type: object
+      required: [question, collection]
+      properties:
+        collection: {minLength: 1, type: string}
+        filters: {anyOf: [{$ref: '#/components/schemas/SearchFilters'}, {type: 'null'}]}
+        policy: {$ref: '#/components/schemas/AnswerPolicy', default: partial}
+        question: {maxLength: 8192, minLength: 1, pattern: \S, type: string}
+    AnswerPolicy: {enum: [partial, strict], type: string}
+    Answer:
+      type: object
+      required: [trace_id, status, answer, degraded, missing_aspects, citations]
+      properties:
+        answer: {anyOf: [{type: string}, {type: 'null'}]}
+        citations: {items: {$ref: '#/components/schemas/SourceCitation'}, type: array}
+        degraded: {type: boolean}
+        missing_aspects: {items: {type: string}, type: array}
+        status: {type: string}
+        trace_id: {type: string}
+    SourceCitation:
+      type: object
+      required: [evidence_id, document_version_id, source_ranges, collection_id, title, document_id]
+      properties:
+        collection_id: {type: string}
+        document_id: {type: string}
+        document_version_id: {$ref: '#/components/schemas/ChunkId'}
+        evidence_id: {$ref: '#/components/schemas/ReferenceId'}
+        source_ranges: {items: {$ref: '#/components/schemas/SourceRange'}, minItems: 1, type: array}
+        title: {type: string}
+    ChunkId: {pattern: '^[a-f0-9]{64}$', type: string}
+    ReferenceId: {pattern: '^[a-f0-9]{64}:[a-f0-9]{64}(,[a-f0-9]{64})*(:[1-9][0-9]{0,15})?$', type: string}

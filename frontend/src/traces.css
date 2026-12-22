@@ -1,0 +1,33 @@
+.query, .query-options { display: grid; gap: var(--gap); }
+.query { margin-bottom: var(--gap); }
+.query select, .query input:not([type="checkbox"]), .query textarea {
+  display: block;
+  width: 100%;
+  margin-top: 7px;
+}
+.query textarea { resize: vertical; }
+.query label { min-width: 0; font-weight: 550; }
+.query :is(select, input, textarea) { font-weight: 400; }
+.query-options {
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 170px), 1fr));
+  align-items: end;
+}
+.query input[type="checkbox"] { accent-color: var(--accent); margin-block: 14px; }
+.query details { border-block: 1px solid var(--line); padding-block: 14px; }
+.query details .query-options { margin-top: 12px; }
+.query .row { color: var(--muted); flex-wrap: wrap; }
+.query .row button {
+  color: white;
+  background: var(--accent);
+  border-color: transparent;
+  padding-inline: 22px;
+}
+.query .row button:hover { background: #273896; }
+.query + section blockquote, .trace-read blockquote {
+  margin: 10px 0 18px;
+  padding: 12px 18px;
+  border-left: 3px solid #30a395;
+  background: #f4f9fb;
+  white-space: pre-wrap;
+}
+.query + section .warning { color: #a13928; }
