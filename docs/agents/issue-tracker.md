@@ -34,7 +34,7 @@ Start with `uv run --locked python -m tools.progress M4 summary` for the target 
 
 Keep `Status:` for triage. For milestone tickets, start the title with the ticket number and task ID, as in `# 03: M0-03`. Start with `Progress: pending` and put checkboxes under `## 验收条件`.
 
-From the repository root, run `uv run --locked python -m tools.progress TASK STATE` to sync the ticket, [task sheet](../../planning/tasks.csv), milestone and [generated handbook](../../README.md#本地检查). Add `--dry-run` to validate and preview the diff. The command runs the [tracker check](../../tests/test_issue_tracker.py) before and after writing. For manual edits run `uv run --locked pytest -q tests/test_issue_tracker.py`.
+From the repository root, run `uv run --locked python -m tools.progress TASK STATE` to sync the ticket, [task sheet](../../planning/tasks.csv), milestone and any existing local [generated handbook](../../README.md#本地检查). Add `--dry-run` to validate and preview the diff. The command runs the [tracker check](../../tests/test_issue_tracker.py) before and after writing. For manual edits run `uv run --locked pytest -q tests/test_issue_tracker.py`.
 
 1. Set `in-progress` when starting a ticket whose dependencies are all `completed`. Switch to `verifying` for acceptance.
 2. After review and fixes, use `uv run --locked python -m tools.progress TASK list`. Ticket and milestone numbers are independent. Mark only verified items, for example `verifying --ticket-items 1,3 --milestone-items 1`. Record gaps under `## Comments` and keep the task `verifying` or `blocked` until resolved.
@@ -50,7 +50,7 @@ uv run --locked python -m tools.progress TASK accept \
   --ticket-items 1,2 --milestone-items 1
 ```
 
-`accept` runs `make check`, ties the evidence to the checked HEAD and commits only the tracker changes, regenerated handbook and new `docs/verification/TASK.md`. Use `--dry-run` to run the checks and preview the diff without recording it. For CI coverage, use `--all` with [cached models](../14-deployment.md#本地向量模型). For individual suites, use `--offline` for local models and AC04 or repeat `--check` for Make targets with JUnit output. Each target runs once. Suites can overlap.
+`accept` runs `make check`, ties the evidence to the checked HEAD and commits only the tracker changes and new `docs/verification/TASK.md`. Use `--dry-run` to run the checks and preview the diff without recording it. For CI coverage, use `--all` with [cached models](../14-deployment.md#本地向量模型). For individual suites, use `--offline` for local models and AC04 or repeat `--check` for Make targets with JUnit output. Each target runs once. Suites can overlap.
 
 **Under a worktree lock**, add `--prepare DIR` to the acceptance command in the task checkout. Choose a new directory outside both checkouts. This copies the observations and prepares scripts without running checks or committing. For a task created with the worktree helper, hand the merger the printed `handoff.json` path. From the original integration checkout run
 
@@ -60,7 +60,7 @@ python3 /path/to/worktree.py finish --handoff DIR/handoff.json
 
 Keep the directory for retries. If the reviewed task tip or prepared files change, review the changes and prepare a new directory. For manual checkouts the scripts still run directly. If integration is blocked, run `bash DIR/check.sh` in the clean task checkout. A later `finish` can reuse a successful check in that same checkout. The generated scripts bind the report to HEAD, check targets, scripts, observations and environment. Changing any of these requires fresh checks. Use a new preparation directory to force a full run.
 
-After recording, the helper calls the check script again. It validates the tracker alone when the commit contains exactly the generated tracker and handbook edits and default evidence. Other changes require the full suite. The evidence keeps the implementation's verified HEAD.
+After recording, the helper calls the check script again. It validates the tracker alone when the commit contains exactly the generated tracker edits and default evidence. Other changes require the full suite. The evidence keeps the implementation's verified HEAD.
 
 **For separate verification**, `TASK verify` accepts the same checks and optional `--manual`. It prints a report or creates a new file with `--evidence PATH`. To record previously reviewed evidence, use `TASK completed --commits HASH[,HASH...] --evidence PATH` with any remaining verified items and commit the tracker update separately. In a Git checkout completion requires the evidence to match HEAD. Source archives only validate historical commit formats.
 
@@ -71,7 +71,7 @@ After all tickets are complete, review the combined changes and fix findings on 
 Prepare [cached models](../14-deployment.md#本地向量模型) and locked dependencies in both checkouts. Substitute the target milestone for M3. Pass the same reviewed, redacted observations to both commands. Omit `--manual` when the review is already filed at `docs/verification/M3-review.md`.
 
 - For a review-fix worktree, use `uv run --locked --extra zh --extra ja python -m tools.progress M3 verify --all --manual PATH` as the helper's verification command. It runs the [CI suites](../13-testing.md#公共契约回归) and prints the draft.
-- On the clean integration tip, run `uv run --locked --extra zh --extra ja python -m tools.progress M3 accept --all --manual PATH`. Add `--dry-run` to preview. Acceptance commits the versioned report and handbook and preserves ticket evidence.
+- On the clean integration tip, run `uv run --locked --extra zh --extra ja python -m tools.progress M3 accept --all --manual PATH`. Add `--dry-run` to preview. Acceptance commits the versioned report and preserves ticket evidence.
 
 A successful check or preview can be reused across worktrees of the same repository. The commit, observations, targets, dependency versions, tools and environment must match. Changed inputs trigger another run. Both commands check the tracker and local model cache.
 

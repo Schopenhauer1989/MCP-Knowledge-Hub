@@ -507,6 +507,7 @@ def acceptance_args(root: Path, git) -> tuple[str, ...]:
 @pytest.fixture
 def handbook_repo(tmp_path, verification_repo):
     root = Path(__file__).resolve().parents[1]
+    shutil.copyfile(root / ".gitignore", tmp_path / ".gitignore")
     template = tmp_path / handbook.TEMPLATE
     template.parent.mkdir(parents=True)
     shutil.copyfile(root / handbook.TEMPLATE, template)
@@ -526,6 +527,24 @@ def handbook_repo(tmp_path, verification_repo):
     verification_repo("add", ".")
     verification_repo("commit", "-qm", "add handbook")
     return verification_repo
+
+
+def test_fresh_checkout_validates_and_accepts_without_local_html(
+    tmp_path, handbook_repo
+):
+    git = handbook_repo
+    output = tmp_path / handbook.OUTPUT
+    output.unlink()
+    assert git("status", "--porcelain") == ""
+    assert run_tool(tmp_path, "handbook", "--check-sources").returncode == 0
+    result = progress(tmp_path, *acceptance_args(tmp_path, git))
+    assert result.returncode == 0, result.stderr
+    assert not output.exists()
+    assert run_tool(tmp_path, "handbook").returncode == 0
+    assert "1/2</b>任务通过" in output.read_text()
+    assert git("status", "--porcelain") == ""
+    (tmp_path / handbook.TEMPLATE).write_text("<html></html>")
+    assert run_tool(tmp_path, "handbook", "--check-sources").returncode != 0
 
 
 def test_handbook_detects_drift_and_refreshes_on_progress(tmp_path, handbook_repo):
@@ -549,12 +568,13 @@ def test_handbook_detects_drift_and_refreshes_on_progress(tmp_path, handbook_rep
     assert run_tool(tmp_path, "handbook", "--check").returncode == 0
 
 
-def test_accept_commits_handbook_with_new_evidence(tmp_path, handbook_repo):
+def test_accept_refreshes_local_handbook_without_committing_it(tmp_path, handbook_repo):
     git = handbook_repo
     result = progress(tmp_path, *acceptance_args(tmp_path, git))
     assert result.returncode == 0, result.stderr
     assert git("status", "--porcelain") == ""
     html = (tmp_path / handbook.OUTPUT).read_text()
+    assert not git("ls-files", str(handbook.OUTPUT))
     assert "1/2</b>任务通过" in html
     assert 'href="docs/verification/M0-02.md">通过</a>' in html
     assert run_tool(tmp_path, "handbook", "--check").returncode == 0
@@ -810,10 +830,7 @@ def test_milestone_accept_records_integrated_commit_and_distinct_release_gap(
     assert result.returncode == 0, result.stderr
     path = f"docs/verification/M0/{head}.md"
     assert git("rev-parse", "HEAD^") == head
-    assert set(git("diff", "--name-only", head).splitlines()) == {
-        path,
-        str(handbook.OUTPUT),
-    }
+    assert git("diff", "--name-only", head) == path
     assert git("status", "--porcelain") == ""
     proof = (tmp_path / path).read_text()
     assert f"Verified-HEAD: {head}" in proof

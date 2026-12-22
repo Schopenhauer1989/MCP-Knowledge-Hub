@@ -4,7 +4,7 @@
 
 先让使用 Codex 或 Claude Code 的人能在本地文档中找到依据，打开原文核实，再解释为什么检索到了它。项目内的 Agent 可单独关闭，项目外的导航 Skill 可单独安装。
 
-[离线开发手册](MCP-Knowledge-Hub.html) 汇集规格、任务进度和公开样例。各阶段的验收范围和实测结果见[验收矩阵](planning/acceptance-criteria.md)。
+[离线开发手册](#本地检查)汇集规格、任务进度和公开样例。各阶段的验收范围和实测结果见[验收矩阵](planning/acceptance-criteria.md)。
 
 ## 从这里开始
 
@@ -33,7 +33,7 @@
 
 用 `uv run --locked python -m tools.progress M2 summary` 查找正式工单、未完成依赖、测试边界确认状态、可启动工单、[里程碑验收](docs/agents/issue-tracker.md#milestone-acceptance)覆盖的提交和发行缺口。将 M2 替换为目标里程碑编号。
 
-修改手册收录的 Markdown、样例或 CSV 后，运行 `make docs` 并提交更新的 HTML。`make check` 包含只读的 `make check-docs`。通过 `tools.progress` 更新任务状态时，手册随任务表一起刷新。
+运行 `make docs` 在仓库根目录生成或更新 `MCP-Knowledge-Hub.html`，用浏览器打开即可离线阅读。Git 忽略这份本地手册。提交 Markdown、样例、CSV 和模板等源文件即可。`make check-docs` 在内存中验证构建，`tools.progress` 更新任务状态时同步刷新已有的本地手册。
 
 离线手册复用与 Mermaid 源码匹配的 SVG。流程图变更后，手册会显示新源码，直到补上对应的 SVG。
 

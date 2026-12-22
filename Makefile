@@ -14,7 +14,7 @@ docs:
 	uv run --locked python -m tools.handbook
 
 check-docs:
-	uv run --locked python -m tools.handbook --check
+	uv run --locked python -m tools.handbook --check-sources
 
 check-tokenizers:
 	uv run --locked --extra zh --extra ja pytest $(junit) -q --require-tokenizers tests/test_sparse.py
