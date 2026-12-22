@@ -1593,7 +1593,7 @@ li:has(>input[type=checkbox]){list-style:none}li>input[type=checkbox]{margin-rig
 <p><strong>决策</strong>　<a href="#page6-r37">R37</a>、<a href="#page6-r43">R43</a></p>
 <p><strong>直接后续</strong>　<a href="#page11-m4-02">M4-02</a>、<a href="#page13-m6-02">M6-02</a></p>
 <h2 id="page11-m4-02">M4-02</h2>
-<p><strong>采集完整候选轨迹</strong>　观测 · 完整首版 · 第 10 批 · 进行中</p>
+<p><strong>采集完整候选轨迹</strong>　观测 · 完整首版 · 第 10 批 · 待验证</p>
 <p><strong>前置</strong>　<a href="#page11-m4-01">M4-01</a>、<a href="#page9-m2-05">M2-05</a>、<a href="#page10-m3-09">M3-09</a></p>
 <p><strong>输入</strong>　按 run、trace、状态和组件稳定查询。分别返回 RetrievalResult 与 ContextResult。恢复命令与任务状态可查询。</p>
 <p><strong>实现</strong>　补齐各阶段数量、分布、时间、排名、淘汰和发布终态。</p>
@@ -3689,7 +3689,7 @@ print(json.dumps(observed, indent=2))
 <tr><td>M3-08</td><td>实现目录同步与删除预览</td><td>M3</td><td>完整首版</td><td>应用</td><td>通过</td><td>9</td><td>M3-07</td><td>M6-01 M6-03</td><td>R18</td><td>docs/05-ingestion.md docs/12-storage.md</td><td>区分 ingest 与 sync，添加 dry-run、删除和清理</td><td>仅同步来源内明确失效的内容</td><td>目录不可读或扫描中断无批量删除，成功同步后旧内容不在当前结果中</td><td></td><td>docs/verification/M3-08.md</td></tr>
 <tr><td>M3-09</td><td>恢复检查点与草稿操作</td><td>M3</td><td>完整首版</td><td>应用</td><td>通过</td><td>9</td><td>M3-07 M3-01</td><td>M4-02 M6-01 M6-03</td><td>R19</td><td>docs/05-ingestion.md docs/12-storage.md</td><td>支持文档级重试、取消、继续、手动发布成功部分和丢弃草稿</td><td>恢复命令与任务状态可查询</td><td>导入含损坏文件的一批文档，全成功自动发布，部分发布保留失败更新的旧版</td><td></td><td>docs/verification/M3-09.md</td></tr>
 <tr><td>M4-01</td><td>持久化 Trace 与 Schema</td><td>M4</td><td>完整首版</td><td>观测</td><td>通过</td><td>5</td><td>M0-04 M1-04</td><td>M4-02 M6-02</td><td>R37 R43</td><td>docs/10-observability.md docs/12-storage.md</td><td>提供 SQLite 分页、Schema 快照、JSONL 导出与过期清理</td><td>按 run、trace、状态和组件稳定查询</td><td>导出前检查敏感哨兵值，清理后旧 Trace 仍能显示允许的元数据</td><td></td><td>docs/verification/M4-01.md</td></tr>
-<tr><td>M4-02</td><td>采集完整候选轨迹</td><td>M4</td><td>完整首版</td><td>观测</td><td>进行中</td><td>10</td><td>M4-01 M2-05 M3-09</td><td>M4-05 M6-04</td><td>R38 R40</td><td>docs/06-retrieval.md docs/10-observability.md</td><td>补齐各阶段数量、分布、时间、排名、淘汰和发布终态</td><td>从单请求能追到候选从何而来及首次消失位置</td><td>使用受控重排数据，查到跌出 Top-K 的片段，跳过和失败文档有原因</td><td></td><td></td></tr>
+<tr><td>M4-02</td><td>采集完整候选轨迹</td><td>M4</td><td>完整首版</td><td>观测</td><td>待验证</td><td>10</td><td>M4-01 M2-05 M3-09</td><td>M4-05 M6-04</td><td>R38 R40</td><td>docs/06-retrieval.md docs/10-observability.md</td><td>补齐各阶段数量、分布、时间、排名、淘汰和发布终态</td><td>从单请求能追到候选从何而来及首次消失位置</td><td>使用受控重排数据，查到跌出 Top-K 的片段，跳过和失败文档有原因</td><td></td><td></td></tr>
 <tr><td>M4-03</td><td>加载评估集并隔离标注</td><td>M4</td><td>完整首版</td><td>评估</td><td>通过</td><td>5</td><td>M0-03 M1-02</td><td>M4-04</td><td>R31 R34</td><td>docs/04-data-models.md docs/09-evaluation.md</td><td>校验 JSONL，支持文档、Chunk、证据及无答案，导出未标注的查询</td><td>测试输入与标注分开且有版本映射</td><td>检查故意写入的答案标记未进入检索请求，过期或越界标注列出原因</td><td></td><td>docs/verification/M4-03.md</td></tr>
 <tr><td>M4-04</td><td>实现标准 Evaluator 和工程指标</td><td>M4</td><td>完整首版</td><td>评估</td><td>通过</td><td>6</td><td>M4-03</td><td>M4-05 M5-03</td><td>R32 R33 R34</td><td>docs/09-evaluation.md</td><td>实现协议、自定义评分、区间并集、分阶段结果与延迟统计</td><td>统一指标字典与扩展接口测试</td><td>微型样本得出约定值，缺少参考字段时 skipped，单位、方向、有效分母齐全</td><td></td><td>docs/verification/M4-04.md</td></tr>
 <tr><td>M4-05</td><td>执行与比较评估结果</td><td>M4</td><td>完整首版</td><td>评估</td><td>待开发</td><td>11</td><td>M4-02 M4-04</td><td>M5-04 M6-01 M6-06</td><td>R35</td><td>docs/09-evaluation.md docs/10-observability.md</td><td>CLI 批跑、逐题结果、版本摘要、Baseline 差异与退化 Trace</td><td>两份报告可比较，差异条件被标注</td><td>构造一改善一退化，逐题定位，分母不同比较列出不相交案例</td><td></td><td></td></tr>
