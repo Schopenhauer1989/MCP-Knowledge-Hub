@@ -237,13 +237,17 @@ class Manifest:
             if self._writer.has_readers:
                 return
             obsolete = self._db.execute("""
+                WITH retained AS (
+                    SELECT active AS generation FROM collections WHERE active IS NOT NULL
+                    UNION
+                    SELECT generation FROM open_drafts JOIN jobs USING(run_id)
+                )
                 SELECT collection_id, generation, index_ref FROM snapshots
                 JOIN generation_builds USING(collection_id, generation)
-                WHERE generation NOT IN (SELECT generation FROM open_drafts)
-                AND generation NOT IN (SELECT active FROM collections WHERE active IS NOT NULL)
+                WHERE generation NOT IN (SELECT generation FROM retained)
                 AND generation NOT IN (
-                    SELECT parent FROM snapshots WHERE parent IS NOT NULL AND
-                    (generation IN (SELECT generation FROM open_drafts) OR generation IN (SELECT active FROM collections))
+                    SELECT parent FROM snapshots JOIN retained USING(generation)
+                    WHERE parent IS NOT NULL
                 )
             """).fetchall()
             for collection, generation, ref in obsolete:
@@ -257,6 +261,17 @@ class Manifest:
                     )
                     self._remove_versions()
                     self._release_dense(generation, ref, remove_vectors)
+                    abandoned = self._db.execute(
+                        """
+                        DELETE FROM snapshots WHERE generation = ? AND published_at IS NULL
+                        AND run_id NOT IN (SELECT run_id FROM jobs) RETURNING run_id
+                        """,
+                        (generation,),
+                    ).fetchone()
+                    if abandoned:
+                        self._db.execute(
+                            "DELETE FROM checkpoints WHERE run_id = ?", abandoned
+                        )
 
     def _release_dense(
         self, generation: str, ref: str, remove_vectors: Callable[[str], None]

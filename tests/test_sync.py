@@ -315,3 +315,25 @@ def test_skipped_symlink_cannot_authorize_deletions_under_it(tmp_path: Path):
         assert report.changes and report.changes.skipped == ["child"]
         assert not report.changes.missing
         assert search(registry, workspace, "steady").context[0].text == "steady"
+
+
+def test_failed_sync_does_not_retain_an_obsolete_parent_after_restart(tmp_path):
+    config = profile(tmp_path)
+    root = tmp_path / "docs"
+    root.mkdir()
+    source = root / "doc.txt"
+    source.write_text("old")
+    with Registry(config) as registry, registry.workspace() as workspace:
+        registry.ingest(workspace, root)
+        (old,) = search(registry, workspace, "old").context
+        source.write_bytes(b"\xff")
+        failed = registry.ingestion(workspace).sync(root, "default", dry_run=False)
+        assert failed.status == "failed"
+        assert read_evidence(workspace, old.evidence_id, None) == old
+
+    with Registry(config) as registry, registry.workspace() as workspace:
+        for text in ("next", "latest"):
+            source.write_text(text)
+            assert registry.ingest(workspace, root).status == "published"
+        gone = read_evidence(workspace, old.evidence_id, None)
+        assert isinstance(gone, ContractError) and gone.code == "EVIDENCE_UNAVAILABLE"

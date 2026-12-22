@@ -508,8 +508,7 @@ class Ingestion:
         return self._finish(report)
 
     def _finish(self, report: IngestReport) -> IngestReport:
-        if report.status == "published":
-            self.workspace.collect()
+        self.workspace.collect()
         report.warnings = self.workspace.warnings
         return report
 
