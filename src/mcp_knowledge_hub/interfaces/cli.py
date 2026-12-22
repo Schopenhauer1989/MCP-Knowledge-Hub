@@ -1,7 +1,10 @@
 import argparse
 import json
 import os
+import signal
+from contextlib import contextmanager
 from pathlib import Path
+from threading import Event, current_thread, main_thread
 from typing import Literal
 from uuid import uuid4
 
@@ -11,6 +14,7 @@ from ..bootstrap.registry import model_cache
 from ..bootstrap.schema import Config
 from ..bootstrap.sources import ENV_PREFIX
 from ..contracts import ContractError, ExecutionContext
+from ..contracts.storage import JobError
 from ..infrastructure.model_files import BGE_FILES, MODELS, ModelFiles
 from ..observability.events import Subscriber, read_trace
 from ..observability.redaction import safe_version
@@ -94,6 +98,18 @@ def prepare_model(
     return 0
 
 
+@contextmanager
+def _interruptible(cancellation: Event):
+    if current_thread() is not main_thread():
+        yield
+        return
+    previous = signal.signal(signal.SIGINT, lambda *_: cancellation.set())
+    try:
+        yield
+    finally:
+        signal.signal(signal.SIGINT, previous)
+
+
 def main(*, subscribers: tuple[Subscriber, ...] = ()) -> int:
     parser = argparse.ArgumentParser(prog="knowledge-hub")
     commands = parser.add_subparsers(dest="command", required=True)
@@ -108,6 +124,16 @@ def main(*, subscribers: tuple[Subscriber, ...] = ()) -> int:
     mcp.add_argument("--ready-timeout-ms", type=int, default=20000)
     commands.add_parser("doctor")
     commands.add_parser("run").add_argument("text")
+
+    actions = commands.add_parser("job").add_subparsers(dest="action", required=True)
+    actions.add_parser("list")
+    for action in ("status", "cancel", "resume", "retry", "publish", "discard"):
+        command = actions.add_parser(action)
+        command.add_argument("run_id")
+        if action == "retry":
+            command.add_argument("document_id")
+        if action == "publish":
+            command.add_argument("--confirm")
     ingest = commands.add_parser("ingest")
     ingest.add_argument("source", type=Path)
     ingest.add_argument("--collection", default="default")
@@ -155,8 +181,40 @@ def main(*, subscribers: tuple[Subscriber, ...] = ()) -> int:
             print(record.model_dump_json(exclude_none=True))
             return int(not record.events)
         with Registry(config) as registry:
+            if args.command == "job":
+                with (
+                    registry.workspace() as workspace,
+                    _interruptible(workspace.manifest.interrupted),
+                ):
+                    if args.action == "list":
+                        print(json.dumps(workspace.manifest.job_ids()))
+                        return 0
+                    if args.action == "status":
+                        job = workspace.manifest.job(args.run_id)
+                    elif args.action == "cancel":
+                        job = workspace.manifest.cancel_job(args.run_id)
+                    elif args.action == "discard":
+                        job = registry.ingestion(workspace).discard(args.run_id)
+                    elif args.action == "publish":
+                        jobs = registry.ingestion(workspace, subscribers)
+                        if args.confirm is None:
+                            print(jobs.preview(args.run_id).model_dump_json())
+                            return 0
+                        job = jobs.publish(args.run_id, args.confirm)
+                    else:
+                        job = registry.ingestion(workspace, subscribers).resume(
+                            args.run_id, retry=getattr(args, "document_id", None)
+                        )
+                    print(job.model_dump_json())
+                    return int(
+                        args.action in ("retry", "resume", "publish")
+                        and job.status not in ("published", "partial")
+                    )
             if args.command == "ingest":
-                with registry.workspace() as workspace:
+                with (
+                    registry.workspace() as workspace,
+                    _interruptible(workspace.manifest.interrupted),
+                ):
                     report = registry.ingest(
                         workspace, args.source, args.collection, subscribers
                     )
@@ -206,6 +264,9 @@ def main(*, subscribers: tuple[Subscriber, ...] = ()) -> int:
                 )
             )
             return int(isinstance(result, ContractError))
+    except JobError as exc:
+        print(json.dumps({"error": str(exc)}))
+        return 2
     except FileExistsError:
         print(json.dumps({"error": "config.yaml already exists"}))
         return 2

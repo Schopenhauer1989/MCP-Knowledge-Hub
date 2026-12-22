@@ -1,7 +1,9 @@
 from collections.abc import Callable, Iterator, Sequence
+from contextlib import suppress
 from dataclasses import dataclass, field
 from hashlib import sha256
 from pathlib import Path
+from time import monotonic
 from typing import Literal, Protocol
 from uuid import uuid4
 
@@ -20,7 +22,12 @@ from ..contracts.embedding import ModelUnavailable
 from ..contracts.execution import IngestProgress, SkipReason
 from ..contracts.storage import (
     Checkpoint,
+    IngestJob,
+    JobCancelled,
+    JobDocument,
+    JobError,
     ParentConflict,
+    PartialPublication,
     Snapshot,
     SnapshotMember,
     VectorStoreError,
@@ -53,7 +60,7 @@ class IngestReport(BaseModel):
     run_id: str = Field(default_factory=lambda: uuid4().hex)
     trace_id: str = Field(default_factory=lambda: uuid4().hex)
     generation: str = Field(default_factory=lambda: uuid4().hex)
-    status: Literal["draft", "published", "failed"] = "draft"
+    status: Literal["cancelled", "draft", "published", "failed"] = "draft"
     loaded: int = 0
     split: int = 0
     encoded: int = 0
@@ -71,6 +78,8 @@ def _failure(exc: Exception, stage: str, context: ExecutionContext) -> ContractE
     if isinstance(exc, VectorStoreError):
         return exc.error
     match exc:
+        case JobCancelled():
+            code, message = "CANCELLED", "Ingestion cancelled"
         case ModelUnavailable():
             code, message = "MODEL_UNAVAILABLE", str(exc)
         case ParentConflict():
@@ -126,6 +135,24 @@ class PlannedDocument:
             version_id=self.previous.chunk_set.document_version_id
             if self.previous
             else None,
+        )
+
+
+@dataclass
+class RetryBudget:
+    deadline: float = field(default_factory=lambda: monotonic() + 15)
+    retries: int = 0
+
+    def wait(self, error: ContractError, trace: IngestTrace) -> bool:
+        if not error.retryable or self.retries >= 2:
+            return False
+        delay = 0.05 * (2**self.retries)
+        if monotonic() + delay >= self.deadline:
+            return False
+        trace.record("retry_attempt", error)
+        self.retries += 1
+        return (
+            not trace.context.cancellation.wait(delay) and monotonic() < self.deadline
         )
 
 
@@ -228,6 +255,7 @@ class Ingestion:
         index: VectorStore | None,
         trace: IngestTrace,
         report: IngestReport,
+        budget: RetryBudget,
     ) -> ContractError | None:
         manifest = self.workspace.manifest
         context = trace.context
@@ -235,6 +263,7 @@ class Ingestion:
         assert progress is not None
         document_id = progress.document_id
         version_id = None
+        attempts = 1
         stage = "load"
         try:
             document = item.document
@@ -268,12 +297,20 @@ class Ingestion:
             if index is not None:
                 stage = "encode"
                 before = report.encoded
-                vectors = trace.run(
-                    stage,
-                    lambda _: self._encode(
-                        [chunk.retrieval_text for chunk in chunks], context, report
-                    ),
-                )
+                while True:
+                    vectors = trace.run(
+                        stage,
+                        lambda _: self._encode(
+                            [chunk.retrieval_text for chunk in chunks], context, report
+                        ),
+                    )
+                    if not isinstance(vectors, ContractError) or not budget.wait(
+                        vectors, trace
+                    ):
+                        break
+                    manifest.check_cancelled(report.run_id)
+                    attempts += 1
+                    checkpoint = checkpoint.model_copy(update={"attempts": attempts})
                 if isinstance(vectors, ContractError):
                     manifest.checkpoint(
                         report.run_id,
@@ -303,11 +340,17 @@ class Ingestion:
             )
             trace.record("staged")
             return None
+        except JobCancelled:
+            raise
         except Exception as exc:
             error = _failure(exc, stage, context)
+            if stage == "load":
+                with suppress(OSError, ValueError):
+                    version_id = loader.version_id(Path(item.document.source_key))
         manifest.checkpoint(
             report.run_id,
             Checkpoint(
+                attempts=attempts,
                 trace_id=context.trace_id,
                 document_id=document_id,
                 version_id=version_id,
@@ -325,38 +368,138 @@ class Ingestion:
         report: IngestReport,
     ) -> int:
         manifest = self.workspace.manifest
-        updated = {cp.document_id for cp in manifest.checkpoints(report.run_id)}
+        updated = {
+            cp.document_id
+            for cp in manifest.checkpoints(report.run_id)
+            if cp.status == "staged"
+        }
         retained = [
-            chunk.id
+            chunk
             for member in current.members
             if member.document.id not in updated
             for chunk in member.chunk_set.chunks
         ]
         if retained:
             parent = current.build
-            index.copy_from(
-                self.workspace.open_index(parent.collection_id, parent.generation),
-                retained,
-                context,
-            )
+            if self._dense_compatible(current):
+                index.copy_from(
+                    self.workspace.open_index(parent.collection_id, parent.generation),
+                    [chunk.id for chunk in retained],
+                    context,
+                )
+            else:
+                vectors = self._encode(
+                    [c.retrieval_text for c in retained], context, report
+                )
+                if isinstance(vectors, ContractError):
+                    raise VectorStoreError(vectors)
+                index.upsert(
+                    {c.id: v for c, v in zip(retained, vectors, strict=True)}, context
+                )
+                report.written += len(retained)
             manifest.inherit(report.run_id)
         return len(retained)
 
     def run(self, source: Path, collection_id: str) -> IngestReport:
-        with self.workspace.lease():
-            report = self._run(source, collection_id)
+        report = IngestReport()
+        with self.workspace.lease(), self.workspace.manifest.executing(report.run_id):
+            report = self._run(source, collection_id, report=report)
+            self.workspace.manifest.finish_job(report.run_id, report.error)
         if report.status == "published":
             self.workspace.collect()
         report.warnings = self.workspace.warnings
         return report
 
-    def _run(self, source: Path, collection_id: str) -> IngestReport:
-        report = IngestReport()
+    def discard(self, run_id: str) -> IngestJob:
+        job = self.workspace.manifest.cancel_job(run_id, discard=True)
+        self.workspace.collect()
+        return job
+
+    def preview(self, run_id: str) -> PartialPublication:
+        manifest = self.workspace.manifest
+        job = manifest.job(run_id)
+        if job.status == "discarded":
+            raise JobError("Draft discarded")
+        current = manifest.active_snapshot(job.collection_id)
+        if job.parent != (current.build.generation if current else None):
+            raise JobError("Active snapshot changed")
+        previous = {m.document.id for m in current.members} if current else set()
+        staged = tuple(d.source_key for d in job.documents if d.status == "staged")
+        failed = [d for d in job.documents if d.status == "failed"]
+        if (
+            not staged
+            or not failed
+            or any(
+                d.status not in ("skipped", "staged", "failed") for d in job.documents
+            )
+        ):
+            raise JobError("Expected a partially successful draft")
+        return PartialPublication(
+            publish=staged,
+            retain=tuple(d.source_key for d in failed if d.document_id in previous),
+            exclude=tuple(
+                d.source_key for d in failed if d.document_id not in previous
+            ),
+            confirmation=sha256(job.model_dump_json().encode()).hexdigest(),
+        )
+
+    def publish(self, run_id: str, confirmation: str) -> IngestJob:
+        return self._recover(run_id, confirmation=confirmation)
+
+    def resume(self, run_id: str, *, retry: str | None = None) -> IngestJob:
+        return self._recover(run_id, retry=retry)
+
+    def _recover(
+        self, run_id: str, *, retry: str | None = None, confirmation: str | None = None
+    ) -> IngestJob:
+        manifest = self.workspace.manifest
+        with self.workspace.lease(), manifest.executing(run_id):
+            job = manifest.job(run_id)
+            if job.status == "discarded":
+                raise JobError("Draft discarded")
+            if (
+                confirmation is not None
+                and confirmation != self.preview(run_id).confirmation
+            ):
+                raise JobError("Invalid or outdated confirmation")
+            if job.status in ("published", "partial"):
+                return job
+            if retry is not None and not any(
+                doc.status == "failed" and doc.document_id == retry
+                for doc in job.documents
+            ):
+                raise JobError("Expected a failed document ID")
+            source = manifest.job_source(run_id)
+            report = self._run(
+                source,
+                job.collection_id,
+                report=IngestReport(run_id=job.run_id, generation=job.generation),
+                job=job,
+                retry=retry,
+                partial=confirmation is not None,
+            )
+            manifest.finish_job(run_id, report.error)
+        if report.status == "published":
+            self.workspace.collect()
+        return manifest.job(run_id)
+
+    def _run(
+        self,
+        source: Path,
+        collection_id: str,
+        *,
+        report: IngestReport,
+        job: IngestJob | None = None,
+        retry: str | None = None,
+        partial: bool = False,
+    ) -> IngestReport:
         manifest = self.workspace.manifest
 
-        def start(progress: IngestProgress | None = None) -> IngestTrace:
+        def start(
+            progress: IngestProgress | None = None, trace_id: str | None = None
+        ) -> IngestTrace:
             context = ExecutionContext(
-                trace_id=uuid4().hex if progress else report.trace_id,
+                trace_id=trace_id or report.trace_id,
                 run_id=report.run_id,
                 snapshot_id=report.generation,
             )
@@ -382,14 +525,65 @@ class Ingestion:
                 collection_id, source if source.is_dir() else source.parent
             )
             plan = list(self._plan(loader, source, current))
-            if current and all(item.reason for item in plan):
-                report.generation = current.build.generation
+            processing = (
+                self.encoder.space.id,
+                self.splitter.fingerprint,
+                self.tokenizer.fingerprint if self.tokenizer else None,
+            )
+            if job:
+                documents = {doc.document_id: doc for doc in job.documents}
+                if job.parent != (current.build.generation if current else None):
+                    raise JobError("Active snapshot changed")
+                if job.processing != processing or not self._pinned:
+                    raise JobError("Processing changed or revision unknown")
+                if documents.keys() != {item.document.id for item in plan}:
+                    raise JobError("Source selection changed")
+                for item in plan:
+                    doc = documents[item.document.id]
+                    if item.reason != doc.reason:
+                        raise JobError("Source changed")
+                    if doc.status == "staged":
+                        version = item.progress.version_id or loader.version_id(
+                            Path(doc.source_key)
+                        )
+                        if version != doc.version_id:
+                            raise JobError("Staged input changed")
+                manifest.resume_job(report.run_id, report.trace_id)
+            else:
+                if current and all(item.reason for item in plan):
+                    report.generation = current.build.generation
+                documents = {
+                    item.document.id: JobDocument(
+                        attempts=0,
+                        trace_id=uuid4().hex,
+                        document_id=item.document.id,
+                        source_key=item.document.source_key,
+                        version_id=item.progress.version_id,
+                        status="skipped" if item.reason else "pending",
+                        reason=item.reason,
+                    )
+                    for item in plan
+                }
+                manifest.begin_job(
+                    source,
+                    IngestJob(
+                        run_id=report.run_id,
+                        trace_id=report.trace_id,
+                        generation=report.generation,
+                        collection_id=collection_id,
+                        parent=current.build.generation if current else None,
+                        processing=processing,
+                        documents=tuple(documents.values()),
+                    ),
+                )
             batch = start()
             batch_context = batch.context
             for item in plan:
-                if item.reason:
+                if item.reason and not job:
                     report.skipped += 1
-                    start(item.progress).record("skipped")
+                    start(item.progress, documents[item.document.id].trace_id).record(
+                        "skipped"
+                    )
             pending = [item for item in plan if not item.reason]
             if not pending:
                 if not any(item.reason == "unchanged" for item in plan):
@@ -403,7 +597,14 @@ class Ingestion:
                 and self._dense_compatible(current)
                 and all(item.can_reuse(self.splitter) for item in pending)
             )
-            if current and reuse_dense:
+            recovered = (
+                self.workspace.resume_index(report.run_id, batch_context)
+                if job
+                else None
+            )
+            if recovered:
+                index, reuse_dense = recovered
+            elif current and reuse_dense:
                 index = self.workspace.reuse_index(
                     report.run_id, report.generation, current.build
                 )
@@ -417,14 +618,27 @@ class Ingestion:
                     run_id=report.run_id,
                     parent=parent,
                 )
+            budget = RetryBudget()
             for item in pending:
-                trace = start(item.progress)
+                manifest.check_cancelled(report.run_id)
+                doc = documents[item.document.id]
+                if doc.status == "staged" or partial:
+                    continue
+                if retry is not None and doc.document_id != retry:
+                    report.error = (
+                        report.error
+                        or doc.error
+                        or _failure(ValueError(), "pending", batch_context)
+                    )
+                    continue
+                trace = start(item.progress, uuid4().hex if job else doc.trace_id)
                 traces.append(trace)
                 stage = "checkpoint"
                 error = self._stage(
-                    loader, item, None if reuse_dense else index, trace, report
+                    loader, item, None if reuse_dense else index, trace, report, budget
                 )
                 report.error = report.error or error
+            manifest.check_cancelled(report.run_id)
             if not report.error:
                 if reuse_dense:
                     manifest.inherit(report.run_id)
@@ -445,12 +659,27 @@ class Ingestion:
                     )
                 batch.run(
                     stage,
-                    lambda _: manifest.publish(index, batch_context, tokenizer),
+                    lambda _: manifest.publish(
+                        index,
+                        batch_context,
+                        tokenizer,
+                        approved_failures=frozenset(
+                            d.document_id
+                            for d in documents.values()
+                            if partial and d.status == "failed"
+                        ),
+                    ),
                 )
+        except JobError:
+            raise
         except Exception as exc:
+            if job and stage == "discover":
+                raise JobError("Cannot revalidate job source") from None
             batch = batch or start()
             report.error = _failure(exc, stage, batch.context)
         report.status = "failed" if report.error else "published"
+        if report.error and report.error.code == "CANCELLED":
+            report.status = "cancelled"
         for trace in traces:
             trace.record(report.status, report.error)
         batch.record(report.status, report.error)

@@ -314,6 +314,9 @@ class Registry(AbstractContextManager["Registry"]):
         collection_id: str = "default",
         subscribers: tuple[Subscriber, ...] = (),
     ):
+        return self.ingestion(workspace, subscribers).run(source, collection_id)
+
+    def ingestion(self, workspace: Workspace, subscribers: tuple[Subscriber, ...] = ()):
         from ..application.ingestion import Ingestion
         from ..plugins.loaders import Loader
         from . import build_splitter
@@ -337,7 +340,7 @@ class Registry(AbstractContextManager["Registry"]):
             config.fingerprint,
             tokenizer,
             frozenset(config.ingestion.cache),
-        ).run(source, collection_id)
+        )
 
     def search(
         self,

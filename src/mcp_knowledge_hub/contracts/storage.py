@@ -5,7 +5,7 @@ from pydantic import Field
 from .base import Contract
 from .documents import ChunkSet, Document
 from .embedding import EmbeddingSpace
-from .execution import ContractError
+from .execution import ContractError, SkipReason
 
 
 class VectorHit(Contract):
@@ -45,12 +45,47 @@ class Snapshot(Generation):
 
 
 class Checkpoint(Contract):
+    attempts: int = Field(default=1, ge=0)
     trace_id: str
     document_id: str
     version_id: str | None
-    status: Literal["loaded", "staged", "failed", "published"]
+    status: Literal["pending", "skipped", "loaded", "staged", "failed", "published"]
     error: ContractError | None = None
 
 
 class ParentConflict(RuntimeError):
     pass
+
+
+class JobDocument(Checkpoint):
+    source_key: str
+    reason: SkipReason | None = None
+
+
+class IngestJob(Contract):
+    run_id: str
+    trace_id: str
+    generation: str
+    collection_id: str
+    parent: str | None
+    processing: tuple[str, str, str | None]
+    status: Literal[
+        "discarded", "running", "partial", "cancelled", "failed", "published"
+    ] = "running"
+    documents: tuple[JobDocument, ...]
+    error: ContractError | None = None
+
+
+class JobError(ValueError):
+    pass
+
+
+class JobCancelled(RuntimeError):
+    pass
+
+
+class PartialPublication(Contract):
+    publish: tuple[str, ...]
+    retain: tuple[str, ...]
+    exclude: tuple[str, ...]
+    confirmation: str

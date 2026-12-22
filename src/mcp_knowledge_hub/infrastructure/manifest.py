@@ -1,11 +1,14 @@
 import sqlite3
 from collections.abc import Callable
+from contextlib import contextmanager
 from hashlib import sha256
 from itertools import batched
 from pathlib import Path
 from tempfile import NamedTemporaryFile
+from threading import Event
 
 from ..contracts import (
+    ContractError,
     DocumentVersion,
     EmbeddingSpace,
     EmbeddingVector,
@@ -15,6 +18,9 @@ from ..contracts.storage import (
     Checkpoint,
     DenseIndexRef,
     Generation,
+    IngestJob,
+    JobCancelled,
+    JobError,
     ParentConflict,
     Snapshot,
     SnapshotMember,
@@ -28,6 +34,8 @@ class Manifest:
     def __init__(self, db: sqlite3.Connection, writer: Writer, root: Path | None):
         self.sparse = SparseIndexes(root, writer, self._is_draft)
         self._db = db
+        self.interrupted = Event()
+        self._running: set[str] = set()
         self._writer = writer
         self._versions: dict[str, DocumentVersion] = {}
         self._directory = None
@@ -58,6 +66,13 @@ class Manifest:
             CREATE TABLE IF NOT EXISTS sparse_builds (
                 generation TEXT PRIMARY KEY, fingerprint TEXT NOT NULL
             );
+            CREATE TABLE IF NOT EXISTS jobs (
+                run_id TEXT PRIMARY KEY, source TEXT NOT NULL, plan TEXT NOT NULL,
+                status TEXT NOT NULL DEFAULT 'running', error TEXT
+            );
+            CREATE VIEW IF NOT EXISTS open_drafts AS
+                SELECT * FROM snapshots WHERE published_at IS NULL
+                AND run_id NOT IN (SELECT run_id FROM jobs WHERE status = 'discarded');
             CREATE TABLE IF NOT EXISTS checkpoints (
                 run_id TEXT NOT NULL, document_id TEXT NOT NULL, data TEXT NOT NULL,
                 PRIMARY KEY (run_id, document_id)
@@ -71,6 +86,135 @@ class Manifest:
             );
         """)
 
+    @contextmanager
+    def executing(self, run_id: str):
+        with self._writer.access():
+            if run_id in self._running:
+                raise JobError("Job already running")
+            self._running.add(run_id)
+        try:
+            yield
+        finally:
+            with self._writer.access():
+                self._running.remove(run_id)
+
+    def begin_job(self, source: Path, job: IngestJob) -> None:
+        with self._writer.access(), self._db:
+            self._db.execute(
+                "INSERT INTO jobs(run_id, source, plan) VALUES (?, ?, ?)",
+                (job.run_id, str(source.absolute()), job.model_dump_json()),
+            )
+
+    def cancel_job(self, run_id: str, *, discard: bool = False) -> IngestJob:
+        with self._writer.access(), self._db:
+            job = self.job(run_id)
+            if discard and run_id in self._running:
+                raise JobError("Cancel before discarding a running job")
+            if job.status == "discarded":
+                raise JobError("Draft discarded")
+            if job.status in ("published", "partial"):
+                raise JobError("Already published")
+            self._db.execute(
+                "UPDATE jobs SET status = ? WHERE run_id = ?",
+                ("discarded" if discard else "cancelled", run_id),
+            )
+            return self.job(run_id)
+
+    def check_cancelled(self, run_id: str) -> None:
+        with self._writer.access():
+            if (
+                self.interrupted.is_set()
+                or self._db.execute(
+                    "SELECT 1 FROM jobs WHERE run_id = ? AND status = 'cancelled'",
+                    (run_id,),
+                ).fetchone()
+            ):
+                raise JobCancelled
+
+    def job_source(self, run_id: str) -> Path:
+        with self._writer.access():
+            return Path(
+                self._db.execute(
+                    "SELECT source FROM jobs WHERE run_id = ?", (run_id,)
+                ).fetchone()[0]
+            )
+
+    def resume_members(self, run_id: str) -> tuple[SnapshotMember, ...]:
+        with self._writer.access(), self._db:
+            generation, _, _ = self._draft(run_id)
+            self._db.execute(
+                """
+                DELETE FROM members WHERE generation = ? AND document_id NOT IN (
+                    SELECT document_id FROM checkpoints
+                    WHERE run_id = ? AND json_extract(data,'$.status') = 'staged'
+                )
+                """,
+                (generation, run_id),
+            )
+            return self._members(generation)
+
+    def resume_job(self, run_id: str, trace_id: str) -> None:
+        with self._writer.access(), self._db:
+            self._db.execute(
+                "UPDATE jobs SET status = 'running', error = NULL, plan = json_set(plan,'$.trace_id',?) WHERE run_id = ?",
+                (trace_id, run_id),
+            )
+
+    def finish_job(self, run_id: str, error: ContractError | None) -> None:
+        with self._writer.access(), self._db:
+            self._db.execute(
+                "UPDATE jobs SET status = ?, error = ? WHERE run_id = ? AND status = 'running'",
+                (
+                    ("cancelled" if error.code == "CANCELLED" else "failed")
+                    if error
+                    else "published",
+                    error.model_dump_json() if error else None,
+                    run_id,
+                ),
+            )
+
+    def job_ids(self) -> tuple[str, ...]:
+        with self._writer.access():
+            return tuple(
+                row[0]
+                for row in self._db.execute(
+                    "SELECT run_id FROM jobs ORDER BY rowid DESC"
+                )
+            )
+
+    def job(self, run_id: str) -> IngestJob:
+        with self._writer.access():
+            row = self._db.execute(
+                "SELECT plan, status, error, published_at FROM jobs LEFT JOIN snapshots USING(run_id) WHERE run_id = ?",
+                (run_id,),
+            ).fetchone()
+            if row is None:
+                raise JobError("Unknown job")
+            plan, status, error, published = row
+            job = IngestJob.model_validate_json(plan)
+            checkpoints = {cp.document_id: cp for cp in self.checkpoints(run_id)}
+            documents = tuple(
+                doc.model_copy(update=dict(cp))
+                if (cp := checkpoints.get(doc.document_id))
+                else doc
+                for doc in job.documents
+            )
+            return job.model_copy(
+                update={
+                    "documents": documents,
+                    "status": (
+                        "partial"
+                        if any(d.status == "failed" for d in documents)
+                        else "published"
+                    )
+                    if published
+                    else status,
+                    "error": ContractError.model_validate_json(error)
+                    if error and not published
+                    else None,
+                }
+            )
+
     def collect(self, remove_vectors: Callable[[str], None]) -> None:
         with self._writer.access():
             if self._writer.has_readers:
@@ -78,11 +222,11 @@ class Manifest:
             obsolete = self._db.execute("""
                 SELECT collection_id, generation, index_ref FROM snapshots
                 JOIN generation_builds USING(collection_id, generation)
-                WHERE published_at IS NOT NULL
+                WHERE generation NOT IN (SELECT generation FROM open_drafts)
                 AND generation NOT IN (SELECT active FROM collections WHERE active IS NOT NULL)
                 AND generation NOT IN (
                     SELECT parent FROM snapshots WHERE parent IS NOT NULL AND
-                    (published_at IS NULL OR generation IN (SELECT active FROM collections))
+                    (generation IN (SELECT generation FROM open_drafts) OR generation IN (SELECT active FROM collections))
                 )
             """).fetchall()
             for collection, generation, ref in obsolete:
@@ -169,7 +313,7 @@ class Manifest:
     def _is_draft(self, collection_id: str, generation: str) -> bool:
         return (
             self._db.execute(
-                "SELECT 1 FROM snapshots WHERE collection_id = ? AND generation = ? AND published_at IS NULL",
+                "SELECT 1 FROM open_drafts WHERE collection_id = ? AND generation = ?",
                 (collection_id, generation),
             ).fetchone()
             is not None
@@ -178,7 +322,7 @@ class Manifest:
     def drafts(self) -> tuple[Generation, ...]:
         with self._writer.access():
             rows = self._db.execute(
-                "SELECT collection_id, generation, run_id, parent FROM snapshots WHERE published_at IS NULL ORDER BY run_id"
+                "SELECT collection_id, generation, run_id, parent FROM open_drafts ORDER BY run_id"
             )
             return tuple(
                 Generation(
@@ -325,7 +469,7 @@ class Manifest:
 
     def _draft(self, run_id: str) -> tuple[str, str | None, str]:
         row = self._db.execute(
-            "SELECT generation, parent, collection_id FROM snapshots WHERE run_id = ? AND published_at IS NULL",
+            "SELECT generation, parent, collection_id FROM open_drafts WHERE run_id = ?",
             (run_id,),
         ).fetchone()
         if row is None:
@@ -379,11 +523,14 @@ class Manifest:
         index: VectorStore,
         context: ExecutionContext,
         tokenizer: Tokenizer | None = None,
+        *,
+        approved_failures: frozenset[str] = frozenset(),
     ) -> None:
         build = index.build
         with self._writer.access(), self._db:
             if context.run_id is None:
                 raise ValueError("Missing run")
+            self.check_cancelled(context.run_id)
             generation, parent, _ = self._draft(context.run_id)
             stored = self._db.execute(
                 """
@@ -400,9 +547,50 @@ class Manifest:
             ):
                 raise ValueError("Draft build mismatch")
             checkpoints = self.checkpoints(context.run_id)
-            if not checkpoints or any(cp.status != "staged" for cp in checkpoints):
+            staged = {
+                cp.document_id: cp.version_id
+                for cp in checkpoints
+                if cp.status == "staged"
+            }
+            failed = {cp.document_id for cp in checkpoints if cp.status == "failed"}
+            if (
+                not staged
+                or failed != approved_failures
+                or len(checkpoints) != len(staged) + len(failed)
+            ):
                 raise ValueError("Incomplete draft")
             members = self._members(generation)
+            if approved_failures:
+                retained = (
+                    {
+                        m.document.id: m.chunk_set.id
+                        for m in self._members(parent)
+                        if m.document.id not in staged
+                    }
+                    if parent
+                    else {}
+                )
+                expected = {
+                    d.document_id
+                    for d in self.job(context.run_id).documents
+                    if not d.reason
+                }
+                if (
+                    expected != staged.keys() | failed
+                    or retained
+                    != {
+                        m.document.id: m.chunk_set.id
+                        for m in members
+                        if m.document.id not in staged
+                    }
+                    or staged
+                    != {
+                        m.document.id: m.chunk_set.document_version_id
+                        for m in members
+                        if m.document.id in staged
+                    }
+                ):
+                    raise ValueError("Partial manifest mismatch")
             ids: list[str] = []
             for member in members:
                 version = self._version(member.chunk_set.document_version_id)
@@ -453,10 +641,11 @@ class Manifest:
                 (run_id,),
             )
             return tuple(
-                Checkpoint.model_validate_json(data).model_copy(
-                    update={"status": "published"} if published else {}
-                )
+                cp.model_copy(update={"status": "published"})
+                if published and cp.status == "staged"
+                else cp
                 for data, published in rows
+                for cp in (Checkpoint.model_validate_json(data),)
             )
 
     def inherit(self, run_id: str) -> None:

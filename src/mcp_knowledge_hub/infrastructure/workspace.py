@@ -11,7 +11,7 @@ from uuid import uuid4
 
 import portalocker
 
-from ..contracts import EmbeddingSpace
+from ..contracts import EmbeddingSpace, ExecutionContext
 from ..contracts.storage import DenseIndexRef
 from .manifest import Manifest
 from .vectors import ChromaIndex, MemoryIndex, VectorStore, Writer
@@ -124,6 +124,28 @@ class Workspace:
             )
             index.seal()
             return index
+
+    def resume_index(
+        self, run_id: str, context: ExecutionContext
+    ) -> tuple[VectorStore, bool] | None:
+        with self._writer.access():
+            if not self._manifest.execute(
+                "SELECT 1 FROM open_drafts WHERE run_id = ?", (run_id,)
+            ).fetchone():
+                return None
+            build = self.manifest.draft_build(run_id)
+            index = self._bind(build, create=False)
+            members = self.manifest.resume_members(run_id)
+            if self._manifest.execute(
+                "SELECT 1 FROM dense_aliases WHERE generation = ?", (build.generation,)
+            ).fetchone():
+                index.seal()
+                return index, True
+            staged = {c.id for m in members for c in m.chunk_set.chunks}
+            uncommitted = set(index.inspect(context)) - staged
+            if uncommitted:
+                index.delete(tuple(uncommitted), context)
+            return index, False
 
     def recover_index(self, run_id: str) -> VectorStore:
         with self.lease():
