@@ -40,7 +40,7 @@ M6-02,前端基础与动态组件,M6,完整首版,前端,待开发,6,M4-01 M0-03
 M6-03,完成文档与导入页面,M6,完整首版,前端,待开发,10,M6-02 M3-09 M3-08,M6-05,R39,docs/05-ingestion.md docs/11-dashboard.md,实现 Knowledge Base、Ingestion、定位高亮、重试和发布确认,用户可以浏览、恢复并验证新代次,页面刷新不重复提交，权限错误不会显示删除建议，emoji 的高亮区间正确,,
 M6-04,完成 Playground 与 Traces,M6,完整首版,前端,待开发,11,M6-02 M4-02,M6-05,R39 R40 R41,docs/06-retrieval.md docs/10-observability.md docs/11-dashboard.md,运行查询、下钻 Trace、瀑布、排名表、证据原文和分布,两个页面联动，历史详细页停止轮询,演示从失败结果定位首个淘汰阶段，并解释原文已清理状态,,
 M6-05,完成 Evaluation 与联调,M6,完整首版,前端,待开发,14,M6-01 M6-03 M6-04,M6-07,R39 R50 R52,docs/09-evaluation.md docs/11-dashboard.md,第七页提供批跑与退化项，替换 API fixture，校验生成类型无漂移,七页接入真实服务，具备空、加载与失败状态,Playwright 从退化题到 Trace 到原文，API 版本变化触发类型检查,,
-M6-06,制作样例及本地诊断,M6,完整首版,发布,进行中,12,M2-07 M4-05,M6-07,R55 R56,docs/00-overview.md docs/14-deployment.md,发布隔离样例、模型准备流程与凭据脱敏的本地诊断工具,demo、doctor 和自愿诊断导出可独立使用,断网且模型已缓存可运行，未缓存显示准备方法，导出不含秘密或原文,,
+M6-06,制作样例及本地诊断,M6,完整首版,发布,待验证,12,M2-07 M4-05,M6-07,R55 R56,docs/00-overview.md docs/14-deployment.md,发布隔离样例、模型准备流程与凭据脱敏的本地诊断工具,demo、doctor 和自愿诊断导出可独立使用,断网且模型已缓存可运行，未缓存显示准备方法，导出不含秘密或原文,,
 M6-07,打包与干净安装,M6,完整首版,发布,待开发,15,M6-05 M6-06,M6-08,R46,docs/13-testing.md docs/14-deployment.md,生成含静态资源的 wheel、可选依赖组、Dockerfile 和持久卷示例,仓库外安装包可启动 Dashboard 与两个传输,无 Node 环境可浏览七页，重建容器数据保留，移除可选依赖基础功能仍通过,,
 M6-08,独立导航指南与客户端矩阵,M6,完整首版,集成,待开发,16,M6-07,M6-09,R04 R22 R23 R30,docs/08-mcp-server.md docs/15-external-skill.md,编写可选使用指南与两套配置示例，执行两客户端两传输测试,四组真实记录，分别带或不带外部指南验证,MCP 读工具不依赖 Skill 或内置 Agent，示例能回读两份原文,,
 M6-09,发布候选回归与人工交付,M6,完整首版,发布,待开发,17,M6-08 M3-05,,R47 R51 R53 R54 R56 R57,docs/13-testing.md docs/14-deployment.md docs/16-development-roadmap.md,汇总版本证据、CI 结果、安装指南、限制和反馈模板,生成候选包及报告，由维护者决定发布,阻断项无失败，未做真实验证的功能不能宣称已支持，不自动发布或上传诊断,,
