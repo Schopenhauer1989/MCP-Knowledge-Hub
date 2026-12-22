@@ -15,6 +15,7 @@ from pydantic import (
 )
 
 from ..contracts.generation import Capabilities
+from ..observability.redaction import identifier
 from .sources import ConfigError
 
 
@@ -98,7 +99,11 @@ class CapabilityPolicy[Name: str](Settings):
             field = f"{path}.optional_capabilities.{capability}"
             if fallback != "skip":
                 raise ConfigError(field, "unsupported capability")
-            warnings.append(f"{field}: unsupported capability, skipped")
+            safe_field = (
+                ".".join(identifier(part) for part in path.split("."))
+                + f".optional_capabilities.{identifier(capability)}"
+            )
+            warnings.append(f"{safe_field}: unsupported capability, skipped")
         return warnings
 
 

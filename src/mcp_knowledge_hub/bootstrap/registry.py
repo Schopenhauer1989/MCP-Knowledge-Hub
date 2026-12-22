@@ -145,7 +145,9 @@ class Registry(AbstractContextManager["Registry"]):
     def descriptions(self) -> tuple[StageDescription, ...]:
         return tuple(stage.description for _, stage in self._entries.values())
 
-    def workspace(self) -> AbstractContextManager[Workspace]:
+    def workspace(
+        self, *, inspect_only: bool = False
+    ) -> AbstractContextManager[Workspace]:
         config = self._config
         component = config.components["vector_store"]
         root = (
@@ -163,7 +165,7 @@ class Registry(AbstractContextManager["Registry"]):
             path = _storage_path(root / (component.path or "indexes/chroma"), field)
             if root not in path.parents:
                 raise ConfigError(field, "expected a directory inside the workspace")
-            return open_workspace(root, path, forget=forget)
+            return open_workspace(root, path, forget=forget, inspect_only=inspect_only)
         raise ConfigError(
             f"providers.vector_store.{config.active.vector_store}.provider",
             "unknown vector store",

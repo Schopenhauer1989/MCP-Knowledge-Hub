@@ -98,14 +98,11 @@ trace=$(python3 -c 'import json; print(json.load(open("result.json"))["trace_id"
 
 用 `knowledge-hub evaluate --dataset PATH` 批跑并保存逐题报告。参见[Baseline 对照流程](09-evaluation.md#对照流程)。
 
-## 拟定命令
+## 离线样例
 
-```bash
-knowledge-hub demo
-knowledge-hub diagnostics export
-```
+按[本地向量模型](#本地向量模型)准备默认 BGE 缓存后，直接运行 `knowledge-hub demo`。它忽略当前目录的配置和 `MKH__` 覆盖，使用[随包配置](../examples/config/demo.yaml)导入两份手册，分别查证重试次数和告警条件。每次运行都在用户数据目录下新建工作区，保留索引和历史供复查。
 
-命令用于接口验收，未发布的项目不能据此认定已可安装。`demo` 使用单独样例集合，不触碰用户已有知识库。首次下载前显示模型身份、修订、大小与缓存位置。网络不可用时列出离线准备步骤，禁止隐式切换云服务。模型已缓存的情况下断网验证导入、检索、Trace 和静态页面。
+进入输出中的 `workspace` 目录，按 `answers` 中每项的 `evidence.evidence_id` 和 `trace_id` 运行 `knowledge-hub read ID` 和 `knowledge-hub trace show ID`。这些常规命令会读取环境变量，请先移除其他工作区的覆盖。复查结束后可以删除这次生成的样例目录。
 
 ## 构建与启动
 
@@ -115,7 +112,9 @@ knowledge-hub diagnostics export
 
 ## doctor 与自愿反馈
 
-doctor 检查配置来源、插件能力、凭据是否存在、模型缓存、存储权限、端口、工作区身份和索引一致性。只有用户显式选择才发真实 API 测试。诊断导出默认仅保留版本、系统类型、组件标识、脱敏错误码、计数与 Trace 摘要。禁止原文、完整查询、绝对路径、令牌、请求头与密钥。落地前展示导出范围，导出后由用户决定是否分享。系统不自动上传。
+在配置目录运行 `knowledge-hub doctor` 检查模型缓存、存储权限、端口和工作区。可用 `--port` 指定待测端口。核对 `workspace_id` 与 `core-status` 输出是否一致。遇到 `BUSY` 时先停用占用该工作区的服务。出现 `INDEX_MISMATCH` 时先核对索引位置、向量模型和分词器，再决定是否重建。仅 `--test-api llm` 会向已启用的生成服务发送固定测试消息，可能产生费用。
+
+`knowledge-hub diagnostics export` 预览范围。加 `--confirm` 才写入本地 `diagnostics.json`，可用 `--output PATH` 改名，不覆盖已有文件。文件仅含版本、系统类型、组件标识、脱敏错误计数和按终态汇总的根 Trace 数。批次与每份文档各有独立根记录。指定 `--report PATH` 可附加一份[评估报告](09-evaluation.md#对照流程)的逐题状态计数。系统不会上传，分享前请自行检查文件。
 
 ---
 

@@ -1,6 +1,5 @@
 import argparse
 import json
-import os
 import signal
 import sqlite3
 from contextlib import contextmanager
@@ -12,15 +11,12 @@ from uuid import uuid4
 from ..bootstrap import ConfigError, Registry
 from ..bootstrap.local import local_config, run_text
 from ..bootstrap.registry import model_cache
-from ..bootstrap.schema import Config
-from ..bootstrap.sources import ENV_PREFIX
 from ..contracts import ContractError, ExecutionContext
 from ..contracts.storage import JobError
 from ..infrastructure.model_files import BGE_FILES, MODELS, ModelFiles
 from ..infrastructure.workspace import writer_lock
 from ..observability import TraceHistory
 from ..observability.events import Subscriber, read_trace
-from ..observability.redaction import safe_version
 from ..observability.replay import replay
 
 PROFILE = Path("config.yaml")
@@ -40,30 +36,6 @@ retrieval:
   routes: [{provider: dense, top_k: 30, timeout_ms: 3000}]
 observability: {backend: jsonl}
 """
-
-
-def diagnostics(config: Config, registry: Registry):
-    return {
-        **config.summary,
-        "sources": [
-            PROFILE.name,
-            *sorted(k for k in os.environ if k.startswith(ENV_PREFIX)),
-        ],
-        "credentials": {
-            c.api_key_env: "present"
-            for c in config.components.values()
-            if c.api_key_env
-        },
-        "plugins": [
-            {
-                "name": item.name,
-                "category": item.category,
-                "version": safe_version(item.version),
-                "capabilities": item.capabilities,
-            }
-            for item in registry.descriptions
-        ],
-    }
 
 
 def prepare_model(
@@ -118,6 +90,7 @@ def main(*, subscribers: tuple[Subscriber, ...] = ()) -> int:
     parser = argparse.ArgumentParser(prog="knowledge-hub")
     commands = parser.add_subparsers(dest="command", required=True)
     commands.add_parser("init")
+    commands.add_parser("demo")
     commands.add_parser("core-status").set_defaults(
         workspace_id=None, interface_version=None, ready_timeout_ms=20000
     )
@@ -130,7 +103,16 @@ def main(*, subscribers: tuple[Subscriber, ...] = ()) -> int:
         entry.add_argument("--workspace-id")
         entry.add_argument("--interface-version")
         entry.add_argument("--ready-timeout-ms", type=int, default=20000)
-    commands.add_parser("doctor")
+    diagnostics_command = commands.add_parser("diagnostics").add_subparsers(
+        required=True
+    )
+    bundle = diagnostics_command.add_parser("export", allow_abbrev=False)
+    bundle.add_argument("--output", type=Path, default=Path("diagnostics.json"))
+    bundle.add_argument("--confirm", action="store_true")
+    bundle.add_argument("--report", type=Path)
+    doctor = commands.add_parser("doctor", allow_abbrev=False)
+    doctor.add_argument("--port", type=int)
+    doctor.add_argument("--test-api", choices=["llm"])
     commands.add_parser("run").add_argument("text")
 
     actions = commands.add_parser("job").add_subparsers(dest="action", required=True)
@@ -198,6 +180,14 @@ def main(*, subscribers: tuple[Subscriber, ...] = ()) -> int:
             port=getattr(args, "port", None),
         )
     try:
+        if args.command == "diagnostics":
+            from .diagnostics import export_diagnostics
+
+            return export_diagnostics(PROFILE, args.output, args.confirm, args.report)
+        if args.command == "demo":
+            from .demo import demo
+
+            return demo()
         if args.command == "prepare-model":
             return prepare_model(MODELS[args.model], args.cache_dir, args.mode)
         if args.command == "init":
@@ -367,7 +357,14 @@ def main(*, subscribers: tuple[Subscriber, ...] = ()) -> int:
                 return int(isinstance(result, ContractError))
             runner = registry.runner(input_fields={"text"})
             if args.command == "doctor":
-                print(json.dumps(diagnostics(config, registry)))
+                from .diagnostics import doctor_report, probe_api
+
+                report = doctor_report(PROFILE, config, registry, args.port)
+                if args.test_api:
+                    report["api"] = probe_api(config)
+                    print(json.dumps(report))
+                    return int(report["api"]["code"] != "API_OK")
+                print(json.dumps(report))
                 return 0
             if not registry.descriptions:
                 raise ConfigError("plugins", "enable at least one stage")
@@ -386,7 +383,12 @@ def main(*, subscribers: tuple[Subscriber, ...] = ()) -> int:
         print(json.dumps({"error": "config.yaml already exists"}))
         return 2
     except ConfigError as exc:
-        print(json.dumps({"path": exc.path, "error": str(exc)}))
+        if args.command == "doctor":
+            from .diagnostics import config_error
+
+            print(json.dumps(config_error(exc)))
+        else:
+            print(json.dumps({"path": exc.path, "error": str(exc)}))
         return 2
     except (OSError, UnicodeError):
         print(json.dumps({"error": "cannot access workspace configuration"}))

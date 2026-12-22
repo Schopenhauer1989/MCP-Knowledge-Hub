@@ -1,0 +1,104 @@
+openapi: 3.1.0
+info:
+  title: Knowledge Hub Dashboard
+  version: "1"
+paths:
+  /api/v1/session:
+    get:
+      responses:
+        "200":
+          description: Workspace
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Session" }
+  /api/v1/overview:
+    get:
+      parameters:
+        - { name: minutes, in: query, schema: { type: integer } }
+      responses:
+        "200":
+          description: Request statistics
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Overview" }
+  /api/v1/components:
+    get:
+      responses:
+        "200":
+          description: Registered components
+          content:
+            application/json:
+              schema:
+                type: array
+                items: { $ref: "#/components/schemas/Component" }
+  /api/v1/traces/{id}:
+    get:
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string } }
+      responses:
+        "200":
+          description: Saved trace
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/TraceDetail" }
+components:
+  schemas:
+    Session:
+      type: object
+      required: [workspace_id, interface_version]
+      properties:
+        workspace_id: { type: string }
+        interface_version: { type: string }
+    Overview:
+      type: object
+      required: [count, success_rate, p50_ms, p95_ms, p99_ms, failures]
+      properties:
+        count: { type: integer }
+        success_rate: { type: [number, "null"] }
+        p50_ms: { type: [number, "null"] }
+        p95_ms: { type: [number, "null"] }
+        p99_ms: { type: [number, "null"] }
+        failures:
+          type: array
+          items: { $ref: "#/components/schemas/TraceSummary" }
+    TraceSummary:
+      type: object
+      required: [trace_id, stage, timestamp, duration_ms, status, error_code]
+      properties:
+        trace_id: { type: string }
+        stage: { type: string }
+        timestamp: { type: string }
+        duration_ms: { type: [number, "null"] }
+        status: { type: string }
+        error_code: { type: [string, "null"] }
+    Component:
+      type: object
+      required: [name, category, version, status, capabilities, parameters, display_schema, metrics, trace_id]
+      properties:
+        name: { type: string }
+        category: { type: string }
+        version: { type: string }
+        status: { type: string }
+        capabilities: { type: array, items: { type: string } }
+        parameters: { type: object, additionalProperties: true }
+        display_schema: { type: object, additionalProperties: true }
+        metrics: { type: object, additionalProperties: true }
+        trace_id: { type: [string, "null"] }
+    TraceDetail:
+      type: object
+      required: [trace_id, events]
+      properties:
+        trace_id: { type: string }
+        events:
+          type: array
+          items: { $ref: "#/components/schemas/TraceEvent" }
+    TraceEvent:
+      type: object
+      required: [event_id, stage]
+      properties:
+        event_id: { type: string }
+        stage: { type: string }
+        component_id: { type: [string, "null"] }
+        component_version: { type: [string, "null"] }
+        metrics: { type: [object, "null"], additionalProperties: true }
+        display_schema: { type: [object, "null"], additionalProperties: true }

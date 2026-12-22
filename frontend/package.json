@@ -1,0 +1,27 @@
+{
+  "name": "knowledge-hub-dashboard",
+  "private": true,
+  "type": "module",
+  "packageManager": "pnpm@12.30.1",
+  "scripts": {
+    "generate": "openapi-typescript openapi.yaml -o src/api.d.ts",
+    "dev": "pnpm generate && vite",
+    "build": "pnpm generate && tsc --noEmit && vite build",
+    "test": "playwright test"
+  },
+  "dependencies": {
+    "lucide-react": "1.90.0",
+    "react": "19.3.1",
+    "react-dom": "19.3.1",
+    "zod": "4.6.7"
+  },
+  "devDependencies": {
+    "@playwright/test": "1.62.0",
+    "@types/node": "22",
+    "@types/react": "19.3.4",
+    "@types/react-dom": "19.3.0",
+    "openapi-typescript": "7.13.0",
+    "typescript": "5.9.3",
+    "vite": "8.4.5"
+  }
+}
