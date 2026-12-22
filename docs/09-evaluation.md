@@ -2,7 +2,7 @@
 
 **输入隔离**　一次评估拆成只供检索使用的请求与仅供评分使用的标注。请求只允许 query、显式 user_filters、集合与实验配置。tags、参考答案、required_evidence、答案可得性和人工筛选条件不传入查询。
 
-[评估集加载与导出](../src/mcp_knowledge_hub/application/dataset.py)使用 JSONL 与可选的[别名清单](../examples/manifest.json)共同确定数据集版本。文档目标写文档版本 ID 或清单别名，Chunk 目标写 `{"chunk_set_id":"…","chunk_id":"…"}`。重复 ID 的所有行都排除。授权后用 `export_pending` 将真实查询另存到新文件，保留 `origin: "trace"`。人工核实证据或确认无答案、填好标注后才将 `reviewed` 设为 `true`。
+[评估集加载与导出](../src/mcp_knowledge_hub/application/dataset.py)使用 JSONL 与可选的[别名清单](../examples/manifest.json)共同确定数据集版本。文档目标写文档版本 ID 或清单别名。多个来源使用相同相对路径时，别名需通过路径和规范化文本指纹唯一确定版本。无法确定时只将引用该别名的题目标为 `stale`。Chunk 目标写 `{"chunk_set_id":"…","chunk_id":"…"}`。重复 ID 的所有行都排除。授权后用 `export_pending` 将真实查询另存到新文件，保留 `origin: "trace"`。人工核实证据或确认无答案、填好标注后才将 `reviewed` 设为 `true`。
 
 ## Evaluator 契约
 
@@ -56,8 +56,8 @@ PY
 ```
 
 - 集合默认 `default`，直接标注文档版本时可省略 `--manifest`。保留 Trace 采集。每题独立纯检索，`--retry` 只对可重试错误再试一次。按运行、变体和 `cases` 中的题号定位，`attempts` 保留每次根 ID，只有最后一次计入指标。题号和变体请使用不含敏感信息的短标识。
-- 报告可直接作为下一轮 `--baseline`。用 `--variable` 声明一个配置叶字段，支持 `retrieval`、`active`、`evaluation` 下的路径，列表下标从 0 开始。其余配置、重试策略、快照或指标版本不同，见 `comparison.incompatible`。数据集哈希变化时按题核对请求和解析后的标注，差异见 `excluded`。Git 修订仅供追溯。
-- 按 `cutoffs` 核对各阶段 Top-K，另查 `max_tokens` 和每题的 `tokens_used`、`truncated`。分阶段有效分数见 `metrics` 的 `case_values`。按 `issues`、`quality_exclusions`、`new_failures` 和各指标的 `baseline_only`、`current_only` 核对分母。无共同有效样本时差值为 null。
+- 报告可直接作为下一轮 `--baseline`。用 `--variable` 声明一个配置叶字段，支持 `retrieval`、`active`、`evaluation` 下的路径，列表下标从 0 开始。阶段 Top-K 与记录配置矛盾的 Baseline 会被拒绝。其余配置、重试策略、快照、构建、向量空间、稀疏索引、组件或指标版本不同，见 `comparison.incompatible`。由声明变量直接引起的组件变化（如启用重排）允许比较。数据集哈希变化时按题核对请求和解析后的标注，差异见 `excluded`。Git 修订仅供追溯。
+- 按 `cutoffs` 核对各阶段 Top-K，另查 `max_tokens` 和每题的 `tokens_used`、`truncated`。分阶段有效分数见 `metrics` 的 `case_values`。`issues` 保留同一行的多条诊断，总题数和异常计数按输入行统计。对照 `comparison.baseline_issues`、`comparison.current_issues`、`quality_exclusions`、`new_failures` 和各指标的 `baseline_only`、`current_only` 核对分母。无共同有效样本时差值为 null。
 - 各指标按退化、改善、无变化排序。差值是当前减基线，比例用百分点（pp），耗时用毫秒。用 `baseline_trace_id`、`trace_id`，以及原报告中 `cases` → 题号 → `stages` → 阶段 → `hits` → `chunks` 的 `chunk_id` 分别[回查排名与可见区间](10-observability.md#按-id-复盘)。淘汰记录只解释证据在哪一步消失。真实模型的 CI 质量门槛暂缓。
 
 ---

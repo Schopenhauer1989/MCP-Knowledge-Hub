@@ -2896,10 +2896,10 @@ PYTHON
 <article id="page23" data-name="09 · 检索评估与回归比较"><div class="eyebrow">模块规格　 /　 docs/09-evaluation.md</div>
 <h1 id="page23-09--检索评估与回归比较">09 · 检索评估与回归比较</h1>
 <p><strong>输入隔离</strong>　一次评估拆成只供检索使用的请求与仅供评分使用的标注。请求只允许 query、显式 user_filters、集合与实验配置。tags、参考答案、required_evidence、答案可得性和人工筛选条件不传入查询。</p>
-<p><a href="src/mcp_knowledge_hub/application/dataset.py">评估集加载与导出</a>使用 JSONL 与可选的<a href="#page35">别名清单</a>共同确定数据集版本。文档目标写文档版本 ID 或清单别名，Chunk 目标写 <code>{&quot;chunk_set_id&quot;:&quot;…&quot;,&quot;chunk_id&quot;:&quot;…&quot;}</code>。重复 ID 的所有行都排除。授权后用 <code>export_pending</code> 将真实查询另存到新文件，保留 <code>origin: &quot;trace&quot;</code>。人工核实证据或确认无答案、填好标注后才将 <code>reviewed</code> 设为 <code>true</code>。</p>
+<p><a href="src/mcp_knowledge_hub/application/dataset.py">评估集加载与导出</a>使用 JSONL 与可选的<a href="#page35">别名清单</a>共同确定数据集版本。文档目标写文档版本 ID 或清单别名。多个来源使用相同相对路径时，别名需通过路径和规范化文本指纹唯一确定版本。无法确定时只将引用该别名的题目标为 <code>stale</code>。Chunk 目标写 <code>{&quot;chunk_set_id&quot;:&quot;…&quot;,&quot;chunk_id&quot;:&quot;…&quot;}</code>。重复 ID 的所有行都排除。授权后用 <code>export_pending</code> 将真实查询另存到新文件，保留 <code>origin: &quot;trace&quot;</code>。人工核实证据或确认无答案、填好标注后才将 <code>reviewed</code> 设为 <code>true</code>。</p>
 <h2 id="page23-evaluator-契约">Evaluator 契约</h2>
 <p>把同一快照和变体的最终尝试组成只读 <a href="src/mcp_knowledge_hub/contracts/evaluation.py">EvaluationBatch</a>，保留加载时的 issues，每个 case_id 只出现一次。调用 <a href="src/mcp_knowledge_hub/bootstrap/evaluation.py"><code>await evaluate(batch, config.evaluation)</code></a> 汇总启用的评估器。按实际排名填写各阶段保留的 RankedHit，合并上下文只填写仍可见的 Chunk 和截断后的 source_ranges。省略未执行的阶段，已执行但无命中传 <code>StageResult(hits=())</code>。</p>
-<p>首版内置 <a href="src/mcp_knowledge_hub/application/evaluation.py">Custom</a>。插件实现 BaseEvaluator，声明必需字段和支持阶段，通过 <code>factories</code> 按 provider 登记延迟构造函数。指标键以 <code>provider.</code> 开头，冲突即报配置错误。停用时不初始化或产生模型费用。Ragas、DeepEval 和用户插件共用<a href="tests/test_evaluation.py">契约测试替身</a>，真实框架后续接入。</p>
+<p>首版内置 <a href="src/mcp_knowledge_hub/plugins/evaluation.py">Custom</a>。插件实现 BaseEvaluator，声明必需字段和支持阶段，通过 <code>factories</code> 按 provider 登记延迟构造函数。指标键以 <code>provider.</code> 开头，冲突即报配置错误。停用时不初始化或产生模型费用。Ragas、DeepEval 和用户插件共用<a href="tests/test_evaluation.py">契约测试替身</a>，真实框架后续接入。</p>
 <pre><code class="language-json">{
   &quot;custom.context.evidence.full_hit_rate&quot;:{&quot;value&quot;:0.5,&quot;unit&quot;:&quot;ratio&quot;,&quot;higher_is_better&quot;:true,&quot;status&quot;:&quot;success&quot;,&quot;n_valid&quot;:2,&quot;stage&quot;:&quot;context&quot;},
   &quot;custom.request.latency_p99_ms&quot;:{&quot;value&quot;:215,&quot;unit&quot;:&quot;ms&quot;,&quot;higher_is_better&quot;:false,&quot;status&quot;:&quot;success&quot;,&quot;n_valid&quot;:3,&quot;stage&quot;:&quot;request&quot;},
@@ -2940,8 +2940,8 @@ PY
 </code></pre>
 <ul>
 <li>集合默认 <code>default</code>，直接标注文档版本时可省略 <code>--manifest</code>。保留 Trace 采集。每题独立纯检索，<code>--retry</code> 只对可重试错误再试一次。按运行、变体和 <code>cases</code> 中的题号定位，<code>attempts</code> 保留每次根 ID，只有最后一次计入指标。题号和变体请使用不含敏感信息的短标识。</li>
-<li>报告可直接作为下一轮 <code>--baseline</code>。用 <code>--variable</code> 声明一个配置叶字段，支持 <code>retrieval</code>、<code>active</code>、<code>evaluation</code> 下的路径，列表下标从 0 开始。其余配置、重试策略、快照或指标版本不同，见 <code>comparison.incompatible</code>。数据集哈希变化时按题核对请求和解析后的标注，差异见 <code>excluded</code>。Git 修订仅供追溯。</li>
-<li>按 <code>cutoffs</code> 核对各阶段 Top-K，另查 <code>max_tokens</code> 和每题的 <code>tokens_used</code>、<code>truncated</code>。分阶段有效分数见 <code>metrics</code> 的 <code>case_values</code>。按 <code>issues</code>、<code>quality_exclusions</code>、<code>new_failures</code> 和各指标的 <code>baseline_only</code>、<code>current_only</code> 核对分母。无共同有效样本时差值为 null。</li>
+<li>报告可直接作为下一轮 <code>--baseline</code>。用 <code>--variable</code> 声明一个配置叶字段，支持 <code>retrieval</code>、<code>active</code>、<code>evaluation</code> 下的路径，列表下标从 0 开始。阶段 Top-K 与记录配置矛盾的 Baseline 会被拒绝。其余配置、重试策略、快照、构建、向量空间、稀疏索引、组件或指标版本不同，见 <code>comparison.incompatible</code>。由声明变量直接引起的组件变化（如启用重排）允许比较。数据集哈希变化时按题核对请求和解析后的标注，差异见 <code>excluded</code>。Git 修订仅供追溯。</li>
+<li>按 <code>cutoffs</code> 核对各阶段 Top-K，另查 <code>max_tokens</code> 和每题的 <code>tokens_used</code>、<code>truncated</code>。分阶段有效分数见 <code>metrics</code> 的 <code>case_values</code>。<code>issues</code> 保留同一行的多条诊断，总题数和异常计数按输入行统计。对照 <code>comparison.baseline_issues</code>、<code>comparison.current_issues</code>、<code>quality_exclusions</code>、<code>new_failures</code> 和各指标的 <code>baseline_only</code>、<code>current_only</code> 核对分母。无共同有效样本时差值为 null。</li>
 <li>各指标按退化、改善、无变化排序。差值是当前减基线，比例用百分点（pp），耗时用毫秒。用 <code>baseline_trace_id</code>、<code>trace_id</code>，以及原报告中 <code>cases</code> → 题号 → <code>stages</code> → 阶段 → <code>hits</code> → <code>chunks</code> 的 <code>chunk_id</code> 分别<a href="#page24-按-id-复盘">回查排名与可见区间</a>。淘汰记录只解释证据在哪一步消失。真实模型的 CI 质量门槛暂缓。</li>
 </ul>
 <hr />
@@ -3032,7 +3032,7 @@ PY
 <ul>
 <li><code>knowledge-hub trace show TRACE_ID</code> 无需加载插件。Python 入口 <code>mcp_knowledge_hub.observability.TraceHistory(workspace).query(...)</code> 按开始时间倒序、同一时刻按 Trace ID 升序分页。可组合 <code>run_id</code>、<code>trace_id</code>、<code>status</code>、<code>component</code>（阶段名）及带时区的 <code>since</code>（含）、<code>before</code>（不含），用 <code>limit</code>、<code>offset</code> 翻页。</li>
 <li><code>knowledge-hub trace export history.jsonl [--trace-id TRACE_ID]</code> 新建脱敏导出文件，副本由导出者保管和清理。</li>
-<li><code>knowledge-hub trace cleanup</code> 按 <code>observability.retention_days</code>（默认 30 天）清除过期 Trace 和相应日志。同步删除文档后会清理关联摄取记录中的内容标识与摘要，保留阶段、时间和终态。日志重写失败时先修复写权限，再运行 <code>trace cleanup</code> 同步日志。</li>
+<li><code>knowledge-hub trace cleanup</code> 按 <code>observability.retention_days</code>（默认 30 天）清除过期 Trace 和相应日志。执行清理时需独占工作区。同步删除文档时，发布事务同时登记待清理的文档和删除时间。发布后清理此前摄取记录中的内容标识与摘要，保留阶段、时间和终态。历史库或日志故障不会撤回发布，内存向量存储使用磁盘历史时，失败的清理项会另存到工作区。修复后重新打开工作区、再次同步或执行 <code>trace cleanup</code> 可重试。</li>
 </ul>
 <p>外部客户端获得业务结果和 trace_id，不附带完整的内部执行记录。Dashboard 查完整轨迹无需独立监控服务器。</p>
 <hr />
