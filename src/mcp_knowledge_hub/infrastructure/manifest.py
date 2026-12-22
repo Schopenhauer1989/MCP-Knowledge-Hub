@@ -522,6 +522,20 @@ class Manifest:
             raise ValueError("Expected an unpublished draft")
         return row
 
+    def _add_member(self, generation: str, member: SnapshotMember) -> None:
+        self._db.execute(
+            "INSERT OR IGNORE INTO chunk_sets VALUES (?, ?, ?)",
+            (
+                member.chunk_set.id,
+                member.chunk_set.document_version_id,
+                member.model_dump_json(),
+            ),
+        )
+        self._db.execute(
+            "INSERT INTO members VALUES (?, ?, ?)",
+            (generation, member.document.id, member.chunk_set.id),
+        )
+
     def stage(
         self,
         run_id: str,
@@ -539,14 +553,7 @@ class Manifest:
             ):
                 raise ValueError("Unrelated version")
             self._store_version(version)
-            self._db.execute(
-                "INSERT OR IGNORE INTO chunk_sets VALUES (?, ?, ?)",
-                (member.chunk_set.id, version.id, member.model_dump_json()),
-            )
-            self._db.execute(
-                "INSERT INTO members VALUES (?, ?, ?)",
-                (generation, member.document.id, member.chunk_set.id),
-            )
+            self._add_member(generation, member)
             self._checkpoint(run_id, checkpoint.model_copy(update={"status": "staged"}))
 
     def prepare_sparse(
@@ -572,6 +579,7 @@ class Manifest:
         *,
         removed: frozenset[str] = frozenset(),
         approved_failures: frozenset[str] = frozenset(),
+        rebuilt: tuple[SnapshotMember, ...] = (),
     ) -> None:
         build = index.build
         with self._writer.access(), self._db:
@@ -609,9 +617,7 @@ class Manifest:
                 raise ValueError("Incomplete draft")
             members = self._members(generation)
             previous = (
-                {m.document.id: m.chunk_set.id for m in self._members(parent)}
-                if parent
-                else {}
+                {m.document.id: m for m in self._members(parent)} if parent else {}
             )
             if not removed <= previous.keys() or removed & staged.keys():
                 raise ValueError("Unexpected sync removals")
@@ -620,10 +626,17 @@ class Manifest:
                 for key, value in previous.items()
                 if key not in staged and key not in removed
             }
+            for replacement in rebuilt:
+                prior = retained[replacement.document.id]
+                if (
+                    prior.document != replacement.document
+                    or prior.chunk_set.document_version_id
+                    != replacement.chunk_set.document_version_id
+                ):
+                    raise ValueError("Cannot replace retained source")
+                retained[replacement.document.id] = replacement
             if retained != {
-                m.document.id: m.chunk_set.id
-                for m in members
-                if m.document.id not in staged
+                m.document.id: m for m in members if m.document.id not in staged
             } or staged != {
                 m.document.id: m.chunk_set.document_version_id
                 for m in members
@@ -704,9 +717,16 @@ class Manifest:
                 for cp in (Checkpoint.model_validate_json(data),)
             )
 
-    def inherit(self, run_id: str, removed: frozenset[str] = frozenset()) -> None:
+    def inherit(
+        self,
+        run_id: str,
+        removed: frozenset[str] = frozenset(),
+        rebuilt: tuple[SnapshotMember, ...] = (),
+    ) -> None:
         with self._writer.access(), self._db:
             generation, parent, _ = self._draft(run_id)
+            for member in rebuilt:
+                self._add_member(generation, member)
             self._db.execute(
                 """
                 INSERT OR IGNORE INTO members

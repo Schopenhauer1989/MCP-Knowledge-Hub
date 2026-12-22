@@ -231,3 +231,50 @@ def test_tokenizer_change_keeps_dense_and_publishes_new_sparse_results(tmp_path:
         assert current.context == old.context
         assert current.candidates[0].route_ranks == {"bm25": 1, "dense": 1}
         assert registry.ingest(workspace, source).skipped == 1
+
+
+def test_rebuild_resplits_retained_versions_for_new_encoder_budget(
+    tmp_path, local_model
+):
+    import json
+    import httpx
+
+    from .test_remote_retrieval import ENV, remote
+
+    def respond(request):
+        texts = json.loads(request.content)["input"]
+        return httpx.Response(
+            200,
+            json={
+                "model": "vector-model",
+                "data": [{"index": i, "embedding": [1, 2]} for i in range(len(texts))],
+            },
+        )
+
+    config = resolve_config(
+        local_model, environ={}, cli={"workspace": str(tmp_path / "data")}
+    )
+    selected, retained = tmp_path / "left", tmp_path / "right"
+    with Registry(config) as original, original.workspace() as workspace:
+        for root in (selected, retained):
+            root.mkdir()
+            (root / "doc.txt").write_text("hello " * 120)
+            assert original.ingest(workspace, root).written == 1
+        before = search(original, workspace, "hello")
+        (retained / "doc.txt").unlink()
+        with Registry(
+            remote(workspace=str(tmp_path / "data")),
+            environ=ENV,
+            embedding_transport=httpx.MockTransport(respond),
+        ) as updated:
+            report = updated.ingest(workspace, selected)
+            assert report.status == "published" and report.written == 4
+            after = search(updated, workspace, "hello")
+            assert {item.document_version_id for item in after.context} == {
+                item.document_version_id for item in before.context
+            }
+            assert len(after.candidates) == 4
+            for hit in after.candidates:
+                assert hit.route_ranks.keys() == {"dense", "bm25"}
+            for item in after.context:
+                assert read_evidence(workspace, item.evidence_id, None) == item

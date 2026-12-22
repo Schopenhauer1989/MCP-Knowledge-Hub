@@ -481,7 +481,7 @@ class Ingestion:
         report: IngestReport,
         removed: frozenset[str],
         encoding: EncodingRun,
-    ) -> int:
+    ) -> tuple[SnapshotMember, ...]:
         manifest = self.workspace.manifest
         context = trace.context
         updated = {
@@ -489,20 +489,33 @@ class Ingestion:
             for cp in manifest.checkpoints(report.run_id)
             if cp.status == "staged"
         }
-        retained = [
-            chunk
-            for member in current.members
-            if member.document.id not in updated and member.document.id not in removed
-            for chunk in member.chunk_set.chunks
-        ]
+        rebuilt = []
+        retained = []
+        compatible = self._dense_compatible(current)
+        for member in current.members:
+            if member.document.id in updated or member.document.id in removed:
+                continue
+            chunks = member.chunk_set
+            if (
+                not compatible
+                and chunks.splitter_fingerprint != self.splitter.fingerprint
+            ):
+                version = manifest.read_version(chunks.document_version_id)
+                chunks = self.splitter.split(version)
+                report.split += len(chunks.chunks)
+                rebuilt.append(
+                    SnapshotMember(document=member.document, chunk_set=chunks)
+                )
+            retained.extend(chunks.chunks)
         if retained:
             parent = current.build
-            if self._dense_compatible(current):
+            if compatible:
                 index.copy_from(
                     self.workspace.open_index(parent.collection_id, parent.generation),
                     [chunk.id for chunk in retained],
                     context,
                 )
+                report.copied = len(retained)
             else:
                 vectors, _ = self._encode(
                     [c.retrieval_text for c in retained], trace, report, encoding
@@ -513,8 +526,7 @@ class Ingestion:
                     {c.id: v for c, v in zip(retained, vectors, strict=True)}, context
                 )
                 report.written += len(retained)
-            manifest.inherit(report.run_id, removed)
-        return len(retained) if self._dense_compatible(current) else 0
+        return tuple(rebuilt)
 
     def run(self, source: Path, collection_id: str) -> IngestReport:
         report = IngestReport()
@@ -801,16 +813,16 @@ class Ingestion:
                 report.error = report.error or error
             manifest.check_cancelled(report.run_id)
             if not report.error:
-                if reuse_dense:
-                    manifest.inherit(report.run_id)
-                elif current:
+                rebuilt = ()
+                if current and not reuse_dense:
                     stage = "copy"
-                    report.copied = batch.run(
+                    rebuilt = batch.run(
                         stage,
                         lambda _: self._copy(
                             current, index, batch, report, removed, encoding
                         ),
                     )
+                manifest.inherit(report.run_id, removed, rebuilt)
                 stage = "publish"
                 tokenizer = self.tokenizer
                 if tokenizer is not None:
@@ -827,6 +839,7 @@ class Ingestion:
                         batch_context,
                         tokenizer,
                         removed=removed,
+                        rebuilt=rebuilt,
                         approved_failures=frozenset(
                             d.document_id
                             for d in documents.values()
