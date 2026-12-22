@@ -7,8 +7,6 @@ from importlib import metadata
 from pathlib import Path
 from tempfile import TemporaryDirectory
 
-from packaging.dependency_groups import resolve_dependency_groups
-
 from .check_diagnostics import OFFLINE_CHECK as OFFLINE_CHECK
 from .check_diagnostics import run_check
 from .issue_tracker import tracker_text
@@ -49,6 +47,8 @@ def versions(root: Path) -> str:
     groups = config.get("dependency-groups", {})
     requirements = config["project"]["dependencies"]
     if "dev" in groups:
+        from packaging.dependency_groups import resolve_dependency_groups
+
         requirements.extend(resolve_dependency_groups(groups, "dev"))
     packages = []
     for requirement in requirements:
