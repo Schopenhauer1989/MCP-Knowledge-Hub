@@ -33,11 +33,12 @@ ja = ["sudachipy>=0.7,<1", "sudachidict-core"]
 knowledge-hub = "mcp_knowledge_hub.interfaces.cli:main"
 
 [dependency-groups]
+install-test = ["pytest>=9"]
 dev = [
     "hub-stage-fixture",
     "mcp-knowledge-hub-agent",
     "pyright>=1.1.400",
-    "pytest>=9",
+    { include-group = "install-test" },
     "ruff>=0.14",
     "types-pyyaml>=6.0.12",
 ]

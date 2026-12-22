@@ -800,6 +800,9 @@ dev = [
     { name = "ruff" },
     { name = "types-pyyaml" },
 ]
+install-test = [
+    { name = "pytest" },
+]
 
 [package.metadata]
 requires-dist = [
@@ -834,6 +837,7 @@ dev = [
     { name = "ruff", specifier = ">=0.14" },
     { name = "types-pyyaml", specifier = ">=6.0.12" },
 ]
+install-test = [{ name = "pytest", specifier = ">=9" }]
 
 [[package]]
 name = "mcp-knowledge-hub-agent"
