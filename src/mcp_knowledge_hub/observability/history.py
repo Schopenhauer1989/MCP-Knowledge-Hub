@@ -1,5 +1,5 @@
 import sqlite3
-from collections.abc import Iterator, Set
+from collections.abc import Callable, Iterator, Set
 from contextlib import closing, contextmanager
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
@@ -75,33 +75,80 @@ def _index(db: sqlite3.Connection, key: str) -> None:
     )
 
 
+def _insert(db: sqlite3.Connection, event: TraceEvent) -> bool:
+    inserted = db.execute(
+        "INSERT INTO events VALUES (?, ?, ?, ?, ?, ?) ON CONFLICT(event_id) DO NOTHING",
+        (
+            event.event_id,
+            event.trace_id,
+            event.seq,
+            event.stage,
+            event.incomplete,
+            event.model_dump_json(exclude_none=True),
+        ),
+    )
+    return bool(inserted.rowcount)
+
+
+def _log_events(path: Path) -> Iterator[TraceEvent]:
+    if path.is_file():
+        with path.open("rb") as stream:
+            for line in stream:
+                try:
+                    yield safe_event(TraceEvent.model_validate_json(line))
+                except ValueError:
+                    continue
+
+
 class TraceHistory:
-    def __init__(self, workspace: str | Path):
+    def __init__(
+        self, workspace: str | Path, *, log: Callable[[TraceEvent], None] | None = None
+    ):
+        self._log = log
         self._path = Path(workspace) / "traces.sqlite3"
+        self._log_path = Path(workspace) / "events.jsonl"
 
     @contextmanager
     def _connect(self) -> Iterator[sqlite3.Connection]:
         with closing(sqlite3.connect(self._path)) as db:
-            db.executescript(_SCHEMA)
+            if not db.execute("PRAGMA user_version").fetchone()[0]:
+                db.executescript(_SCHEMA)
+                with db:
+                    db.execute("BEGIN IMMEDIATE")
+                    if not db.execute("PRAGMA user_version").fetchone()[0]:
+                        keys = {
+                            event.trace_id
+                            for event in _log_events(self._log_path)
+                            if _insert(db, event)
+                        }
+                        for key in keys:
+                            _index(db, key)
+                        db.execute("PRAGMA user_version = 1")
             with db:
                 yield db
 
     def __call__(self, event: TraceEvent) -> None:
         event = safe_event(event)
         with self._connect() as db:
-            inserted = db.execute(
-                "INSERT INTO events VALUES (?, ?, ?, ?, ?, ?) ON CONFLICT(event_id) DO NOTHING",
-                (
-                    event.event_id,
-                    event.trace_id,
-                    event.seq,
-                    event.stage,
-                    event.incomplete,
-                    event.model_dump_json(exclude_none=True),
-                ),
-            )
-            if inserted.rowcount:
-                _index(db, event.trace_id)
+            if not _insert(db, event):
+                return
+            _index(db, event.trace_id)
+        if self._log:
+            try:
+                self._log(event)
+            except OSError:
+                with self._connect() as db:
+                    db.execute(
+                        "UPDATE events SET incomplete=1, payload=? WHERE event_id=?",
+                        (
+                            event.model_copy(
+                                update={"incomplete": True}
+                            ).model_dump_json(exclude_none=True),
+                            event.event_id,
+                        ),
+                    )
+                    _index(db, event.trace_id)
+                raise
 
     def query(
         self,
@@ -186,11 +233,12 @@ class TraceHistory:
             deleted = db.execute(
                 "DELETE FROM traces WHERE started < ?", (cutoff,)
             ).rowcount
+            db.commit()
             self._refresh_log(db)
             return deleted
 
     def forget_documents(self, document_ids: Set[str]) -> None:
-        if not document_ids or not self._path.exists():
+        if not document_ids or not (self._path.exists() or self._log_path.is_file()):
             return
         with self._connect() as db:
             db.execute("BEGIN IMMEDIATE")
@@ -208,26 +256,22 @@ class TraceHistory:
                    WHERE trace_id = ?""",
                 ((key,) for key in ids),
             )
+            db.commit()
             self._refresh_log(db)
 
     def _refresh_log(self, db: sqlite3.Connection) -> None:
-        path = self._path.with_name("events.jsonl")
+        path = self._log_path
         if not path.is_file():
             return
         with NamedTemporaryFile(
             dir=path.parent, mode="w", encoding="utf-8", delete_on_close=False
         ) as out:
-            with path.open("rb") as stream:
-                for line in stream:
-                    try:
-                        event = TraceEvent.model_validate_json(line)
-                    except ValueError:
-                        continue
-                    row = db.execute(
-                        "SELECT payload FROM events WHERE event_id=?", (event.event_id,)
-                    ).fetchone()
-                    if row:
-                        event = safe_event(TraceEvent.model_validate_json(row[0]))
-                        out.write(event.model_dump_json(exclude_none=True) + "\n")
+            for event in _log_events(path):
+                row = db.execute(
+                    "SELECT payload FROM events WHERE event_id=?", (event.event_id,)
+                ).fetchone()
+                if row:
+                    event = safe_event(TraceEvent.model_validate_json(row[0]))
+                    out.write(event.model_dump_json(exclude_none=True) + "\n")
             out.close()
             Path(out.name).replace(path)

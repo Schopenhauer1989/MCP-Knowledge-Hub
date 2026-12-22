@@ -288,3 +288,73 @@ def test_local_export_and_cleanup_follow_configured_retention(
     assert main() == 0
     assert json.loads(capsys.readouterr().out) == {"expired": 1}
     assert not history.query()
+
+
+def test_duplicate_delivery_cannot_duplicate_the_log_and_broken_log_marks_loss(
+    tmp_path,
+):
+    from mcp_knowledge_hub.observability.events import local_dispatcher
+
+    dispatcher = local_dispatcher(str(tmp_path), (), jsonl=True)
+    for event in operation("one"):
+        dispatcher.publish(event)
+        dispatcher.publish(event)
+    log = tmp_path / "events.jsonl"
+    assert len(log.read_text().splitlines()) == 4
+    log.unlink()
+    log.mkdir()
+    for event in operation("other"):
+        dispatcher.publish(event)
+    assert TraceHistory(tmp_path).query(trace_id="other")[0].status == "incomplete"
+
+
+def test_first_open_imports_existing_jsonl_once_and_keeps_safe_units(tmp_path):
+    from mcp_knowledge_hub.observability import JsonlWriter
+
+    writer = JsonlWriter(tmp_path / "events.jsonl")
+    for event in operation("earlier"):
+        writer(
+            event.model_copy(
+                update={
+                    "metrics": {"token_count": 15, "rate": 5.0},
+                    "display_schema": {"properties": {"rate": {"unit": "requests/s"}}},
+                }
+            )
+        )
+    history = TraceHistory(tmp_path)
+    assert history.cleanup(retention_days=1, now=NOW) == 0
+    (trace,) = history.query()
+    assert trace.status == "success"
+    assert trace.events[-1].metrics == {"token_count": 15, "rate": 5.0}
+    assert trace.events[-1].display_schema == {
+        "properties": {"rate": {"unit": "requests/s"}}
+    }
+    writer(operation("later")[0])
+    assert not TraceHistory(tmp_path).query(trace_id="later")
+
+
+def test_unwritable_log_does_not_roll_back_deletion_in_history(tmp_path, monkeypatch):
+    from pathlib import Path
+
+    import pytest
+
+    from mcp_knowledge_hub.contracts.execution import IngestProgress
+    from mcp_knowledge_hub.observability.events import local_dispatcher
+
+    dispatcher = local_dispatcher(str(tmp_path), (), jsonl=True)
+    for event in operation("removed"):
+        dispatcher.publish(
+            event.model_copy(update={"ingest": IngestProgress(document_id="b" * 64)})
+        )
+
+    def deny_replace(*args):
+        raise PermissionError
+
+    history = TraceHistory(tmp_path)
+    with monkeypatch.context() as blocked:
+        blocked.setattr(Path, "replace", deny_replace)
+        with pytest.raises(PermissionError):
+            history.forget_documents({"b" * 64})
+    assert history.query()[0].events[-1].ingest is None
+    history.cleanup(retention_days=30, now=NOW)
+    assert "b" * 64 not in (tmp_path / "events.jsonl").read_text()

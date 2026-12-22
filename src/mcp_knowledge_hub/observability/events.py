@@ -111,9 +111,8 @@ class EventDispatcher:
 def local_dispatcher(
     workspace: str, subscribers: tuple[Subscriber, ...], *, jsonl: bool = False
 ) -> EventDispatcher:
-    if jsonl:
-        subscribers += (JsonlWriter(Path(workspace) / "events.jsonl"),)
-    return EventDispatcher(TraceHistory(workspace), subscribers)
+    log = JsonlWriter(Path(workspace) / "events.jsonl") if jsonl else None
+    return EventDispatcher(TraceHistory(workspace, log=log), subscribers)
 
 
 def read_trace(workspace: str, trace_id: str) -> Trace:

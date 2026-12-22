@@ -37,11 +37,11 @@
 
 默认记录原文引用、ID、实际版本、排名分数和脱敏 Query 摘要，关闭全文、Prompt 与完整回答快照。Debug 由本机显式开启，有独立过期时间。两种模式都在落库、写文件及导出前去除密钥、鉴权头和令牌。无权限或旧版本已清理的展示状态为“原文不可用”，仍保留允许查看的历史结构。删除内容时联动清理关联快照与可识别摘要。
 
-工作区的 `traces.sqlite3` 保存权威记录。使用 `observability.backend: sqlite` 时，`export_jsonl: true` 才会另写 `events.jsonl`。兼容配置 `backend: jsonl` 同时写两者。历史展示保留插件输出中的数值、布尔值及相应的安全展示提示，缺失或未知提示时可直接读取原始指标。
+工作区的 `traces.sqlite3` 保存权威记录。使用 `observability.backend: sqlite` 时，`export_jsonl: true` 才会另写 `events.jsonl`。兼容配置 `backend: jsonl` 同时写两者。首次建立数据库时导入已有日志中的有效事件。历史展示保留插件输出中的数值、布尔值及相应的安全展示提示，缺失或未知提示时可直接读取原始指标。
 
 - `knowledge-hub trace show TRACE_ID` 无需加载插件。Python 入口 `mcp_knowledge_hub.observability.TraceHistory(workspace).query(...)` 按开始时间倒序、同一时刻按 Trace ID 升序分页。可组合 `run_id`、`trace_id`、`status`、`component`（阶段名）及带时区的 `since`（含）、`before`（不含），用 `limit`、`offset` 翻页。
 - `knowledge-hub trace export history.jsonl [--trace-id TRACE_ID]` 新建脱敏导出文件，副本由导出者保管和清理。
-- `knowledge-hub trace cleanup` 按 `observability.retention_days`（默认 30 天）清除过期 Trace 和相应日志。同步删除文档后会清理关联摄取记录中的内容标识与摘要，保留阶段、时间和终态。
+- `knowledge-hub trace cleanup` 按 `observability.retention_days`（默认 30 天）清除过期 Trace 和相应日志。同步删除文档后会清理关联摄取记录中的内容标识与摘要，保留阶段、时间和终态。日志重写失败时先修复写权限，再运行 `trace cleanup` 同步日志。
 
 外部客户端获得业务结果和 trace_id，不附带完整的内部执行记录。Dashboard 查完整轨迹无需独立监控服务器。
 

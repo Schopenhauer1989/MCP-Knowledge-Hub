@@ -372,6 +372,8 @@ def test_snapshot_read_failure_has_safe_root_terminal_event(cli, monkeypatch):
 
     def cannot_select(*args, **kwargs):
         db = connect(*args, **kwargs)
+        if Path(args[0]).name != "manifest.sqlite3":
+            return db
         db.set_authorizer(
             lambda action, *_: (
                 sqlite3.SQLITE_DENY

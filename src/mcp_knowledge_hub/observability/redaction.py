@@ -62,7 +62,7 @@ def _display_schema(
                 value = field.get(name)
                 if (
                     isinstance(value, str)
-                    and re.fullmatch(r"[\w %.-]{1,32}", value)
+                    and re.fullmatch(r"[\w %./-]{1,32}", value)
                     and not _CREDENTIAL.search(value)
                 ):
                     hints[name] = value
@@ -103,7 +103,11 @@ def safe_event(event: TraceEvent) -> TraceEvent:
             for hit in rerank.hits
         )
         rerank = rerank.model_copy(update={"hits": hits})
-    metrics = {k: v for k, v in (event.metrics or {}).items() if identifier(k) == k}
+    metrics = {
+        k: v
+        for k, v in (event.metrics or {}).items()
+        if identifier(k) == k or k == "token_count"
+    }
     return TraceEvent(
         metrics=metrics or None,
         display_schema=_display_schema(event, metrics),
