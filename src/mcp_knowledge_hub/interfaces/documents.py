@@ -1,10 +1,9 @@
-from threading import Event
 from typing import Literal
 
 from fastapi import HTTPException
 from pydantic import BaseModel
 
-from ..application.catalog import Catalog, Unavailable
+from ..application.catalog import Unavailable
 from ..application.retrieval import read_evidence
 from ..contracts.documents import Chunk
 from ..contracts.execution import ContractError
@@ -55,47 +54,37 @@ def describe(member: SnapshotMember, generation: str):
 
 def routes(app: Management):
 
-    def snapshots(collection: str | None = None):
-        catalog = Catalog(app.jobs.workspace.manifest, app.jobs.allowed(), Event())
-        for name in catalog.collections():
-            if collection is None or collection == name:
-                snapshot = app.jobs.workspace.manifest.active_snapshot(name)
-                if snapshot:
-                    yield snapshot
-
     @app.get("/api/v1/collections")
     def collections() -> list[Collection]:
         return [
             Collection(collection=s.build.collection_id, generation=s.build.generation)
-            for s in snapshots()
+            for s in app.jobs.catalog().snapshots()
         ]
 
     @app.get("/api/v1/documents")
     def documents(collection: str | None = None) -> list[DocumentSummary]:
-        return [
-            describe(m, s.build.generation)
-            for s in snapshots(collection)
+        catalog = app.jobs.catalog()
+        rows = [
+            (m, s.build.generation)
+            for s in catalog.snapshots(collection)
             for m in s.members
         ]
+        result = [describe(member, generation) for member, generation in rows]
+        catalog.verify_delivery([member for member, _ in rows], app.jobs.authorized)
+        return result
 
     @app.get("/api/v1/documents/{id}")
     def document(id: str, document_version_id: str) -> DocumentDetail:
         with app.jobs.workspace.lease():
-            for snapshot in snapshots():
-                for member in snapshot.members:
-                    if (
-                        member.document.id == id
-                        and member.chunk_set.document_version_id == document_version_id
-                    ):
-                        version = Catalog(
-                            app.jobs.workspace.manifest, app.jobs.allowed(), Event()
-                        ).version(member)
-                        return DocumentDetail(
-                            document=describe(member, snapshot.build.generation),
-                            text=version.normalized_text,
-                            chunks=member.chunk_set.chunks,
-                        )
-        raise Unavailable
+            catalog = app.jobs.catalog()
+            member, version, generation = catalog.document(id, document_version_id)
+            result = DocumentDetail(
+                document=describe(member, generation),
+                text=version.normalized_text,
+                chunks=member.chunk_set.chunks,
+            )
+            catalog.verify_delivery([member], app.jobs.authorized)
+            return result
 
     @app.get("/api/v1/evidence/{id}")
     def evidence(id: str) -> ContextItem:
@@ -113,18 +102,16 @@ def routes(app: Management):
 
     @app.get("/api/v1/chunks/{id}")
     def chunk(id: str, document_version_id: str) -> Chunk:
-        for snapshot in snapshots():
-            for member in snapshot.members:
-                if member.chunk_set.document_version_id == document_version_id:
-                    for part in member.chunk_set.chunks:
-                        if part.id == id:
-                            return part
-        raise Unavailable
+        with app.jobs.workspace.lease():
+            catalog = app.jobs.catalog()
+            member, part = catalog.chunk(id, document_version_id)
+            catalog.verify_delivery([member], app.jobs.authorized)
+            return part
 
     @app.delete("/api/v1/documents/{id}")
     def delete(id: str, request: Delete) -> Generation:
         def publish():
-            for snapshot in snapshots():
+            for snapshot in app.jobs.catalog().snapshots():
                 if any(m.document.id == id for m in snapshot.members):
                     result = app.jobs.registry.ingestion(app.jobs.workspace).delete(
                         snapshot.build.collection_id,
@@ -137,4 +124,4 @@ def routes(app: Management):
                     return Generation(generation=result.generation)
             raise JobError
 
-        return app.jobs.worker.submit(publish).result()
+        return app.jobs.scheduler.submit(publish).result()

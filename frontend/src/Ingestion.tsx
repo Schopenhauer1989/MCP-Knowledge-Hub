@@ -1,6 +1,6 @@
 import { finished, useSubmit } from "./jobs"
 import { ArrowUpRight, CloudUpload, Files } from "lucide-react"
-import { useState } from "react"
+import { useEffect, useState } from "react"
 import { Confirmation } from "./Confirmation"
 import { Notice, type Schema, useResource } from "./resource"
 
@@ -106,7 +106,8 @@ function Batch({ id }: { id: string }) {
   const batch = job?.ingestion
   const unpublished = batch && (job.status === "failed" || job.status === "cancelled")
   const stale = unpublished && batch.parent !== (job.active_generation ?? null)
-  const draft = unpublished && !stale
+  const latest = job?.superseded_by || id
+  const draft = unpublished && !stale && latest === id
   const progress = job?.progress
   return (
     <>
@@ -134,7 +135,12 @@ function Batch({ id }: { id: string }) {
                 草稿代次 <code>{batch.generation}</code>
               </div>
             )}
-            {stale && <p role="alert">代次冲突，草稿已失效。请从知识库重新导入。</p>}
+            {job.superseded_by && (
+              <p role="alert">
+                此任务已被后续尝试取代。<a href={"#/ingestion/" + latest}>查看最新任务 {latest}</a>
+              </p>
+            )}
+            {stale && !job.superseded_by && <p role="alert">代次冲突，草稿已失效。请从知识库重新导入。</p>}
             {job.error_code && (
               <p role="alert">
                 {job.error_code} {batch?.error?.stage} {batch?.error?.safe_message}
@@ -182,14 +188,15 @@ function Batch({ id }: { id: string }) {
                   </button>
                 )}
             </div>
-            {draft && preview > 0 && (
+            {unpublished && !stale && preview > 0 && (
               <Publish
                 key={preview}
-                id={id}
+                id={latest}
+                refresh={resource.retry}
                 busy={busy}
                 error={error}
                 cancel={() => show(0)}
-                publish={(confirmation) => submit("/ingestions/" + id + "/publish", async () => ({ confirmation }))}
+                publish={(confirmation) => submit("/ingestions/" + latest + "/publish", async () => ({ confirmation }))}
               />
             )}
           </section>
@@ -262,11 +269,15 @@ interface Preview {
   busy: boolean
   error: string
   cancel: () => void
+  refresh: () => void
   publish: (confirmation: string) => void
 }
 
-function Publish({ id, busy, error, cancel, publish }: Preview) {
+function Publish({ id, busy, error, cancel, publish, refresh }: Preview) {
   const preview = useResource<Schema["PartialPublication"]>("/ingestions/" + id + "/preview")
+  useEffect(() => {
+    if (preview.error === 409) refresh()
+  }, [preview.error, refresh])
   const impact = preview.error ? undefined : preview.data
   return (
     <Confirmation
@@ -282,6 +293,7 @@ function Publish({ id, busy, error, cancel, publish }: Preview) {
       }
     >
       {error && <p role="alert">{error}</p>}
+      <p>任务标识 {id}</p>
       {preview.error === 409 && <p role="alert">预览冲突，请检查最新任务和生效代次。</p>}
       <Notice resource={preview} />
       {impact && (

@@ -1,3 +1,4 @@
+import { visibility } from "./visibility"
 import { spawn } from "node:child_process"
 import { once } from "node:events"
 import { createInterface } from "node:readline"
@@ -10,6 +11,7 @@ const test = base.extend<{ api: string; workspace: Workspace }>({
   workspace: async ({ page }, use) => {
     const hub = spawn("uv", ["run", "--locked", "python", "-m", "tests.dashboard"], {
       cwd: "..",
+      env: Object.fromEntries(Object.entries(process.env).filter(([key]) => !key.startsWith("MKH__"))),
       stdio: ["pipe", "pipe", "inherit"],
     })
     const done = once(hub, "exit")
@@ -76,7 +78,7 @@ async function run(page: Page, api: string, dataset: string, k: number) {
 
 test("Agent 关闭时从任务恢复已完成的批跑及有效分母", async ({ page, api }) => {
   const [doc] = await upload(page, api, { "guide.txt": "hello" })
-  const row = { id: "hello", query: "hello", answerable: true, relevant_documents: [doc.document_version_id] }
+  const row = { id: "__proto__", query: "hello", answerable: true, relevant_documents: [doc.document_version_id] }
   const report = await run(page, api, JSON.stringify(row), 2)
   expect(report.total).toBe(1)
   await expect(page.getByText(/缓存 no_query_cache/)).toBeVisible()
@@ -86,9 +88,9 @@ test("Agent 关闭时从任务恢复已完成的批跑及有效分母", async ({
   await page.reload()
   await expect(page.getByText(report.run_id, { exact: true })).toBeVisible()
   await expect(page.getByRole("row").filter({ hasText: "custom.context.document.hit_rate" })).toContainText("100%")
-  await expect(page.getByRole("link", { name: "hello" })).toHaveAttribute(
+  await expect(page.getByRole("link", { name: "__proto__" })).toHaveAttribute(
     "href",
-    "#/traces/" + report.cases.hello.trace_id,
+    "#/traces/" + report.cases.__proto__.trace_id,
   )
 })
 
@@ -309,7 +311,7 @@ test("七页空状态与请求中断重试，隐藏和历史页停止刷新", as
   }
   await retry("overview", "overview?minutes=60", "暂无请求样本")
   await retry("traces", "traces?minutes=60", "暂无请求记录")
-  await retry("components", "components", "已启用")
+  await retry("components", "components", "已配置")
   await retry("documents", "documents", "此处还没有文档")
   await retry("playground", "collections", "暂无集合")
   await page.goto(origin + "ingestion")
@@ -343,15 +345,9 @@ test("七页空状态与请求中断重试，隐藏和历史页停止刷新", as
   expect(reads).toEqual([api + "traces/" + report.cases.test.trace_id])
   await page.getByRole("link", { name: "Traces", exact: true }).click()
   await expect(page.getByRole("link").filter({ hasText: report.cases.test.trace_id })).toBeVisible()
-  async function visibility(value: string) {
-    await page.evaluate((state) => {
-      Object.defineProperty(document, "visibilityState", { value: state, configurable: true })
-      document.dispatchEvent(new Event("visibilitychange"))
-    }, value)
-  }
-  await visibility("hidden")
+  await visibility(page, "hidden")
   await page.clock.fastForward(12000)
   expect(reads.length).toEqual(2)
-  await visibility("visible")
+  await visibility(page, "visible")
   await expect.poll(() => reads.length).toBe(3)
 })

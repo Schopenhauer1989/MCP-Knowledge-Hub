@@ -1,37 +1,10 @@
 import json
-import subprocess
 import sys
 from pathlib import Path
 from tempfile import TemporaryDirectory
 
-from tests.test_cli import enable
-from tests.test_local_api import listening
+from tests.test_local_api import listening, record_plugin
 from tests.test_stdio import configure, status, stdio
-
-
-def record_plugin(root: Path):
-    enable(root, "Loaded", version="1.2")
-    (root / "data").mkdir(exist_ok=True)
-    subprocess.run(
-        [
-            sys.executable,
-            "-I",
-            "-c",
-            """
-from hub_stage_fixture import Loaded
-from mcp_knowledge_hub.interfaces.cli import main
-Loaded.display_schema={"schema_version":"1","properties":{"requests":{
-    "unit":"calls","type":"integer","label":"<img src=/unsafe>"
-}}}
-raise SystemExit(main())
-""",
-            "run",
-            "sample",
-        ],
-        cwd=root,
-        check=True,
-        stdout=subprocess.DEVNULL,
-    )
 
 
 def serve(root: Path):

@@ -15,6 +15,7 @@ from mcp.server.streamable_http_manager import StreamableHTTPSessionManager
 from pydantic import BaseModel
 
 from ..application.catalog import Unavailable
+from ..application.scheduling import Busy
 from ..contracts.storage import JobError, PartialPublication
 from . import dashboard, documents, evaluations
 from .jobs import Import, Job, Jobs, Management, Publish, Retry, Submitted
@@ -51,6 +52,10 @@ def management(lifespan=None):
     @app.exception_handler(RequestValidationError)
     async def invalid(request, exc):
         return JSONResponse({"code": "INVALID_ARGUMENT"}, 422)
+
+    @app.exception_handler(Busy)
+    async def busy(request, exc):
+        return JSONResponse({"code": "CORE_BUSY"}, 429)
 
     @app.exception_handler(PermissionError)
     async def denied(request, exc):

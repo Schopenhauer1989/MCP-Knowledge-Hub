@@ -1,8 +1,35 @@
-import { useEffect, useState } from "react"
+import { createContext, useCallback, useContext, useEffect, useState } from "react"
 import type { components, InterfaceVersion } from "./api"
 
 const version: InterfaceVersion = "1"
 export type Schema = components["schemas"]
+
+export const Connection = createContext<{ workspace: string; disconnect: () => void } | null>(null)
+
+export function useApi() {
+  const connection = useContext(Connection)
+  return useCallback(
+    async (path: string, init: RequestInit) => {
+      const headers = new Headers(init.headers)
+      headers.set("X-Interface-Version", version)
+      if (path === "/session") headers.set("X-Hub-Session", "1")
+      else {
+        if (!connection) throw Error("工作区未连接")
+        headers.set("X-Workspace-Id", connection.workspace)
+      }
+      const response = await fetch("/api/v1" + path, { ...init, headers })
+      if (response.status === 409) {
+        const error = await response
+          .clone()
+          .json()
+          .catch(() => null)
+        if (["WORKSPACE_MISMATCH", "INTERFACE_MISMATCH"].includes(error?.code)) connection?.disconnect()
+      }
+      return response
+    },
+    [connection],
+  )
+}
 
 interface Sample<T> {
   path: string
@@ -12,6 +39,7 @@ interface Sample<T> {
 }
 
 export function useResource<T>(path: string, interval = 0, terminal?: (data: T) => boolean) {
+  const api = useApi()
   const [sample, setSample] = useState<Sample<T>>({ path })
   const [attempt, refresh] = useState(0)
   useEffect(() => {
@@ -23,8 +51,7 @@ export function useResource<T>(path: string, interval = 0, terminal?: (data: T) 
       if (pending || (interval && document.visibilityState === "hidden")) return
       pending = true
       try {
-        const response = await fetch("/api/v1" + path, {
-          headers: { "X-Interface-Version": version, ...(path === "/session" ? { "X-Hub-Session": "1" } : {}) },
+        const response = await api(path, {
           signal: controller.signal,
         })
         if (!response.ok) throw response
@@ -56,9 +83,10 @@ export function useResource<T>(path: string, interval = 0, terminal?: (data: T) 
       controller.abort()
       document.removeEventListener("visibilitychange", onVisibility)
     }
-  }, [path, interval, attempt, terminal])
+  }, [api, path, interval, attempt, terminal])
   const current = sample.path === path ? sample : { path }
-  return { ...current, retry: () => refresh((n) => n + 1) }
+  const retry = useCallback(() => refresh((n) => n + 1), [])
+  return { ...current, retry }
 }
 
 export function Notice({ resource }: { resource: Sample<unknown> & { retry: () => void } }) {

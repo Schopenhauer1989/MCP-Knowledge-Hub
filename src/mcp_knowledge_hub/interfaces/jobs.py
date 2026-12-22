@@ -1,17 +1,18 @@
 from base64 import b64decode
 from collections.abc import Callable
-from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 from shutil import rmtree
 from tempfile import NamedTemporaryFile
-from threading import BoundedSemaphore, Event
+from threading import Event
 from typing import Literal
 from uuid import uuid4
 
 from fastapi import FastAPI, HTTPException
 from pydantic import BaseModel, Field, PrivateAttr, field_validator
 
+from ..application.catalog import Catalog
 from ..application.comparison import Report
+from ..application.scheduling import WorkspaceScheduler
 from ..bootstrap import Registry
 from ..bootstrap.schema import Config
 from ..contracts.execution import IngestProgress, TraceEvent
@@ -19,7 +20,7 @@ from ..contracts.storage import IngestJob, JobCancelled, JobError
 from ..infrastructure.workspace import Workspace
 from .cli import PROFILE
 from .mcp import Input
-from .stdio import current_policy
+from .stdio import effective_collections
 
 
 class Upload(Input):
@@ -32,16 +33,6 @@ class Upload(Input):
         if name in (".", ".."):
             raise ValueError
         return name
-
-    @field_validator("content_base64")
-    @classmethod
-    def valid_content(cls, value: str):
-        b64decode(value, validate=True)
-        return value
-
-    def save(self, root: Path):
-        with (root / self.name).open("xb") as file:
-            file.write(b64decode(self.content_base64, validate=True))
 
 
 class Import(Input):
@@ -83,6 +74,7 @@ class Job(Submitted):
     evaluation_id: str | None = None
     status: Literal["queued", "running", "succeeded", "failed", "cancelled"] = "queued"
     active_generation: str | None = None
+    superseded_by: str | None = None
     progress: IngestProgress | None = None
     ingestion: IngestJob | None = None
     error_code: str | None = None
@@ -94,19 +86,23 @@ class Jobs:
         self.config = config
         self.registry = registry
         self.workspace = workspace
-        self.slots = BoundedSemaphore(16)
-        self.worker = ThreadPoolExecutor(max_workers=1)
+        self.scheduler = WorkspaceScheduler()
+        self.latest: dict[str, str] = {}
         self.reports: dict[str, tuple[str, Report]] = {}
         self.records: dict[str, tuple[str, Job]] = {}
 
     def allowed(self):
-        live = current_policy(PROFILE, self.config).retrieval.allowed_collections
-        original = self.config.retrieval.allowed_collections
-        return (
-            live
-            if original is None
-            else [key for key in original if live is None or key in live]
-        )
+        return effective_collections(PROFILE, self.config)
+
+    def catalog(self):
+        return Catalog(self.workspace.manifest, self.allowed(), Event())
+
+    def authorized(self, collection: str):
+        try:
+            self.authorize(collection)
+        except (PermissionError, ValueError, OSError):
+            return False
+        return True
 
     def authorize(self, collection: str):
         allowed = self.allowed()
@@ -114,7 +110,7 @@ class Jobs:
             raise PermissionError
 
     def close(self):
-        self.worker.shutdown()
+        self.scheduler.close()
 
     def get(self, id: str):
         if id not in self.records:
@@ -122,9 +118,11 @@ class Jobs:
         collection, job = self.records[id]
         self.authorize(collection)
         snapshot = self.workspace.manifest.active_snapshot(collection)
+        latest = self.latest.get(job.ingestion.run_id) if job.ingestion else None
         return job.model_copy(
             update={
-                "active_generation": snapshot.build.generation if snapshot else None
+                "superseded_by": latest if latest != id else None,
+                "active_generation": snapshot.build.generation if snapshot else None,
             }
         )
 
@@ -133,7 +131,8 @@ class Jobs:
         if not job.ingestion or job.status not in ("failed", "cancelled"):
             raise JobError
         if (
-            job.ingestion.parent != job.active_generation
+            job.superseded_by
+            or job.ingestion.parent != job.active_generation
             or self.workspace.manifest.job(job.ingestion.run_id) != job.ingestion
         ):
             raise JobError
@@ -156,6 +155,21 @@ class Jobs:
         ):
             raise JobError
 
+        decoded: dict[str, bytes] = {}
+
+        def prepare():
+            files = (
+                batch.files
+                if isinstance(batch, Import)
+                else ([batch.file] if isinstance(batch, Retry) and batch.file else [])
+            )
+            for file in files:
+                try:
+                    decoded[file.name] = b64decode(file.content_base64, validate=True)
+                except ValueError as exc:
+                    raise HTTPException(422, "INVALID_ARGUMENT") from exc
+                file.content_base64 = ""
+
         def ingest(job: Job):
             manifest = self.workspace.manifest
 
@@ -172,8 +186,9 @@ class Jobs:
             if isinstance(batch, Import):
                 directory = self.uploads / job.job_id
                 directory.mkdir(parents=True, mode=0o700)
-                for file in batch.files:
-                    file.save(directory)
+                for name, data in decoded.items():
+                    with (directory / name).open("xb") as upload:
+                        upload.write(data)
                 report = service.run(directory, batch.collection)
                 result = manifest.job(report.run_id)
             else:
@@ -196,12 +211,11 @@ class Jobs:
                         with NamedTemporaryFile(
                             dir=directory, delete_on_close=False
                         ) as replacement:
-                            replacement.write(
-                                b64decode(batch.file.content_base64, validate=True)
-                            )
+                            replacement.write(decoded[batch.file.name])
                             replacement.close()
                             Path(replacement.name).replace(directory / batch.file.name)
                     result = service.resume(run_id, retry=batch.document_id)
+            self.latest[result.run_id] = job.job_id
             job.ingestion = result
             job.error_code = result.error.code if result.error else None
             if result.status in ("partial", "published"):
@@ -212,14 +226,16 @@ class Jobs:
             else:
                 job.status = "failed"
 
-        return self.enqueue(collection, ingest)
+        return self.enqueue(collection, ingest, prepare)
 
-    def enqueue(self, collection: str, operation: Callable[[Job], None]):
+    def enqueue(
+        self,
+        collection: str,
+        operation: Callable[[Job], None],
+        prepare: Callable[[], None] | None = None,
+    ):
         self.authorize(collection)
-        if not self.slots.acquire(False):
-            raise HTTPException(429, "CORE_BUSY")
         job = Job(job_id=uuid4().hex)
-        self.records[job.job_id] = collection, job
 
         def run():
             try:
@@ -238,10 +254,9 @@ class Jobs:
             except Exception:
                 job.error_code = "EXECUTION_FAILED"
                 job.status = "failed"
-            finally:
-                self.slots.release()
 
-        self.worker.submit(run)
+        self.scheduler.submit(run, prepare)
+        self.records[job.job_id] = collection, job
         return Submitted(job_id=job.job_id)
 
 

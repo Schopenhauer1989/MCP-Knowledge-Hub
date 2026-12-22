@@ -1,3 +1,4 @@
+import { visibility } from "./visibility"
 import { expect, test } from "@playwright/test"
 
 const guide = {
@@ -16,7 +17,7 @@ const text = "🚀\nÅq\u0301🪴\n<img>&"
 test.beforeEach(async ({ page }) => {
   await page.route("**/api/v1/session", (route) =>
     route.fulfill({
-      json: { workspace_id: "local", interface_version: "v1" },
+      json: { workspace_id: "local", interface_version: "1" },
     }),
   )
   await page.route("**/api/v1/collections", (route) =>
@@ -155,15 +156,10 @@ test("upload follows the same job across refresh, pausing while hidden and stopp
   await page.reload()
   await expect(page.getByText("导入中")).toBeVisible()
   expect(reads).toBe(2)
-  const visibility = (state: string) =>
-    page.evaluate((value) => {
-      Object.defineProperty(document, "visibilityState", { configurable: true, value })
-      document.dispatchEvent(new Event("visibilitychange"))
-    }, state)
-  await visibility("hidden")
+  await visibility(page, "hidden")
   await page.clock.fastForward(9000)
   expect(reads).toBe(2)
-  await visibility("visible")
+  await visibility(page, "visible")
   for (const label of ["跳过", "失败", "已暂存", "parse", "gen-1", "job1"]) {
     await expect(page.getByRole("main")).toContainText(label)
   }
@@ -433,4 +429,59 @@ test("a newer detail never substitutes text for the selected version", async ({ 
   await expect(page.getByRole("alert")).toContainText("版本")
   await expect(page.getByRole("main")).not.toContainText("unrelated replacement")
   await expect(page.getByRole("button", { name: "删除文档" })).toHaveCount(0)
+})
+
+for (const method of ["GET", "POST"]) {
+  test(`a replacement workspace rejects a stale tab's ${method} and requires reconnect`, async ({ page }) => {
+    const target = method === "GET" ? "documents" : "ingestions"
+    await page.route("**/api/v1/documents", (route) => route.fulfill({ json: [] }))
+    await page.route("**/api/v1/" + target, (route) => {
+      const headers = route.request().headers()
+      return headers["x-workspace-id"] === "local" && headers["x-interface-version"] === "1"
+        ? route.fulfill({ status: 409, json: { code: "WORKSPACE_MISMATCH" } })
+        : route.fulfill({ json: method === "GET" ? [] : { job_id: "wrong-workspace" } })
+    })
+    await page.goto("/#/documents")
+    if (method === "POST") {
+      await page.getByLabel("目标集合").fill("demo")
+      await page
+        .getByLabel("选择文件")
+        .setInputFiles({ name: "guide.md", mimeType: "text/plain", buffer: Buffer.from(source) })
+      await page.getByRole("button", { name: "上传并导入" }).click()
+    }
+    await expect(page.getByRole("alert")).toContainText("重新连接")
+    await expect(page.getByRole("navigation")).toHaveCount(0)
+  })
+}
+
+test("preview follows the latest repair with the same parent and requires fresh confirmation", async ({ page }) => {
+  let repaired = false
+  const writes: unknown[] = []
+  await page.route("**/api/v1/jobs/job1", (route) =>
+    route.fulfill({ json: { ...draft, superseded_by: repaired ? "job2" : null } }),
+  )
+  await page.route("**/api/v1/ingestions/job1/preview", (route) =>
+    route.fulfill({ status: 409, json: { code: "VERSION_CONFLICT" } }),
+  )
+  await page.route("**/api/v1/ingestions/job2/preview", (route) =>
+    route.fulfill({
+      json: { publish: ["guide.md", "old.txt"], retain: [], exclude: ["new.txt"], confirmation: "latest" },
+    }),
+  )
+  await page.route("**/api/v1/ingestions/job2/publish", (route) => {
+    writes.push(route.request().postDataJSON())
+    return route.fulfill({ status: 202, json: { job_id: "job3" } })
+  })
+  await page.goto("/#/ingestion/job1")
+  const preview = page.getByRole("button", { name: "预览部分发布" })
+  await expect(preview).toBeVisible()
+  repaired = true
+  await preview.click()
+  const dialog = page.getByRole("dialog")
+  await expect(dialog).toContainText("guide.md、old.txt")
+  await expect(dialog).toContainText("job2")
+  expect(writes).toEqual([])
+  await dialog.getByRole("button", { name: "确认部分发布" }).click()
+  await expect(page).toHaveURL(/ingestion\/job3$/)
+  expect(writes).toEqual([{ confirmation: "latest" }])
 })

@@ -33,6 +33,16 @@ def current_policy(profile: Path, initial: Config) -> Config:
     return current
 
 
+def effective_collections(profile: Path, initial: Config):
+    live = current_policy(profile, initial).retrieval.allowed_collections
+    original = initial.retrieval.allowed_collections
+    return (
+        live
+        if original is None
+        else [key for key in original if live is None or key in live]
+    )
+
+
 def identity(config: Config):
     return hashlib.sha256(os.fsencode(config.workspace)).hexdigest()
 

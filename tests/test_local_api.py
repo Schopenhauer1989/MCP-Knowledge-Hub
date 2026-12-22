@@ -3,12 +3,16 @@ import os
 import select
 import socket
 import subprocess
+import sys
 import time
 from contextlib import contextmanager
+from pathlib import Path
 
 import httpx
 
+from tests.redaction import assert_redacted
 from tests.test_bounded_ask import chat as chat
+from tests.test_cli import enable
 from tests.test_stdio import configure
 
 TOKEN = "private-transport-token"
@@ -37,8 +41,8 @@ def listening(root, *command):
                 if not command:
                     client.base_url = url + "/api/v1/"
                     response = client.get("session", headers={"X-Hub-Session": "1"})
+                    assert_redacted(response.headers, response.text, sentinels=(TOKEN,))
                     assert response.is_success, response.text
-                    assert TOKEN not in str(response.headers) + response.text
                 yield client
         finally:
             process.terminate()
@@ -288,7 +292,6 @@ def test_management_policy_and_openapi_do_not_echo_inputs(tmp_path):
         )
         contract = api.get("openapi.json").json()
         import json
-        import sys
 
         assert contract == json.loads(
             subprocess.check_output(
@@ -507,20 +510,18 @@ def test_http_agent_opt_in_and_search_bypass(tmp_path, chat):
         )
 
 
-def test_transports_agree_on_timeout_and_degraded_evidence(tmp_path, monkeypatch):
+@contextmanager
+def embedding_service(tmp_path, monkeypatch, observe):
     import json
     from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
     from threading import Thread
 
     import yaml
 
-    from tests.test_stdio import publish, stdio
-
     class Embedding(BaseHTTPRequestHandler):
         def do_POST(self):
             request = json.loads(self.rfile.read(int(self.headers["Content-Length"])))
-            if "slow" in request["input"]:
-                time.sleep(0.5)
+            observe(request["input"])
             self.send_response(200)
             self.end_headers()
             self.wfile.write(
@@ -545,6 +546,25 @@ def test_transports_agree_on_timeout_and_degraded_evidence(tmp_path, monkeypatch
             dimension=2,
             api_key_env="HUB_EMBED_KEY",
         )
+        config["retrieval"]["routes"][0]["timeout_ms"] = 10000
+        profile.write_text(yaml.safe_dump(config))
+        try:
+            yield config
+        finally:
+            server.shutdown()
+
+
+def test_transports_agree_on_timeout_and_degraded_evidence(tmp_path, monkeypatch):
+    import yaml
+
+    from tests.test_stdio import publish, stdio
+
+    def delay(text):
+        if "slow" in text:
+            time.sleep(0.5)
+
+    with embedding_service(tmp_path, monkeypatch, delay) as config:
+        profile = tmp_path / "config.yaml"
         dense = config["retrieval"]["routes"][0]
         dense["timeout_ms"] = 100
         config["retrieval"]["routes"].append(
@@ -556,43 +576,40 @@ def test_transports_agree_on_timeout_and_degraded_evidence(tmp_path, monkeypatch
             }
         )
         profile.write_text(yaml.safe_dump(config))
-        try:
-            publish(tmp_path, guide="slow")
-            for required in (True, False):
-                dense["required"] = required
-                profile.write_text(yaml.safe_dump(config))
-                with listening(tmp_path) as api, stdio(tmp_path) as cli:
-                    args = {"query": "slow", "collection": "demo"}
-                    direct = cli.call(
-                        "search_knowledge",
-                        error="TIMEOUT" if required else None,
-                        **args,
+        publish(tmp_path, guide="slow")
+        for required in (True, False):
+            dense["required"] = required
+            profile.write_text(yaml.safe_dump(config))
+            with listening(tmp_path) as api, stdio(tmp_path) as cli:
+                args = {"query": "slow", "collection": "demo"}
+                direct = cli.call(
+                    "search_knowledge",
+                    error="TIMEOUT" if required else None,
+                    **args,
+                )
+                reply = api.post(
+                    api.base_url.join("/mcp"),
+                    headers={
+                        "Authorization": "Bearer " + TOKEN,
+                        "Accept": "application/json, text/event-stream",
+                    },
+                    json={
+                        "jsonrpc": "2.0",
+                        "id": 1,
+                        "method": "tools/call",
+                        "params": {"name": "search_knowledge", "arguments": args},
+                    },
+                )
+                remote = reply.json()["result"]["structuredContent"]
+                for result in (direct, remote):
+                    trace = api.get("traces/" + result.pop("trace_id")).json()
+                    assert any(
+                        e["error"] and e["error"]["code"] == "TIMEOUT"
+                        for e in trace["events"]
                     )
-                    reply = api.post(
-                        api.base_url.join("/mcp"),
-                        headers={
-                            "Authorization": "Bearer " + TOKEN,
-                            "Accept": "application/json, text/event-stream",
-                        },
-                        json={
-                            "jsonrpc": "2.0",
-                            "id": 1,
-                            "method": "tools/call",
-                            "params": {"name": "search_knowledge", "arguments": args},
-                        },
-                    )
-                    remote = reply.json()["result"]["structuredContent"]
-                    for result in (direct, remote):
-                        trace = api.get("traces/" + result.pop("trace_id")).json()
-                        assert any(
-                            e["error"] and e["error"]["code"] == "TIMEOUT"
-                            for e in trace["events"]
-                        )
-                    assert direct == remote
-                    if not required:
-                        assert direct["status"] == "degraded" and direct["results"]
-        finally:
-            server.shutdown()
+                assert direct == remote
+                if not required:
+                    assert direct["status"] == "degraded" and direct["results"]
 
 
 def test_simultaneous_cold_start_and_independent_shutdown(tmp_path):
@@ -652,15 +669,10 @@ def test_foreign_sites_and_invalid_base64_never_start_jobs(tmp_path):
             )
 
 
-def test_component_metrics_retain_the_display_schema_of_their_trace(tmp_path):
-    import sys
-
-    from tests.test_cli import enable
-
-    configure(tmp_path)
-    enable(tmp_path, "Loaded", version="1.2")
-    (tmp_path / "data").mkdir()
-    subprocess.check_call(
+def record_plugin(root: Path):
+    enable(root, "Loaded", version="1.2")
+    (root / "data").mkdir(exist_ok=True)
+    subprocess.run(
         [
             sys.executable,
             "-I",
@@ -668,14 +680,23 @@ def test_component_metrics_retain_the_display_schema_of_their_trace(tmp_path):
             """
 from hub_stage_fixture import Loaded
 from mcp_knowledge_hub.interfaces.cli import main
-Loaded.display_schema={"schema_version":"1","properties":{"requests":{"unit":"calls","type":"integer"}}}
+Loaded.display_schema={"schema_version":"1","properties":{"requests":{
+    "unit":"calls","type":"integer","label":"<img src=/unsafe>"
+}}}
 raise SystemExit(main())
 """,
             "run",
             "sample",
         ],
-        cwd=tmp_path,
+        cwd=root,
+        check=True,
+        stdout=subprocess.DEVNULL,
     )
+
+
+def test_component_metrics_retain_the_display_schema_of_their_trace(tmp_path):
+    configure(tmp_path)
+    record_plugin(tmp_path)
     with listening(tmp_path) as api:
         result = api.get("components")
         assert result.is_success, result.text
@@ -720,3 +741,210 @@ def test_readback_only_returns_the_authorized_visible_version(tmp_path):
         assert api.get(path).json() == item
         replace("newest")
         assert api.get(path).status_code == 404
+
+
+@contextmanager
+def blocked_retrieval(tmp_path, monkeypatch):
+    from threading import Event
+
+    from tests.test_stdio import publish
+
+    entered, release = Event(), Event()
+
+    def pause(text):
+        if "hold" in text:
+            entered.set()
+            release.wait(10)
+
+    with embedding_service(tmp_path, monkeypatch, pause) as config:
+        publish(tmp_path, guide="hello")
+        with listening(tmp_path) as api:
+            try:
+                yield api, entered, release, config
+            finally:
+                release.set()
+
+
+def test_cancelled_queued_evaluation_never_starts_retrieval(tmp_path, monkeypatch):
+    with blocked_retrieval(tmp_path, monkeypatch) as (api, entered, release, _):
+        batch = {
+            "collection": "demo",
+            "dataset": '{"id":"sample","query":"hold","answerable":false}',
+        }
+        first = api.post("evaluations", json=batch)
+        assert entered.wait(5)
+        second = api.post("evaluations", json=batch)
+        assert api.post(f"jobs/{second.json()['job_id']}/cancel").is_success
+        release.set()
+        assert completed(api, first)["status"] == "succeeded"
+        assert completed(api, second)["status"] == "cancelled"
+        assert len([t for t in api.get("traces").json() if t["stage"] == "root"]) == 1
+
+
+def test_saturated_workspace_rejects_delete_while_evaluations_are_pending(
+    tmp_path, monkeypatch
+):
+    with blocked_retrieval(tmp_path, monkeypatch) as (api, entered, release, _):
+        [doc] = api.get("documents").json()
+        batch = {
+            "collection": "demo",
+            "dataset": '{"id":"sample","query":"hold","answerable":false}',
+        }
+        first = api.post("evaluations", json=batch)
+        assert entered.wait(5)
+        queued = []
+        try:
+            for _ in range(64):
+                reply = api.post("evaluations", json=batch)
+                if reply.status_code == 429:
+                    break
+                queued.append(reply.json()["job_id"])
+            else:
+                raise AssertionError("no backpressure")
+            assert reply.json() == {"code": "CORE_BUSY"}
+            invalid = api.post(
+                "ingestions",
+                json={
+                    "collection": "demo",
+                    "files": [{"name": "bad", "content_base64": "!"}],
+                },
+            )
+            assert invalid.status_code == 429 and invalid.json() == reply.json()
+            deletion = api.request(
+                "DELETE",
+                "documents/" + doc["document_id"],
+                json={
+                    "generation": doc["generation"],
+                    "document_version_id": doc["document_version_id"],
+                    "confirm": True,
+                },
+                timeout=2,
+            )
+            assert deletion.status_code == 429 and deletion.json() == reply.json()
+        finally:
+            for job_id in queued:
+                api.post(f"jobs/{job_id}/cancel")
+            release.set()
+        assert completed(api, first)["status"] == "succeeded"
+        assert api.get("documents").json() == [doc]
+
+
+def test_search_revoked_before_delivery_finishes_its_root_as_failed(
+    tmp_path, monkeypatch
+):
+    from concurrent.futures import ThreadPoolExecutor
+
+    import yaml
+
+    with (
+        blocked_retrieval(tmp_path, monkeypatch) as (api, entered, release, config),
+        ThreadPoolExecutor() as pool,
+    ):
+        pending = pool.submit(
+            api.post, "search", json={"collection": "demo", "query": "hold"}
+        )
+        assert entered.wait(5)
+        running = api.get("overview").json()
+        assert running["count"] == 1 and running["success_rate"] is None
+        assert running["failures"] == [] and running["p50_ms"] is None
+        config["retrieval"]["allowed_collections"] = []
+        (tmp_path / "config.yaml").write_text(yaml.safe_dump(config))
+        release.set()
+        result = pending.result().json()
+        assert result["code"] == "ACCESS_DENIED" and "context" not in result
+        [failure] = api.get("overview").json()["failures"]
+        assert failure["trace_id"] == result["trace_id"]
+        assert failure["status"] == "failed" and failure["error_code"] == "STAGE_FAILED"
+
+
+def test_component_discovery_reports_declared_capabilities_without_inferred_versions(
+    tmp_path, chat
+):
+    import yaml
+
+    profile = tmp_path / "config.yaml"
+    config = yaml.safe_load(profile.read_text())
+    config["providers"]["llm"]["chat"]["capabilities"] = {"streaming": True}
+    profile.write_text(yaml.safe_dump(config))
+    with listening(tmp_path) as api:
+        components = {row["category"]: row for row in api.get("components").json()}
+        assert components["llm"]["capabilities"] == ["streaming"]
+        assert components["vector_store"]["version"] is None
+        assert components["vector_store"]["parameters"]["provider"] == "chroma"
+
+
+def test_repaired_draft_identifies_the_latest_attempt_before_publication(tmp_path):
+    configure(tmp_path)
+    with listening(tmp_path) as api:
+        broken = [
+            {"name": name, "content_base64": "/w=="} for name in ("a.txt", "b.txt")
+        ]
+        original = completed(
+            api,
+            api.post(
+                "ingestions",
+                json={
+                    "collection": "demo",
+                    "files": [upload("good.txt", "ok"), *broken],
+                },
+            ),
+        )
+        id = original["job_id"]
+        failed = next(
+            d for d in original["ingestion"]["documents"] if d["source_key"] == "a.txt"
+        )
+        current = completed(
+            api,
+            api.post(
+                f"jobs/{id}/retry",
+                json={
+                    "document_id": failed["document_id"],
+                    "file": upload("a.txt", "ok"),
+                },
+            ),
+        )
+        history = api.get(f"jobs/{id}").json()
+        assert history["ingestion"] == original["ingestion"]
+        assert history["superseded_by"] == current["job_id"]
+        assert history["active_generation"] == current["active_generation"]
+        assert api.get(f"ingestions/{id}/preview").status_code == 409
+        assert api.get(f"ingestions/{current['job_id']}/preview").json()["exclude"] == [
+            "b.txt"
+        ]
+
+
+def test_document_and_chunk_recheck_collection_access_before_delivery(tmp_path):
+    from concurrent.futures import ThreadPoolExecutor
+    from errno import ENXIO
+
+    from tests.test_stdio import publish
+
+    configure(tmp_path)
+    publish(tmp_path, guide="private body")
+    with listening(tmp_path) as api, ThreadPoolExecutor() as pool:
+        [doc] = api.get("documents").json()
+        version = {"document_version_id": doc["document_version_id"]}
+        path = "documents/" + doc["document_id"]
+        [chunk] = api.get(path, params=version).json()["chunks"]
+        profile = tmp_path / "config.yaml"
+        original = profile.read_bytes()
+        for target in (path, "chunks/" + chunk["id"]):
+            profile.unlink()
+            os.mkfifo(profile)
+            pending = pool.submit(api.get, target, params=version)
+            deadline = time.monotonic() + 5
+            while True:
+                try:
+                    writer = os.open(profile, os.O_WRONLY | os.O_NONBLOCK)
+                    break
+                except OSError as exc:
+                    if exc.errno != ENXIO or time.monotonic() > deadline:
+                        raise
+                    time.sleep(0.01)
+            with os.fdopen(writer, "wb") as previous:
+                profile.unlink()
+                configure(tmp_path, allowed=())
+                previous.write(original)
+            response = pending.result()
+            assert_redacted(response.text, sentinels=("private body",))
+            assert response.status_code == 403

@@ -1,7 +1,8 @@
 import { useState } from "react"
-import type { Schema } from "./resource"
+import { useApi, type Schema } from "./resource"
 
 export function useSubmit(section: "evaluation" | "ingestion", refresh?: () => void, conflict?: () => void) {
+  const api = useApi()
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState("")
   async function submit(
@@ -12,7 +13,7 @@ export function useSubmit(section: "evaluation" | "ingestion", refresh?: () => v
     setError("")
     try {
       const body = await prepare?.()
-      const response = await fetch("/api/v1" + path, {
+      const response = await api(path, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify(body),

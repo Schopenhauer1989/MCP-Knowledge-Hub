@@ -185,7 +185,8 @@ function Result({ id }: { id: string }) {
           <p key={name}>
             {(item.status === "error" || item.status === "timeout") && <strong>执行失败 · </strong>}
             <a href={"#/traces/" + encodeURIComponent(item.trace_id)}>{name}</a> {item.status} {item.reason}{" "}
-            {report.quality_exclusions[name]} · {item.tokens_used} tokens {item.truncated && "已截断"}
+            {Object.hasOwn(report.quality_exclusions, name) && report.quality_exclusions[name]} · {item.tokens_used}{" "}
+            tokens {item.truncated && "已截断"}
           </p>
         ))}
       </section>

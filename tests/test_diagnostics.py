@@ -9,6 +9,8 @@ from threading import Thread
 
 import yaml
 
+from tests.redaction import assert_redacted
+
 
 def invoke(root: Path, *args, status=0, **env):
     result = subprocess.run(
@@ -34,9 +36,14 @@ sys.exit(main())
         text=True,
         capture_output=True,
     )
+    if args[0] in {"doctor", "diagnostics"}:
+        assert_redacted(
+            result.stdout, result.stderr, sentinels=("sentinel", "Authorization")
+        )
+    else:
+        assert_redacted(result.stderr, sentinels=("sentinel",))
     assert result.returncode == status, (result.stdout, result.stderr)
     assert "socket." not in result.stderr
-    assert "sentinel" not in result.stderr
     return json.loads(result.stdout)
 
 
@@ -164,9 +171,9 @@ def test_doctor_only_probes_the_selected_api_with_explicit_consent(tmp_path: Pat
         finally:
             server.shutdown()
             thread.join()
+    assert_redacted(tested.stdout, tested.stderr, sentinels=("sentinel",))
     assert tested.returncode == 1
     assert json.loads(tested.stdout)["api"]["code"] == "API_FAILED"
-    assert "sentinel" not in tested.stdout + tested.stderr
     assert len(requests) == 1
     assert requests[0][0] == "/v1/chat/completions"
     assert requests[0][1]["messages"] == [{"role": "user", "content": "Reply with OK."}]
@@ -197,13 +204,12 @@ def test_confirmed_export_drops_private_labels_and_refuses_overwrite(tmp_path: P
     args = ("diagnostics", "export", "--output", str(target), "--confirm")
     result = invoke(tmp_path, *args)
     assert result["written"]
-    assert "sentinel" not in json.dumps(result)
     body = target.read_text()
+    assert_redacted(body, sentinels=("sentinel", str(tmp_path)))
     data = json.loads(body)
     assert set(data) == set(invoke(tmp_path, "diagnostics", "export")["scope"])
     assert data["versions"]["knowledge-hub"] and data["system"]
     assert data["components"] == {"embedding": "fake", "vector_store": "memory"}
-    assert "sentinel" not in body and str(tmp_path) not in body
     failed = invoke(tmp_path, *args, status=2)
     assert failed == {"code": "OUTPUT_EXISTS"}
     assert body == target.read_text()
@@ -240,11 +246,7 @@ def test_export_separates_degraded_evaluation_and_failed_trace(tmp_path: Path):
     (tmp_path / "report.json").write_text(json.dumps(report))
     invoke(tmp_path, "diagnostics", "export", "--report", "report.json", "--confirm")
     raw = (tmp_path / "diagnostics.json").read_text()
-    assert (
-        "sentinel" not in raw
-        and "Authorization" not in raw
-        and str(tmp_path) not in raw
-    )
+    assert_redacted(raw, sentinels=("sentinel", "Authorization", str(tmp_path)))
     summary = json.loads(raw)
     assert summary["evaluation"] == {"degraded": 1}
     assert summary["traces"]["degraded"] == 1
@@ -260,15 +262,12 @@ def test_diagnostic_failures_do_not_echo_config_labels_or_request_metadata(
     invoke(tmp_path, "init")
     profile = tmp_path / "config.yaml"
     profile.write_text(profile.read_text().replace("fixed", "sk-label-sentinel"))
-    report = invoke(tmp_path, "doctor")
-    assert "sentinel" not in json.dumps(report)
+    invoke(tmp_path, "doctor")
     profile.write_text(
         profile.read_text() + '"Authorization: Bearer header-sentinel": hint-sentinel\n'
     )
     for args in (("doctor",), ("diagnostics", "export", "--confirm")):
-        failed = invoke(tmp_path, *args, status=2)
-        assert "sentinel" not in json.dumps(failed)
-        assert "Authorization" not in json.dumps(failed)
+        invoke(tmp_path, *args, status=2)
     assert not (tmp_path / "diagnostics.json").exists()
 
 
@@ -281,4 +280,4 @@ def test_doctor_redacts_plugin_warning_labels(tmp_path: Path):
     plugin["optional_capabilities"] = {"Authorization: Bearer header-sentinel": "skip"}
     with (tmp_path / "config.yaml").open("a") as stream:
         yaml.safe_dump(module, stream)
-    assert "sentinel" not in json.dumps(invoke(tmp_path, "doctor"))
+    invoke(tmp_path, "doctor")

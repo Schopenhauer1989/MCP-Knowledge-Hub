@@ -160,6 +160,8 @@ def run_cases(
     exclusions = {}
     samples = []
     for case in dataset.cases:
+        if progress:
+            progress(len(samples))
         key = identifier(case.id)
         result, attempts = _retrieve(
             case, retriever, snapshot.build.collection_id, run, variant_id, retry

@@ -24,7 +24,7 @@ from ..core.evidence import clip_item
 from ..infrastructure.workspace import Workspace
 from ..observability.events import local_dispatcher
 from ..observability.redaction import redact_credential_values, redact_credentials
-from .stdio import current_policy
+from .stdio import effective_collections
 
 
 class Input(BaseModel):
@@ -111,6 +111,37 @@ def evidence(member: SnapshotMember, item: ContextItem):
     }
 
 
+def delivery_error(
+    config: Config,
+    catalog: Catalog,
+    authorized: Callable[[str], bool],
+    collection: str,
+    trace_id: str,
+    versions: set[str],
+    *,
+    stage: str = "access",
+    missing: bool = False,
+) -> ContractError | None:
+    if not authorized(collection):
+        code = "ACCESS_DENIED"
+    elif missing or catalog.manifest.any_revoked(versions):
+        code = "EVIDENCE_UNAVAILABLE"
+    else:
+        return None
+    error = ContractError(
+        stage=stage,
+        trace_id=trace_id,
+        code=code,
+        retryable=False,
+        safe_message="Result unavailable",
+    )
+    if config.features.observability:
+        local_dispatcher(
+            config.workspace, (), jsonl=config.observability.log_jsonl
+        ).record_delivery_failure(error)
+    return error
+
+
 def execute(
     request: Input | Read,
     catalog: Catalog,
@@ -148,11 +179,17 @@ def execute(
                 for search in result.retrievals
                 for item in search.context
             }
-            if not authorized(request.collection):
-                code = "ACCESS_DENIED"
-            elif citations is None or catalog.manifest.any_revoked(versions):
-                code = "EVIDENCE_UNAVAILABLE"
-            else:
+            error = delivery_error(
+                config,
+                catalog,
+                authorized,
+                request.collection,
+                result.trace_id,
+                versions,
+                stage="agent",
+                missing=citations is None,
+            )
+            if not error:
                 return {
                     "trace_id": result.trace_id,
                     "answer": redact_credential_values(result.answer)
@@ -166,17 +203,7 @@ def execute(
                     ],
                     "citations": citations,
                 }
-            result = ContractError(
-                stage="agent",
-                trace_id=result.trace_id,
-                code=code,
-                retryable=False,
-                safe_message="Agent answer unavailable",
-            )
-            if config.features.observability:
-                local_dispatcher(
-                    config.workspace, (), jsonl=config.observability.log_jsonl
-                ).record_delivery_failure(result)
+            result = error
         return {
             "code": result.code,
             "status": "error",
@@ -203,11 +230,30 @@ def execute(
                 "retryable": result.retryable,
             }
         hits = []
-        for rank, item in enumerate(result.context, 1):
-            member = catalog.source(item.evidence_id)
-            if request.mode == "compact" and len(item.text) > 160:
-                item = clip_item(item, 160)
-            hits.append({"rank": rank, **evidence(member, item)})
+        missing = False
+        try:
+            for rank, item in enumerate(result.context, 1):
+                member = catalog.source(item.evidence_id)
+                if request.mode == "compact" and len(item.text) > 160:
+                    item = clip_item(item, 160)
+                hits.append({"rank": rank, **evidence(member, item)})
+        except (KeyError, Unavailable, PermissionError):
+            missing = True
+        error = delivery_error(
+            config,
+            catalog,
+            authorized,
+            request.collection,
+            result.trace_id,
+            {item.document_version_id for item in result.context},
+            missing=missing,
+        )
+        if error:
+            return {
+                "code": error.code,
+                "trace_id": error.trace_id,
+                "retryable": error.retryable,
+            }
         return {
             "trace_id": result.trace_id,
             "snapshot_id": result.snapshot_id,
@@ -222,17 +268,19 @@ def execute(
         radius = request.window if isinstance(request, Related) else 0
         member, items = catalog.window(request.collection, request.chunk_id, radius)
         results = [evidence(member, item) for item in items]
+        catalog.verify_delivery([member], authorized)
         if isinstance(request, Related):
             return {"results": results, "truncated": any(i.truncated for i in items)}
         return results[0]
     if isinstance(request, Read):
-        member, version = catalog.document(
+        member, version, _ = catalog.document(
             request.document_id, request.document_version_id
         )
         text = version.normalized_text
         end = min(len(text), request.end, request.start + READ_LIMIT)
         if request.start >= end:
             return {"code": "INVALID_ARGUMENT"}
+        catalog.verify_delivery([member], authorized)
         return {
             **summary(member),
             "text": text[request.start : end],
@@ -247,15 +295,17 @@ def execute(
             members = catalog.members(request.collection)
             total = len(members)
             page = {"documents": [summary(m) for m in members[start:end]]}
+            catalog.verify_delivery(members[start:end], authorized)
         else:
             names = catalog.collections()
             total = len(names)
             page = {"collections": names[start:end]}
         return {**page, "cursor": str(end) if end < total else None}
     if isinstance(request, Metadata):
-        member, version = catalog.document(
+        member, version, _ = catalog.document(
             request.document_id, request.document_version_id
         )
+        catalog.verify_delivery([member], authorized)
         return {
             **summary(member),
             "source": {"file": filename(member)},
@@ -310,19 +360,11 @@ def create_server(
         cancel = Event()
 
         def invoke():
-            current = current_policy(profile, config)
-            allowed = current.retrieval.allowed_collections
-            initial = config.retrieval.allowed_collections
-            if initial is not None:
-                allowed = [
-                    name for name in initial if allowed is None or name in allowed
-                ]
+            allowed = effective_collections(profile, config)
 
             def authorized(name: str):
                 try:
-                    latest = current_policy(
-                        profile, config
-                    ).retrieval.allowed_collections
+                    latest = effective_collections(profile, config)
                 except Exception:
                     return False
                 return (allowed is None or name in allowed) and (
@@ -338,9 +380,9 @@ def create_server(
                     authorized,
                     config,
                 )
-                if isinstance(request, Ask):
+                if not isinstance(request, Page) or isinstance(request, Documents):
                     return result
-                latest = current_policy(profile, config).retrieval.allowed_collections
+                latest = effective_collections(profile, config)
                 if latest is not None and (
                     allowed is None or not set(allowed).issubset(latest)
                 ):

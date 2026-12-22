@@ -1,3 +1,4 @@
+import { visibility } from "./visibility"
 import { expect, test, type Page } from "@playwright/test"
 
 async function playground(page: Page, agent = false) {
@@ -128,11 +129,6 @@ test("answering uses its own request and root Trace", async ({ page }) => {
 })
 
 test("only the visible Trace list polls, and failed updates can be retried", async ({ page }) => {
-  const visibility = (state: string) =>
-    page.evaluate((value) => {
-      Object.defineProperty(document, "visibilityState", { configurable: true, value })
-      document.dispatchEvent(new Event("visibilitychange"))
-    }, state)
   const requests: string[] = []
   await page.route("**/api/v1/traces?minutes=60", (route) => {
     requests.push("list")
@@ -161,10 +157,10 @@ test("only the visible Trace list polls, and failed updates can be retried", asy
   await expect(page.getByRole("alert")).toContainText("上次成功")
   await page.getByRole("button", { name: "重试" }).click()
   await expect(page.getByRole("link", { name: /trace-3/ })).toBeVisible()
-  await visibility("hidden")
+  await visibility(page, "hidden")
   await page.clock.fastForward(12000)
   expect(requests.length).toBe(3)
-  await visibility("visible")
+  await visibility(page, "visible")
   await page.getByRole("link", { name: /trace-4/ }).click()
   await expect(page.getByText("暂无指标")).toBeVisible()
   await page.clock.fastForward(12000)
