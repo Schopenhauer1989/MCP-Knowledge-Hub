@@ -67,6 +67,12 @@ def completed(client, submitted):
     raise TimeoutError
 
 
+def ingest(api, *files):
+    return completed(
+        api, api.post("ingestions", json={"collection": "demo", "files": files})
+    )
+
+
 def test_uploads_and_repairs_limit_the_whole_json_request(tmp_path):
     configure(tmp_path)
     with listening(tmp_path) as api:
@@ -94,13 +100,7 @@ def test_uploads_and_repairs_limit_the_whole_json_request(tmp_path):
 def test_local_session_can_submit_and_follow_upload(tmp_path):
     configure(tmp_path)
     with listening(tmp_path) as client:
-        job = completed(
-            client,
-            client.post(
-                "ingestions",
-                json={"collection": "demo", "files": [upload("readme.md", "Hello")]},
-            ),
-        )
+        job = ingest(client, upload("readme.md", "Hello"))
         assert job["status"] == "succeeded", job
         assert job["ingestion"]["documents"][0]["status"] == "published"
         assert job["active_generation"] == job["ingestion"]["generation"]
@@ -181,14 +181,8 @@ def test_same_owner_and_read_only_tools_across_transports(tmp_path):
 def test_repair_and_preview_are_scoped_to_the_original_draft(tmp_path):
     configure(tmp_path)
     with listening(tmp_path) as api:
-
-        def submit(*files):
-            return completed(
-                api, api.post("ingestions", json={"collection": "demo", "files": files})
-            )
-
         broken = {"name": "bad.txt", "content_base64": "/w=="}
-        draft = submit(upload("hello.txt", "hello"), broken)
+        draft = ingest(api, upload("hello.txt", "hello"), broken)
         assert draft["status"] == "failed"
         job_id = draft["job_id"]
         preview = api.get(f"ingestions/{job_id}/preview").json()
@@ -216,7 +210,7 @@ def test_repair_and_preview_are_scoped_to_the_original_draft(tmp_path):
             ).status_code
             == 409
         )
-        draft = submit(upload("hello.txt", "world"), broken)
+        draft = ingest(api, upload("hello.txt", "world"), broken)
         path = f"ingestions/{draft['job_id']}"
         preview = api.get(path + "/preview").json()
         assert preview["retain"] == ["bad.txt"]
@@ -240,13 +234,7 @@ def test_documents_keep_original_ranges_and_require_current_delete_preview(tmp_p
     with listening(tmp_path) as api:
 
         def replace(text):
-            completed(
-                api,
-                api.post(
-                    "ingestions",
-                    json={"collection": "demo", "files": [upload("hello.txt", text)]},
-                ),
-            )
+            ingest(api, upload("hello.txt", text))
             [document] = api.get("documents?collection=demo").json()
             assert api.get("collections").json() == [
                 {"collection": "demo", "generation": document["generation"]}
@@ -735,17 +723,7 @@ def test_readback_only_returns_the_authorized_visible_version(tmp_path):
 
     configure(tmp_path, max_tokens=3)
     with listening(tmp_path) as api:
-
-        def replace(text):
-            return completed(
-                api,
-                api.post(
-                    "ingestions",
-                    json={"collection": "demo", "files": [upload("read.txt", text)]},
-                ),
-            )
-
-        replace("abcdef")
+        ingest(api, upload("read.txt", "abcdef"))
         query = api.post("search", json={"collection": "demo", "query": "abc"}).json()
         [item] = query["context"]
         trace = api.get("traces/" + query["trace_id"]).json()
@@ -761,9 +739,9 @@ def test_readback_only_returns_the_authorized_visible_version(tmp_path):
         configure(tmp_path, allowed=(), max_tokens=3)
         assert api.get(path).status_code == 403
         configure(tmp_path, max_tokens=3)
-        replace("updated")
+        ingest(api, upload("read.txt", "updated"))
         assert api.get(path).json() == item
-        replace("newest")
+        ingest(api, upload("read.txt", "newest"))
         assert api.get(path).status_code == 404
 
 
@@ -789,15 +767,21 @@ def blocked_retrieval(tmp_path, monkeypatch):
                 release.set()
 
 
-def test_cancelled_queued_evaluation_never_starts_retrieval(tmp_path, monkeypatch):
-    with blocked_retrieval(tmp_path, monkeypatch) as (api, entered, release, _):
-        batch = {
+def queue_evaluation(api):
+    return api.post(
+        "evaluations",
+        json={
             "collection": "demo",
             "dataset": '{"id":"sample","query":"hold","answerable":false}',
-        }
-        first = api.post("evaluations", json=batch)
+        },
+    )
+
+
+def test_cancelled_queued_evaluation_never_starts_retrieval(tmp_path, monkeypatch):
+    with blocked_retrieval(tmp_path, monkeypatch) as (api, entered, release, _):
+        first = queue_evaluation(api)
         assert entered.wait(5)
-        second = api.post("evaluations", json=batch)
+        second = queue_evaluation(api)
         assert api.post(f"jobs/{second.json()['job_id']}/cancel").is_success
         release.set()
         assert completed(api, first)["status"] == "succeeded"
@@ -810,16 +794,12 @@ def test_saturated_workspace_rejects_delete_while_evaluations_are_pending(
 ):
     with blocked_retrieval(tmp_path, monkeypatch) as (api, entered, release, _):
         [doc] = api.get("documents").json()
-        batch = {
-            "collection": "demo",
-            "dataset": '{"id":"sample","query":"hold","answerable":false}',
-        }
-        first = api.post("evaluations", json=batch)
+        first = queue_evaluation(api)
         assert entered.wait(5)
         queued = []
         try:
             for _ in range(64):
-                reply = api.post("evaluations", json=batch)
+                reply = queue_evaluation(api)
                 if reply.status_code == 429:
                     break
                 queued.append(reply.json()["job_id"])
@@ -904,28 +884,13 @@ def test_queued_publication_conflict_identifies_the_latest_repair(
         broken = [
             {"name": name, "content_base64": "/w=="} for name in ("a.txt", "b.txt")
         ]
-        original = completed(
-            api,
-            api.post(
-                "ingestions",
-                json={
-                    "collection": "demo",
-                    "files": [upload("good.txt", "ok"), *broken],
-                },
-            ),
-        )
+        original = ingest(api, upload("good.txt", "ok"), *broken)
         id = original["job_id"]
         failed = next(
             d for d in original["ingestion"]["documents"] if d["source_key"] == "a.txt"
         )
         preview = api.get(f"ingestions/{id}/preview").json()
-        api.post(
-            "evaluations",
-            json={
-                "collection": "demo",
-                "dataset": '{"id":"sample","query":"hold","answerable":false}',
-            },
-        )
+        first = queue_evaluation(api)
         assert entered.wait(5)
         repair = api.post(
             f"jobs/{id}/retry",
@@ -939,6 +904,7 @@ def test_queued_publication_conflict_identifies_the_latest_repair(
             json={"confirmation": preview["confirmation"]},
         )
         release.set()
+        assert completed(api, first)["status"] == "succeeded"
         current = completed(api, repair)
         conflict = completed(api, publish)
         assert conflict["error_code"] == "VERSION_CONFLICT"
