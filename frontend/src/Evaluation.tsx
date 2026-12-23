@@ -1,3 +1,4 @@
+import { useDisplay, retrievalStages } from "./display"
 import { useTranslation } from "react-i18next"
 import "./evaluation.css"
 import { Form, FileInput } from "./Form"
@@ -88,7 +89,7 @@ export function Evaluation() {
 }
 
 function Run({ id }: { id: string }) {
-  const { t } = useTranslation()
+  const { t, number, describe } = useDisplay()
   const resource = useResource<Schema["Job"]>("/jobs/" + id, 2000, finished)
   const { busy, error, submit } = useSubmit("evaluation", resource.retry)
   const job = resource.data
@@ -101,7 +102,7 @@ function Run({ id }: { id: string }) {
             <div className="row">
               <h2>
                 <ChartNoAxesCombined />
-                {t("evaluation.evaluated", { total: job.evaluated })}
+                {t("evaluation.evaluated", { total: number(job.evaluated) })}
               </h2>
               <span className="badge" data-enabled={job.status === "succeeded"} data-status={job.status}>
                 {t(statuses[job.status])}
@@ -115,7 +116,7 @@ function Run({ id }: { id: string }) {
                 {t("evaluation.cancel")}
               </button>
             )}
-            {(job.error_code || error) && <div role="alert">{job.error_code || error}</div>}
+            {(job.error_code || error) && <div role="alert">{describe("error", job.error_code) || error}</div>}
           </section>
           {job.evaluation_id && <Result id={job.evaluation_id} />}
         </>
@@ -124,13 +125,8 @@ function Run({ id }: { id: string }) {
   )
 }
 
-function value(n: number | null, unit: string) {
-  if (n == null) return "—"
-  return unit === "ratio" ? +(n * 100).toFixed(3) + "%" : +n.toFixed(3) + " " + unit
-}
-
 function Result({ id }: { id: string }) {
-  const { t } = useTranslation()
+  const { t, number, percent, identify, describe } = useDisplay()
   const baseline = new URLSearchParams(location.hash.split("?")[1]).get("baseline") ?? ""
   const resource = useResource<Schema["Report"]>("/evaluations/" + id)
   const report = resource.data
@@ -141,7 +137,7 @@ function Result({ id }: { id: string }) {
       <section className="card">
         <div className="row">
           <h2>
-            {report.variant_id} · {t("evaluation.total", { total: report.total })}
+            {report.variant_id} · {t("evaluation.total", { total: number(report.total) })}
           </h2>
           <button
             disabled={baseline === id}
@@ -161,17 +157,17 @@ function Result({ id }: { id: string }) {
           Top-K{" "}
           {Object.entries(report.cutoffs).map(([name, k]) => (
             <code key={name}>
-              {name} {k}
+              {describe("stage", name)} {number(k)}
             </code>
           ))}{" "}
-          {t("evaluation.budget", { tokens: report.max_tokens, threshold: report.evidence_threshold })}
+          {t("evaluation.budget", { tokens: number(report.max_tokens), threshold: percent(report.evidence_threshold) })}
         </p>
         {latency && (
           <p>
             {t("evaluation.latency", {
-              cache: latency.cache,
-              warmup: latency.warmup ?? t("common.unknown"),
-              concurrency: latency.concurrency ?? t("common.unknown"),
+              cache: identify("cache", latency.cache),
+              warmup: latency.warmup == null ? t("common.unknown") : number(latency.warmup),
+              concurrency: latency.concurrency == null ? t("common.unknown") : number(latency.concurrency),
             })}
           </p>
         )}
@@ -208,9 +204,10 @@ function Result({ id }: { id: string }) {
             {(item.status === "error" || item.status === "timeout") && (
               <strong>{t("common.executionFailed")} · </strong>
             )}
-            <a href={"#/traces/" + encodeURIComponent(item.trace_id)}>{name}</a> {item.status} {item.reason}{" "}
-            {Object.hasOwn(report.quality_exclusions, name) && report.quality_exclusions[name]} ·{" "}
-            {t("common.tokens", { total: item.tokens_used })} {item.truncated && t("common.truncated")}
+            <a href={"#/traces/" + encodeURIComponent(item.trace_id)}>{name}</a> {describe("status", item.status)}{" "}
+            {describe("error", item.reason)}{" "}
+            {Object.hasOwn(report.quality_exclusions, name) && describe("exclusion", report.quality_exclusions[name])} ·{" "}
+            {t("common.tokens", { total: number(item.tokens_used) })} {item.truncated && t("common.truncated")}
           </p>
         ))}
       </section>
@@ -230,7 +227,12 @@ function Exclusions({
   issues: Schema["DatasetIssue"][]
   reasons: Report["quality_exclusions"] | Comparison["baseline_quality_exclusions"]
 }) {
-  const { t } = useTranslation()
+  const { t, number, describe } = useDisplay()
+  function issueReason(reason: string) {
+    const field = reason.indexOf(": ")
+    if (field === -1) return describe("issue", reason)
+    return reason.slice(0, field + 2) + describe("cause", reason.slice(field + 2))
+  }
   if (!issues.length && !Object.keys(reasons).length) return null
   return (
     <section className="card">
@@ -239,12 +241,13 @@ function Exclusions({
       </h2>
       {issues.map((issue) => (
         <p key={JSON.stringify(issue)}>
-          {t("evaluation.line", { index: issue.line })} · {issue.case_id} · {issue.status} · {issue.reason}
+          {t("evaluation.line", { index: number(issue.line) })} · {issue.case_id} · {describe("status", issue.status)} ·{" "}
+          {issueReason(issue.reason)}
         </p>
       ))}
       {Object.entries(reasons).map(([id, reason]) => (
         <p key={id}>
-          {id} · {reason}
+          {id} · {describe("exclusion", reason)}
         </p>
       ))}
     </section>
@@ -252,7 +255,8 @@ function Exclusions({
 }
 
 function Compare({ report, baseline }: { report: Report; baseline: string }) {
-  const { t } = useTranslation()
+  const { t, number, identify } = useDisplay()
+  const changes = (codes: string[]) => codes.map((code) => identify("comparison", code)).join(t("common.separator"))
   const resource = useResource<Comparison>(
     "/evaluations/" + report.run_id + "/compare?" + new URLSearchParams({ baseline }),
   )
@@ -268,15 +272,15 @@ function Compare({ report, baseline }: { report: Report; baseline: string }) {
         <Notice resource={previous} />
         {previous.data && (
           <p>
-            {t("evaluation.topK")} {previous.data.cutoffs.context} → {report.cutoffs.context}
+            {t("evaluation.topK")} {number(previous.data.cutoffs.context)} → {number(report.cutoffs.context)}
           </p>
         )}
         {!!diff.incompatible.length && (
           <p role="alert">
-            {t("evaluation.incompatible")} · {diff.incompatible.join(t("common.separator"))}
+            {t("evaluation.incompatible")} · {changes(diff.incompatible)}
           </p>
         )}
-        <p>{t("evaluation.counts", { baseline: diff.baseline_total, current: diff.current_total })}</p>
+        <p>{t("evaluation.counts", { baseline: number(diff.baseline_total), current: number(diff.current_total) })}</p>
         {!!diff.baseline_only.length && (
           <p>
             {t("evaluation.onlyBaseline")} · {diff.baseline_only.join(t("common.separator"))}
@@ -294,12 +298,12 @@ function Compare({ report, baseline }: { report: Report; baseline: string }) {
         )}
         {Object.entries(diff.excluded).map(([id, reasons]) => (
           <p key={id}>
-            {id} · {reasons.join(t("common.separator"))}
+            {id} · {changes(reasons)}
           </p>
         ))}
         <p>
           {t("evaluation.variable")} <code>{diff.variable}</code> {t("evaluation.changed")}{" "}
-          {diff.changed.join(t("common.separator")) || t("common.none")}
+          {changes(diff.changed) || t("common.none")}
         </p>
       </section>
       <Exclusions
@@ -313,23 +317,46 @@ function Compare({ report, baseline }: { report: Report; baseline: string }) {
 }
 
 function Metrics({ report, diff }: { report: Report; diff?: Comparison }) {
-  const { t } = useTranslation()
+  const { t, number, ms, rounded, percent, label, describe } = useDisplay()
+  function value(n: number | null, unit: string) {
+    if (n == null) return "—"
+    if (unit === "ratio") return percent(n)
+    if (unit === "ms") return ms(n)
+    if (unit === "pp") return rounded(n) + " pp"
+    return number(n) + " " + (label("unit", unit) ?? unit)
+  }
+  function metric(name: string) {
+    const parts = name.split(".")
+    const [prefix, stage, target, measure] = parts
+    if (prefix !== "custom") return name
+    if (parts.length === 3 && (stage === "request" || stage === "answer")) {
+      const title = label(stage === "request" ? "requestMetric" : "answerMetric", target)
+      if (title) return title + " · " + name
+    }
+    if (parts.length !== 4 || !retrievalStages.includes(stage)) return name
+    const kind = label("target", target)
+    const title =
+      target === "candidate"
+        ? label("candidateMetric", measure)
+        : (label("retrievalMetric", measure) ?? (target === "evidence" && label("evidenceMetric", measure)))
+    return kind && title ? [label("stage", stage), kind, title, name].join(" · ") : name
+  }
   const [selected, select] = useState("")
   const current = diff?.metrics[selected]
   const [filter, setFilter] = useState("")
   const details = useRef<HTMLElement>(null)
-  const matches = ([name]: [string, unknown]) => name.toLowerCase().includes(filter.trim().toLowerCase())
+  const matches = ([name]: [string, unknown]) => metric(name).toLowerCase().includes(filter.trim().toLowerCase())
   const unit = current?.unit === "pp" ? "ratio" : (current?.unit ?? "")
   return (
     <>
       {current && (
         <section ref={details} className="card metrics">
-          <h2>{selected}</h2>
+          <h2>{metric(selected)}</h2>
           <p>
             {t("evaluation.validity", {
-              baseline: current.baseline_valid,
-              current: current.current_valid,
-              both: current.common,
+              baseline: number(current.baseline_valid),
+              current: number(current.current_valid),
+              both: number(current.common),
             })}
           </p>
           {!!current.baseline_only.length && (
@@ -344,17 +371,17 @@ function Metrics({ report, diff }: { report: Report; diff?: Comparison }) {
           )}
           {current.incompatible && (
             <p role="alert">
-              {t("evaluation.incompatible")} · {current.incompatible}
+              {t("evaluation.incompatible")} · {describe("missing", current.incompatible)}
             </p>
           )}
           {current.baseline_reason && (
             <p>
-              {t("evaluation.baseline")} · {current.baseline_reason}
+              {t("evaluation.baseline")} · {describe("missing", current.baseline_reason)}
             </p>
           )}
           {current.current_reason && (
             <p>
-              {t("evaluation.current")} · {current.current_reason}
+              {t("evaluation.current")} · {describe("missing", current.current_reason)}
             </p>
           )}
           {!current.common && <p>{t("evaluation.noCommon")}</p>}
@@ -448,7 +475,7 @@ function Metrics({ report, diff }: { report: Report; diff?: Comparison }) {
                                 requestAnimationFrame(() => details.current?.scrollIntoView({ block: "center" }))
                               }}
                             >
-                              {name}
+                              {metric(name)}
                             </button>
                           </th>
                           <td>{value(item.baseline, unit)}</td>
@@ -464,7 +491,7 @@ function Metrics({ report, diff }: { report: Report; diff?: Comparison }) {
                           >
                             {value(item.delta, item.unit)}
                           </td>
-                          <td>{item.common}</td>
+                          <td>{number(item.common)}</td>
                         </tr>
                       )
                     })
@@ -472,10 +499,10 @@ function Metrics({ report, diff }: { report: Report; diff?: Comparison }) {
                     .filter(matches)
                     .map(([name, item]) => (
                       <tr key={name}>
-                        <th scope="row">{name}</th>
+                        <th scope="row">{metric(name)}</th>
                         <td>{value(item.value, item.unit)}</td>
-                        <td>{item.n_valid}</td>
-                        <td>{item.reason}</td>
+                        <td>{number(item.n_valid)}</td>
+                        <td>{describe("missing", item.reason)}</td>
                       </tr>
                     ))}
             </tbody>

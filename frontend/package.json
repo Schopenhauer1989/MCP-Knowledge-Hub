@@ -11,8 +11,9 @@
     "generate": "node api.mjs",
     "check:api": "node api.mjs --check",
     "dev": "pnpm check:api && vite",
-    "build": "pnpm check:api && tsc --noEmit && vite build",
-    "lint": "eslint .",
+    "build": "pnpm check:translations && pnpm check:api && tsc --noEmit && vite build",
+    "lint": "pnpm check:translations && eslint .",
+    "check:translations": "node translations.mjs",
     "format:check": "prettier --check .",
     "test": "playwright test"
   },

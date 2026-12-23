@@ -1,3 +1,4 @@
+import { useDisplay } from "./display"
 import { useTranslation } from "react-i18next"
 import { Fields } from "./Fields"
 import { ArrowUpRight, Boxes, LockKeyhole } from "lucide-react"
@@ -18,7 +19,7 @@ function Status({ status }: { status: string }) {
 }
 
 export function Components({ compact = false }: { compact?: boolean }) {
-  const { t } = useTranslation()
+  const { t, describe } = useDisplay()
   const resource = useResource<Item[]>("/components", compact ? 10_000 : 0)
   const { data } = resource
   const empty = data?.length === 0 && t("components.empty")
@@ -56,7 +57,7 @@ export function Components({ compact = false }: { compact?: boolean }) {
         {data?.map((item) => (
           <article className="card" key={item.category + "/" + item.name}>
             <div className="row">
-              <span>{item.category}</span>
+              <span>{item.status === "configured" ? describe("component", item.category) : item.category}</span>
               <Status status={item.status} />
             </div>
             <h2>
@@ -65,12 +66,12 @@ export function Components({ compact = false }: { compact?: boolean }) {
             </h2>
             <h3>{t("components.capabilities")}</h3>
             {item.capabilities.map((name) => (
-              <code key={name}>{name}</code>
+              <code key={name}>{item.status === "configured" ? describe("capability", name) : name}</code>
             ))}
             {!item.capabilities.length && t("components.undeclared")}
             <h3>{t("components.parameters")}</h3>
             {Object.keys(item.parameters ?? {}).length ? (
-              <Fields values={item.parameters} />
+              <Fields values={item.parameters} label={(key) => describe("parameter", key)} />
             ) : (
               t("components.noParameters")
             )}

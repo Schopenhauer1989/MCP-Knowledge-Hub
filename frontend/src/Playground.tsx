@@ -1,9 +1,9 @@
-import { useTranslation } from "react-i18next"
+import { useDisplay } from "./display"
 import "./traces.css"
 import { Form } from "./Form"
 import { useState, type SubmitEvent } from "react"
 import { Search } from "lucide-react"
-import { useApi, Notice, useResource, type Schema } from "./resource"
+import { RequestError, RequestMessage, useApi, Notice, useResource, type Schema } from "./resource"
 
 const filters = {
   source_key: "playground.sourceKey",
@@ -14,15 +14,21 @@ const filters = {
 } satisfies Record<keyof Schema["SearchFilters"], string>
 
 function Hits({ result }: { result: Schema["QueryResult"] }) {
-  const { t } = useTranslation()
+  const { t, label, describe, number } = useDisplay()
   return (
     <>
       {result.status === "degraded" && (
         <p className="warning">
           {t("playground.degraded")} ·{" "}
           {[
-            ...Object.entries(result.failed_routes ?? {}).map(([route, reason]) => route + " " + reason),
-            ...(result.warnings ?? []),
+            ...Object.entries(result.failed_routes ?? {}).map(
+              ([route, reason]) => describe("stage", route) + " · " + describe("error", reason),
+            ),
+            ...(result.warnings ?? []).map((warning) => {
+              const code = /^rerank: ([A-Z_]+)$/.exec(warning)?.[1]
+              const reason = code && label("error", code)
+              return reason ? t("codes.stage.rerank") + " · " + reason + " (" + warning + ")" : warning
+            }),
           ].join(" · ")}
         </p>
       )}
@@ -31,9 +37,9 @@ function Hits({ result }: { result: Schema["QueryResult"] }) {
       ) : (
         <p>
           {t("playground.summary", {
-            candidates: result.candidates.length,
-            items: result.context.length,
-            tokens: result.tokens_used,
+            candidates: number(result.candidates.length),
+            items: number(result.context.length),
+            tokens: number(result.tokens_used),
           })}
         </p>
       )}
@@ -48,7 +54,7 @@ function Hits({ result }: { result: Schema["QueryResult"] }) {
           <summary>{t("common.ranking")}</summary>
           {result.candidates.map((hit) => (
             <p key={hit.chunk_id}>
-              #{hit.stage_rank} <code>{hit.chunk_id}</code>
+              #{number(hit.stage_rank)} <code>{hit.chunk_id}</code>
             </p>
           ))}
         </details>
@@ -58,12 +64,12 @@ function Hits({ result }: { result: Schema["QueryResult"] }) {
 }
 
 function Answer({ result }: { result: Schema["Answer"] }) {
-  const { t } = useTranslation()
+  const { t, describe } = useDisplay()
   return (
     <>
       <p>
         {result.degraded && t("playground.degradedAnswer") + " · "}
-        {result.status} {result.missing_aspects.join(t("common.separator"))}
+        {describe("status", result.status)} {result.missing_aspects.join(t("common.separator"))}
       </p>
       <blockquote>{result.answer ?? t("playground.noAnswer")}</blockquote>
       {result.citations.map((citation) => (
@@ -74,7 +80,7 @@ function Answer({ result }: { result: Schema["Answer"] }) {
 }
 
 export function Playground() {
-  const { t, i18n } = useTranslation()
+  const { t, describe } = useDisplay()
   const api = useApi()
   const collections = useResource<Schema["Collection"][]>("/collections")
   const features = useResource<Schema["Diagnostics"]>("/diagnostics")
@@ -90,7 +96,7 @@ export function Playground() {
   const [result, setResult] = useState<Schema["QueryResult"] | Schema["Answer"] | Schema["RequestFailure"]>()
 
   const [updated, setUpdated] = useState<Date>()
-  const [error, setError] = useState<number>()
+  const [error, setError] = useState<RequestError>()
   function clearResult() {
     setResult(undefined)
     setError(undefined)
@@ -124,11 +130,10 @@ export function Playground() {
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify(request),
       })
-      if (!response.ok) throw response
       setResult(await response.json())
       setUpdated(new Date())
     } catch (reason) {
-      setError(reason instanceof Response ? reason.status : 0)
+      setError(RequestError.from(reason))
     } finally {
       setPending(false)
     }
@@ -172,7 +177,7 @@ export function Playground() {
                     <input type="number" name="top_k" min={1} defaultValue={5} required />
                   </label>
                   <label>
-                    <input type="checkbox" name="rerank" disabled={!features.data?.rerank} /> {t("playground.rerank")}
+                    <input type="checkbox" name="rerank" disabled={!features.data?.rerank} /> {t("codes.stage.rerank")}
                   </label>
                 </>
               )}
@@ -197,10 +202,7 @@ export function Playground() {
           </div>
           {error != null && (
             <div role="alert">
-              {t("common.requestFailed", {
-                error: error || t("common.networkError"),
-                time: updated?.toLocaleString(i18n.language) ?? t("common.never"),
-              })}
+              <RequestMessage error={error} updated={updated} />
               <button>{t("common.retry")}</button>
             </div>
           )}
@@ -216,7 +218,7 @@ export function Playground() {
           </h2>
           {"code" in result ? (
             <p role="alert">
-              {t("common.executionFailed")} · {result.code}
+              {t("common.executionFailed")} · {describe("error", result.code)}
             </p>
           ) : "answer" in result ? (
             <Answer result={result} />

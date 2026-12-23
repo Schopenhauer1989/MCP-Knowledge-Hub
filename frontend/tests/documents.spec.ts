@@ -565,3 +565,28 @@ for (const conflict of ["preview", "queued publication"]) {
     expect(writes).toEqual([{ confirmation: "latest" }])
   })
 }
+
+test("import errors explain encoding and keep safe plugin diagnostics across languages", async ({ page }) => {
+  const invalid = { ...failed, error: { ...failed.error, stage: "load", code: "INVALID_ENCODING" } }
+  const unknown = {
+    ...failed,
+    document_id: "other",
+    error: { ...failed.error, code: "common.retry", safe_message: "<em>試験</em>" },
+  }
+  await page.route("**/api/v1/jobs/job1", (route) =>
+    route.fulfill({ json: { ...draft, ingestion: { ...draft.ingestion, documents: [invalid, unknown] } } }),
+  )
+  await page.goto("/#/ingestion/job1")
+  const language = page.getByRole("complementary").getByRole("combobox")
+  for (const [locale, stage, guidance] of [
+    ["en", "Load", "Use a UTF-8 file"],
+    ["zh-CN", "加载", "请使用 UTF-8 文件"],
+    ["ja", "読み込み", "UTF-8 のファイルを使用"],
+  ]) {
+    await language.selectOption(locale)
+    const failure = page.getByRole("alert").filter({ hasText: "INVALID_ENCODING" })
+    await expect(failure).toContainText(stage)
+    await expect(failure).toContainText(guidance)
+    await expect(page.getByRole("alert").filter({ hasText: "common.retry" })).toContainText("<em>試験</em>")
+  }
+})

@@ -1,6 +1,6 @@
+import { useDisplay } from "./display"
 import "@fontsource-variable/inter"
 import { LanguageSelector } from "./LanguageSelector"
-import { useTranslation } from "react-i18next"
 import { Evaluation } from "./Evaluation"
 import { Documents } from "./Documents"
 import { Ingestion } from "./Ingestion"
@@ -36,20 +36,17 @@ const routes = [
 ]
 
 function Dashboard() {
-  const { t } = useTranslation()
+  const { t, describe } = useDisplay()
   const session = useResource<Schema["Session"]>("/session")
-  const [disconnected, disconnect] = useState(false)
-  const connection = useMemo(
-    () => session.data && { workspace: session.data.workspace_id, disconnect: () => disconnect(true) },
-    [session.data],
-  )
+  const [disconnected, disconnect] = useState<string>()
+  const connection = useMemo(() => session.data && { workspace: session.data.workspace_id, disconnect }, [session.data])
   const [hash, setHash] = useState(location.hash)
   useEffect(() => {
     const navigate = () => setHash(location.hash)
     window.addEventListener("hashchange", navigate)
     return () => window.removeEventListener("hashchange", navigate)
   }, [])
-  const reconnect = disconnected || session.error === 409
+  const reconnect = disconnected || session.error?.status === 409
   const connected = connection && !reconnect
   const [, section, id] = hash.split("/")
   const path = section || "overview"
@@ -80,7 +77,9 @@ function Dashboard() {
       </aside>
       <main>
         {reconnect ? (
-          <div role="alert">{t("common.reconnect")}</div>
+          <div role="alert">
+            {t("common.reconnect")} {describe("error", disconnected ?? session.error?.code)}
+          </div>
         ) : !connection ? (
           <Notice resource={session} />
         ) : (

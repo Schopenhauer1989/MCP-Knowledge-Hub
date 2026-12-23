@@ -1,5 +1,4 @@
-import { useTranslation } from "react-i18next"
-import type { TFunction } from "i18next"
+import { useDisplay, retrievalStages } from "./display"
 import { useState } from "react"
 import { Context, Evidence } from "./Evidence"
 import { ChartNoAxesColumn, ChartGantt, ListOrdered } from "lucide-react"
@@ -7,20 +6,6 @@ import { Fields } from "./Fields"
 import { Notice, useResource, type Schema } from "./resource"
 
 type Event = Schema["TraceEvent"]
-const names = new Map([
-  ["dense", "traces.dense"],
-  ["bm25", "traces.bm25"],
-  ["fusion", "traces.fusion"],
-  ["rerank", "playground.rerank"],
-  ["context", "traces.context"],
-])
-
-function stageName(t: TFunction, stage: string) {
-  const key = names.get(stage)
-  return key ? t(key) : stage
-}
-
-const ms = (amount: number) => +amount.toFixed(3) + " ms"
 
 function microseconds(timestamp: string) {
   const fraction = timestamp.match(/\.(\d+)/)?.[1] ?? ""
@@ -28,7 +13,7 @@ function microseconds(timestamp: string) {
 }
 
 function Waterfall({ events }: { events: Event[] }) {
-  const { t } = useTranslation()
+  const { t, number, ms, describe } = useDisplay()
   const spans = new Map<string, { start?: Event; end?: Event }>()
   for (const event of events) {
     const span = spans.get(event.span_id) ?? {}
@@ -54,8 +39,8 @@ function Waterfall({ events }: { events: Event[] }) {
         return (
           <div className="span-row" key={row.span_id}>
             <strong>
-              {row.attempt != null && t("traces.round", { index: row.attempt }) + " · "}
-              {stageName(t, row.stage)}
+              {row.attempt != null && t("traces.round", { index: number(row.attempt) }) + " · "}
+              {describe("stage", row.stage)}
             </strong>
             <span>{offset != null && "+" + ms(offset)}</span>
             <div className="timeline">
@@ -65,7 +50,18 @@ function Waterfall({ events }: { events: Event[] }) {
             </div>
             <span>{elapsed != null && ms(elapsed)}</span>
             <span className="badge" data-enabled={end?.kind === "success"}>
-              {end?.error?.code ?? end?.kind ?? t("traces.running")}
+              {end
+                ? [
+                    describe("status", end.kind),
+                    describe("error", end.error?.code, end.error?.safe_message),
+                    describe("error", end.agent?.reason),
+                    describe("status", end.agent?.status ?? end.answer?.status),
+                    describe("stage", end.ingest?.failure_stage),
+                    describe("skip", end.ingest?.reason),
+                  ]
+                    .filter(Boolean)
+                    .join(" · ")
+                : t("traces.running")}
             </span>
           </div>
         )
@@ -75,7 +71,7 @@ function Waterfall({ events }: { events: Event[] }) {
 }
 
 function Scores({ events }: { events: Event[] }) {
-  const { t } = useTranslation()
+  const { t, number, describe } = useDisplay()
   return (
     <section className="card" aria-label={t("traces.scores")}>
       <h2>
@@ -88,20 +84,20 @@ function Scores({ events }: { events: Event[] }) {
         return (
           <div className="distribution" key={event.event_id}>
             <strong>
-              {stageName(t, event.stage)} · {t("traces.candidates", { total: route.candidate_count })}
+              {describe("stage", event.stage)} · {t("traces.candidates", { total: number(route.candidate_count) })}
             </strong>
             <dl>
               <div>
                 <dt>{t("traces.minimum")}</dt>
-                <dd>{route.minimum ?? "—"}</dd>
+                <dd>{route.minimum == null ? "—" : number(route.minimum)}</dd>
               </div>
               <div>
                 <dt>P50</dt>
-                <dd>{route.median ?? "—"}</dd>
+                <dd>{route.median == null ? "—" : number(route.median)}</dd>
               </div>
               <div>
                 <dt>{t("traces.maximum")}</dt>
-                <dd>{route.maximum ?? "—"}</dd>
+                <dd>{route.maximum == null ? "—" : number(route.maximum)}</dd>
               </div>
             </dl>
           </div>
@@ -111,18 +107,19 @@ function Scores({ events }: { events: Event[] }) {
   )
 }
 
-function reason(t: TFunction, position: Schema["Position"]) {
-  if (position.reason === "top_k") return "Top-K " + (position.top_k ?? "")
-  if (position.reason === "max_tokens") return t("traces.budget") + " " + (position.max_tokens ?? "")
-  return position.reason
-}
-
 function Ranking({ rows }: { rows: Schema["CandidateReplayRow"][] }) {
-  const { t } = useTranslation()
+  const { t, number, label, describe } = useDisplay()
+  function reason(position: Schema["Position"]) {
+    if (position.reason === "top_k") return "Top-K " + (position.top_k == null ? "" : number(position.top_k))
+    if (position.reason === "max_tokens")
+      return t("traces.budget") + " " + (position.max_tokens == null ? "" : number(position.max_tokens))
+    return position.reason
+  }
+
   const [selected, select] = useState<{ row: Schema["CandidateReplayRow"]; count: number }>()
   const stages = selected?.row.replay.stages
   const reference = stages?.dense?.reference ?? stages?.bm25?.reference
-  const columns = Array.from(names.keys()).filter((key) => rows.some((row) => row.replay.stages[key]))
+  const columns = retrievalStages.filter((key) => rows.some((row) => row.replay.stages[key]))
   return (
     <section className="card">
       <h2>
@@ -135,7 +132,7 @@ function Ranking({ rows }: { rows: Schema["CandidateReplayRow"][] }) {
             <tr>
               <th>{t("common.chunkId")}</th>
               {columns.map((stage) => (
-                <th key={stage}>{stageName(t, stage)}</th>
+                <th key={stage}>{describe("stage", stage)}</th>
               ))}
               <th>{t("traces.drop")}</th>
             </tr>
@@ -159,11 +156,11 @@ function Ranking({ rows }: { rows: Schema["CandidateReplayRow"][] }) {
                     const position = stages[stage]
                     return (
                       <td key={stage} data-drop={first_drop === stage}>
-                        {position?.rank != null && <strong>#{position.rank}</strong>}
+                        {position?.rank != null && <strong>#{number(position.rank)}</strong>}
                         {position?.score != null && (
                           <>
                             {" "}
-                            <small>{position.score}</small>
+                            <small>{number(position.score)}</small>
                           </>
                         )}
                       </td>
@@ -172,7 +169,7 @@ function Ranking({ rows }: { rows: Schema["CandidateReplayRow"][] }) {
                   <td>
                     {first_drop && (
                       <span className="drop">
-                        {stageName(t, first_drop)} · {reason(t, stages[first_drop])}
+                        {label("stage", first_drop) ?? first_drop} · {reason(stages[first_drop])}
                       </span>
                     )}
                   </td>
@@ -195,16 +192,18 @@ function Ranking({ rows }: { rows: Schema["CandidateReplayRow"][] }) {
 }
 
 function Attempts({ trace }: { trace: Schema["TraceDetail"] }) {
-  const { t } = useTranslation()
+  const { t, number } = useDisplay()
   const ids = new Set(
-    trace.events.filter((event) => names.has(event.stage)).map((event) => event.pipeline_trace_id ?? trace.trace_id),
+    trace.events
+      .filter((event) => retrievalStages.includes(event.stage))
+      .map((event) => event.pipeline_trace_id ?? trace.trace_id),
   )
   for (const row of trace.candidates) ids.add(row.replay.trace_id)
   return Array.from(ids, (id) => {
     const events = trace.events.filter((event) => (event.pipeline_trace_id ?? trace.trace_id) === id)
     const rows = trace.candidates.filter((row) => row.replay.trace_id === id)
     const attempt = events.find((event) => event.attempt != null)?.attempt
-    const label = attempt != null ? t("traces.retrieval", { index: attempt }) : t("traces.details")
+    const label = attempt != null ? t("traces.retrieval", { index: number(attempt) }) : t("traces.details")
     return (
       <section className="trace-attempt" key={id} aria-label={label}>
         <h2>
@@ -220,7 +219,7 @@ function Attempts({ trace }: { trace: Schema["TraceDetail"] }) {
 }
 
 export function TraceDetail({ id }: { id: string }) {
-  const { t } = useTranslation()
+  const { t, describe } = useDisplay()
   const resource = useResource<Schema["TraceDetail"]>("/traces/" + id)
   const { data } = resource
   if (!data) return <Notice resource={resource} />
@@ -239,7 +238,7 @@ export function TraceDetail({ id }: { id: string }) {
         {samples.map((event) => (
           <article key={event.event_id} className="card">
             <h2>
-              {event.component_id ?? event.stage}
+              {event.component_id ?? describe("stage", event.stage)}
               <code>{event.component_version}</code>
             </h2>
             <Fields values={event.metrics} schema={event.display_schema} />

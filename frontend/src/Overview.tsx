@@ -1,8 +1,9 @@
+import { TraceLink } from "./Traces"
 import { useTranslation } from "react-i18next"
-import { percent } from "./Fields"
+import { useDisplay } from "./display"
 import { Components } from "./Components"
 import { useState } from "react"
-import { Activity, ArrowUpRight, CircleAlert, CircleCheck, Timer } from "lucide-react"
+import { Activity, CircleAlert, CircleCheck, Timer } from "lucide-react"
 import { Notice, useResource, type Schema } from "./resource"
 
 export function Overview() {
@@ -31,7 +32,7 @@ export function Overview() {
 }
 
 function Report({ minutes }: { minutes: number }) {
-  const { t } = useTranslation()
+  const { t, number, percent, ms } = useDisplay()
   const resource = useResource<Schema["Overview"]>("/overview?minutes=" + minutes, 10_000)
   const { data } = resource
   if (!data) return <Notice resource={resource} />
@@ -45,17 +46,15 @@ function Report({ minutes }: { minutes: number }) {
             <Activity />
             {t("overview.volume")}
           </span>
-          <strong>{empty ? t("common.unavailable") : data.count.toLocaleString("en")}</strong>
-          {data.incomplete > 0 && <small>{t("overview.incomplete", { total: data.incomplete })}</small>}
+          <strong>{empty ? t("common.unavailable") : number(data.count)}</strong>
+          {data.incomplete > 0 && <small>{t("overview.incomplete", { total: number(data.incomplete) })}</small>}
         </div>
         <div className="card">
           <span>
             <CircleCheck />
             {t("overview.success")}
           </span>
-          <strong>
-            {empty || data.success_rate == null ? t("common.unavailable") : percent.format(data.success_rate)}
-          </strong>
+          <strong>{empty || data.success_rate == null ? t("common.unavailable") : percent(data.success_rate)}</strong>
         </div>
         <div className="card latency">
           <span>
@@ -65,11 +64,7 @@ function Report({ minutes }: { minutes: number }) {
             {(["p50_ms", "p95_ms", "p99_ms"] as const).map((key) => (
               <div key={key}>
                 <dt>{key.slice(0, 3).toUpperCase()}</dt>
-                <dd>
-                  {empty || data[key] == null
-                    ? t("common.unavailable")
-                    : data[key].toLocaleString("en", { maximumFractionDigits: 3 }) + " ms"}
-                </dd>
+                <dd>{empty || data[key] == null ? t("common.unavailable") : ms(data[key])}</dd>
               </div>
             ))}
           </dl>
@@ -81,13 +76,7 @@ function Report({ minutes }: { minutes: number }) {
         </h2>
         {!data.failures.length && <p>{empty ? t("overview.empty") : t("overview.noFailures")}</p>}
         {data.failures.map((item) => (
-          <a className="failure" key={item.trace_id} href={"#/traces/" + encodeURIComponent(item.trace_id)}>
-            <strong>{item.stage}</strong>
-            <span>{item.error_code ?? item.status}</span>
-            <time>{new Date(item.timestamp).toLocaleString("zh-CN")}</time>
-            <code>{item.trace_id}</code>
-            <ArrowUpRight />
-          </a>
+          <TraceLink key={item.trace_id} item={item} compact />
         ))}
       </section>
     </>

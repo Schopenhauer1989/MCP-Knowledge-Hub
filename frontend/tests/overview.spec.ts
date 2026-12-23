@@ -145,10 +145,14 @@ test("a failed Trace reads its own snapshot after an upgrade and removal", async
             timestamp: "2026-12-22T08:00:00Z",
             component_id: plugin.name,
             component_version: "1.5",
-            metrics,
+            metrics: { ...metrics, visited_nodes: 1234, precision: 0.00000125, tiny_rate: 0.00000125 },
             display_schema: {
               schema_version: "1",
-              properties: { ...display, visited_nodes: { type: "integer", unit: "nodes" } },
+              properties: {
+                ...display,
+                tiny_rate: { type: "number", unit: "ratio", display: "percentage" },
+                visited_nodes: { type: "integer", unit: "nodes" },
+              },
             },
           },
         ],
@@ -159,13 +163,22 @@ test("a failed Trace reads its own snapshot after an upgrade and removal", async
   await expect(page.getByText("128 batches")).toBeVisible()
   await page.getByRole("link", { name: "Overview" }).click()
   await page.getByRole("link", { name: /example-7/ }).click()
-  await expect(page.getByText("128 nodes")).toBeVisible()
+  await expect(page.getByText("1,234 nodes")).toBeVisible()
   await expect(page.getByText("87%")).toBeVisible()
   installed = []
   await page.reload()
-  await expect(page.getByText("128 nodes")).toBeVisible()
-  await expect(page.getByText("87%")).toBeVisible()
-  await expect(page.getByText("1.5", { exact: true })).toBeVisible()
+  for (const [locale, stage, status] of [
+    ["en", "Retrieval", "Failed"],
+    ["zh-CN", "检索", "失败"],
+    ["ja", "検索", "失敗"],
+  ]) {
+    await page.getByRole("complementary").getByRole("combobox").selectOption(locale)
+    const timeline = page.getByRole("region")
+    await expect(timeline).toContainText(stage)
+    await expect(timeline).toContainText(status)
+    for (const value of ["1,234 nodes", "87%", "缓存命中率", "1.5", "0.00000125", "0.000125%"])
+      await expect(page.getByText(value, { exact: true })).toBeVisible()
+  }
 })
 
 test("untrusted extensions remain readable as inert values and cannot break adjacent fields", async ({ page }) => {
@@ -280,4 +293,61 @@ test("invalid metric types fall back to raw values without hiding the next compo
   await expect(page.getByText("0.75", { exact: true })).toBeVisible()
   await expect(page.getByText("87%", { exact: true })).toBeVisible()
   await expect(page.getByText("Not installed or unavailable")).toBeVisible()
+})
+
+test("the same failure and measurements follow the selected language", async ({ page }) => {
+  const timestamp = hour.failures[0].timestamp
+  await page.route("**/api/v1/overview?minutes=60", (route) =>
+    route.fulfill({
+      json: {
+        ...hour,
+        success_rate: 0.9535,
+        p50_ms: 1234.125,
+        failures: [{ ...hour.failures[0], error_code: "TIMEOUT" }],
+      },
+    }),
+  )
+  await page.goto("/")
+  const failure = page.getByRole("link", { name: /example-7/ })
+  for (const [locale, stage, reason] of [
+    ["en", "Retrieval", "Timed out"],
+    ["zh-CN", "检索", "超时"],
+    ["ja", "検索", "タイムアウト"],
+  ]) {
+    await page.getByRole("complementary").getByRole("combobox").selectOption(locale)
+    const date = await page.evaluate(
+      ([locale, timestamp]) => new Date(timestamp).toLocaleString(locale),
+      [locale, timestamp],
+    )
+    await expect(failure).toContainText(date)
+    await expect(failure).toContainText(stage)
+    await expect(failure).toContainText(reason)
+    await expect(failure).toContainText("TIMEOUT")
+    for (const text of ["1,728", "95.35%", "1,234.125 ms"])
+      await expect(page.getByText(text, { exact: true })).toBeVisible()
+  }
+})
+
+test("configured component capabilities have explanations without rewriting plugin data", async ({ page }) => {
+  const model = {
+    ...plugin,
+    name: "model-A",
+    category: "llm",
+    status: "configured",
+    capabilities: ["tools", "streaming"],
+    parameters: { provider: "example" },
+  }
+  await page.route("**/api/v1/components", (route) =>
+    route.fulfill({ json: [model, { ...plugin, capabilities: ["tools"] }] }),
+  )
+  await page.goto("/#/components")
+  await page.getByRole("complementary").getByRole("combobox").selectOption("ja")
+  const configured = page.getByRole("article").filter({ hasText: "model-A" })
+  await expect(configured).toContainText("言語モデル")
+  await expect(configured).toContainText("ツール呼び出し")
+  await expect(configured).toContainText("tools")
+  await expect(configured).toContainText("example")
+  await expect(
+    page.getByRole("article").filter({ hasText: plugin.name }).getByText("tools", { exact: true }),
+  ).toBeVisible()
 })

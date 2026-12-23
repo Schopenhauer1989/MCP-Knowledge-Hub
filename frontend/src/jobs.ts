@@ -1,28 +1,25 @@
-import { useTranslation } from "react-i18next"
+import { useDisplay } from "./display"
 import { useState } from "react"
-import { useApi, type Schema } from "./resource"
+import { RequestError, useApi, type Schema } from "./resource"
 
 export function useSubmit(section: "evaluation" | "ingestion", refresh?: () => void, conflict?: () => void) {
   const api = useApi()
-  const { t } = useTranslation()
+  const { t, describe } = useDisplay()
   const [busy, setBusy] = useState(false)
-  const [status, setStatus] = useState<number>()
-  const error =
-    status == null
-      ? ""
-      : status === 409
-        ? t("jobs.conflict")
-        : status === 413
-          ? t("jobs.tooLarge")
-          : status
-            ? t("jobs.failed", { status })
-            : t("jobs.fileError")
+  const [failure, setFailure] = useState<RequestError>()
+  function message({ status, code }: RequestError) {
+    if (!status) return t("jobs.fileError")
+    if (status === 409) return t("jobs.conflict") + " " + (code ?? "")
+    if (status === 413) return t("codes.error.UPLOAD_TOO_LARGE") + " " + (code ?? "")
+    return t("jobs.failed", { status }) + " " + describe("error", code)
+  }
+  const error = failure ? message(failure) : ""
   async function submit(
     path: string,
     prepare?: () => Promise<Schema["Import"] | Schema["Retry"] | Schema["Publish"] | Schema["EvaluationRequest"]>,
   ) {
     setBusy(true)
-    setStatus(undefined)
+    setFailure(undefined)
     try {
       const body = await prepare?.()
       const response = await api(path, {
@@ -30,16 +27,15 @@ export function useSubmit(section: "evaluation" | "ingestion", refresh?: () => v
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify(body),
       })
-      if (!response.ok) throw response
       const { job_id }: Schema["Submitted"] = await response.json()
       const query = section === "evaluation" ? location.hash.split("?")[1] : ""
       const next = "#/" + section + "/" + encodeURIComponent(job_id) + (query ? "?" + query : "")
       if (next === location.hash) refresh?.()
       else location.hash = next
     } catch (reason) {
-      const status = reason instanceof Response ? reason.status : 0
-      setStatus(status)
-      if (status === 409) {
+      const error = RequestError.from(reason)
+      setFailure(error)
+      if (error.status === 409) {
         conflict?.()
         refresh?.()
       }

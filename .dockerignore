@@ -9,6 +9,7 @@
 !frontend/package.json
 !frontend/pnpm-lock.yaml
 !frontend/api.mjs
+!frontend/translations.mjs
 !frontend/tsconfig.json
 !frontend/src/**
 **/__pycache__

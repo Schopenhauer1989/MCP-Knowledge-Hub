@@ -1,3 +1,4 @@
+import { useDisplay } from "./display"
 import { useTranslation } from "react-i18next"
 import { useState } from "react"
 import { z } from "zod"
@@ -11,9 +12,15 @@ const hint = z.object({
   display: z.literal("percentage").optional(),
 })
 
-export const percent = new Intl.NumberFormat("en", { style: "percent", maximumFractionDigits: 2 })
-
-export function Fields({ values, schema }: { values: unknown; schema?: unknown }) {
+export function Fields({
+  values,
+  schema,
+  label,
+}: {
+  values: unknown
+  schema?: unknown
+  label?: (key: string) => string
+}) {
   const { t } = useTranslation()
   const fields = record.safeParse(values).data
   if (!fields) return <span>{t("common.unavailable")}</span>
@@ -26,7 +33,7 @@ export function Fields({ values, schema }: { values: unknown; schema?: unknown }
         const format = parsed?.type && !types.shape[parsed.type].safeParse(value).success ? undefined : parsed
         return (
           <div key={name}>
-            <dt>{format?.label ?? name}</dt>
+            <dt>{format?.label ?? label?.(name) ?? name}</dt>
             <dd>
               <Value value={value} format={format} />
             </dd>
@@ -38,16 +45,16 @@ export function Fields({ values, schema }: { values: unknown; schema?: unknown }
 }
 
 function Value({ value, format }: { value: unknown; format?: z.infer<typeof hint> }) {
-  const { t } = useTranslation()
+  const { t, number, rawPercent } = useDisplay()
   if (value == null || (typeof value === "number" && !Number.isFinite(value))) return <>{t("common.unavailable")}</>
   if (Array.isArray(value)) return <Sequence items={value} />
   if (typeof value === "object") return <ObjectDetails value={value} />
   if (typeof value === "number" && format?.display === "percentage") {
-    return <>{percent.format(value)}</>
+    return <>{rawPercent(value)}</>
   }
   return (
     <>
-      {String(value)}
+      {typeof value === "number" ? number(value) : String(value)}
       {format?.unit && " " + format.unit}
     </>
   )
@@ -65,7 +72,7 @@ function ObjectDetails({ value }: { value: object }) {
 }
 
 function Sequence({ items }: { items: unknown[] }) {
-  const { t } = useTranslation()
+  const { t, number } = useDisplay()
   const [page, setPage] = useState(0)
   const pages = Math.ceil(items.length / 10)
   const start = Math.min(page, pages - 1) * 10
@@ -85,7 +92,7 @@ function Sequence({ items }: { items: unknown[] }) {
             {t("common.previous")}
           </button>
           <span>
-            {start / 10 + 1} / {pages}
+            {number(start / 10 + 1)} / {number(pages)}
           </span>
           <button disabled={start + 10 >= items.length} onClick={() => setPage(start / 10 + 1)}>
             {t("common.next")}

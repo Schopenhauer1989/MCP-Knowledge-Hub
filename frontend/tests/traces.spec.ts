@@ -74,6 +74,7 @@ test("degraded hits stay readable and failed retries cannot show stale evidence"
           ...empty,
           status: "degraded",
           failed_routes: { dense: "TIMEOUT" },
+          warnings: ["rerank: INVALID_SCORES", "plugin: {{name}}", "rerank: FUTURE_WARNING"],
           candidates: [{ chunk_id: chunk, stage_rank: 1, scores: { bm25: 2 }, route_ranks: { bm25: 1 } }],
           context: [evidence],
           tokens_used: 5,
@@ -87,9 +88,21 @@ test("degraded hits stay readable and failed retries cannot show stale evidence"
   const run = page.getByRole("button", { name: "Run search" })
   await run.click()
   await expect(page.getByText(/Degraded.*dense.*TIMEOUT/)).toBeVisible()
+  await expect(page.getByText("rerank: FUTURE_WARNING")).toBeVisible()
+  const language = page.getByRole("complementary").getByRole("combobox")
+  await language.selectOption("zh-CN")
+  await expect(page.getByText(/向量检索.*超时.*重排.*分数无效.*INVALID_SCORES.*plugin: {{name}}/)).toBeVisible()
+  await language.selectOption("ja")
+  await expect(page.getByText(/ベクトル検索.*タイムアウト.*再ランキング.*スコアが無効.*INVALID_SCORES/)).toBeVisible()
+  await language.selectOption("en")
   await expect(page.getByText("match", { exact: true }).last()).toBeVisible()
   await run.click()
   await expect(page.getByRole("alert")).toContainText("Request failed")
+  await expect(page.getByRole("alert")).toContainText(/403.*Access denied.*ACCESS_DENIED/)
+  await language.selectOption("ja")
+  await expect(page.getByRole("alert")).toContainText(/403.*アクセスが拒否.*ACCESS_DENIED/)
+  await language.selectOption("en")
+  expect(attempts).toBe(2)
   await expect(page.getByText("B.txt")).toHaveCount(0)
   await page.getByRole("button", { name: "Retry" }).click()
   await expect(page.getByRole("alert")).toContainText("Execution failed")
@@ -130,10 +143,12 @@ for (const [locale, search, ask, query, run, heading] of [
       filters: {},
       policy: "partial",
     })
-    await expect(page.getByText("结果摘要")).toBeVisible()
+    await expect(page.getByRole("blockquote")).toHaveText("结果摘要")
+    await expect(page.getByRole("textbox")).toHaveValue("概括要点")
     await expect(page.getByRole("heading", { name: new RegExp(heading) })).toBeVisible()
     await language.selectOption("en")
-    await expect(page.getByText("结果摘要")).toBeVisible()
+    await expect(page.getByRole("blockquote")).toHaveText("结果摘要")
+    await expect(page.getByRole("textbox")).toHaveValue("概括要点")
     await expect(page.getByText(/Degraded.*年份/)).toBeVisible()
     await expect(page.getByText("B.txt")).toBeVisible()
     await expect(page.getByRole("link", { name: /agent-root/ })).toHaveAttribute("href", "#/traces/agent-root")
@@ -500,6 +515,7 @@ test("language changes keep drafts, pending searches, results and open Trace evi
   await expect(nav.getByRole("link", { name: "检索实验室" })).toBeVisible()
   await expect(page.getByRole("heading", { name: "候选排名" })).toBeVisible()
   await expect(page).toHaveURL(/#\/traces\/root-search$/)
+  await expect(page.getByText("[0, 5)", { exact: true })).toBeVisible()
   await expect(page.getByText(version, { exact: true })).toBeVisible()
   await expect(page.getByText("match", { exact: true })).toBeVisible()
 })

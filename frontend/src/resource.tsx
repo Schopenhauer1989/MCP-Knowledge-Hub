@@ -1,11 +1,24 @@
 import { createContext, useCallback, useContext, useEffect, useState } from "react"
-import { useTranslation } from "react-i18next"
+import { useDisplay } from "./display"
 import type { components, InterfaceVersion } from "./api"
 
 const version: InterfaceVersion = "1"
 export type Schema = components["schemas"]
 
-export const Connection = createContext<{ workspace: string; disconnect: () => void } | null>(null)
+export class RequestError extends Error {
+  constructor(
+    readonly status: number,
+    readonly code?: string,
+  ) {
+    super(code)
+  }
+
+  static from(reason: unknown) {
+    return reason instanceof RequestError ? reason : new RequestError(0)
+  }
+}
+
+export const Connection = createContext<{ workspace: string; disconnect: (code: string) => void } | null>(null)
 
 export function useApi() {
   const connection = useContext(Connection)
@@ -19,12 +32,12 @@ export function useApi() {
         headers.set("X-Workspace-Id", connection.workspace)
       }
       const response = await fetch("/api/v1" + path, { ...init, headers })
-      if (response.status === 409) {
-        const error = await response
-          .clone()
-          .json()
-          .catch(() => null)
-        if (["WORKSPACE_MISMATCH", "INTERFACE_MISMATCH"].includes(error?.code)) connection?.disconnect()
+      if (!response.ok) {
+        const body = await response.json().catch(() => null)
+        const code = typeof body?.code === "string" ? body.code : undefined
+        if (response.status === 409 && (code === "WORKSPACE_MISMATCH" || code === "INTERFACE_MISMATCH"))
+          connection?.disconnect(code)
+        throw new RequestError(response.status, code)
       }
       return response
     },
@@ -35,7 +48,7 @@ export function useApi() {
 interface Sample<T> {
   path: string
   data?: T
-  error?: number
+  error?: RequestError
   updated?: Date
 }
 
@@ -55,7 +68,6 @@ export function useResource<T>(path: string, interval = 0, terminal?: (data: T) 
         const response = await api(path, {
           signal: controller.signal,
         })
-        if (!response.ok) throw response
         const data = await response.json()
         if (terminal?.(data)) {
           document.removeEventListener("visibilitychange", onVisibility)
@@ -64,7 +76,7 @@ export function useResource<T>(path: string, interval = 0, terminal?: (data: T) 
         if (!controller.signal.aborted) setSample({ path, data, updated: new Date() })
       } catch (reason) {
         if (controller.signal.aborted) return
-        const error = reason instanceof Response ? reason.status : 0
+        const error = RequestError.from(reason)
         setSample((last) => ({ ...(last.path === path ? last : { path }), error }))
       } finally {
         pending = false
@@ -90,18 +102,26 @@ export function useResource<T>(path: string, interval = 0, terminal?: (data: T) 
   return { ...current, retry }
 }
 
+export function RequestMessage({ error, updated }: { error: RequestError; updated?: Date }) {
+  const { t, describe, date } = useDisplay()
+  return (
+    <span>
+      {t("common.requestFailed", {
+        error: error.status || t("common.networkError"),
+        time: updated ? date(updated) : t("common.never"),
+      })}
+      {error.code && " · " + describe("error", error.code)}
+    </span>
+  )
+}
+
 export function Notice({ resource }: { resource: Sample<unknown> & { retry: () => void } }) {
-  const { t, i18n } = useTranslation()
+  const { t } = useDisplay()
   const { error, updated, retry } = resource
   if (error == null) return updated ? null : <p role="status">{t("common.loading")}</p>
   return (
     <div role="alert">
-      <span>
-        {t("common.requestFailed", {
-          error: error || t("common.networkError"),
-          time: updated?.toLocaleString(i18n.language) ?? t("common.never"),
-        })}
-      </span>
+      <RequestMessage error={error} updated={updated} />
       <button onClick={retry}>{t("common.retry")}</button>
     </div>
   )

@@ -1,3 +1,4 @@
+import { useDisplay } from "./display"
 import { useTranslation } from "react-i18next"
 import { Form, FileInput } from "./Form"
 import { finished, useSubmit } from "./jobs"
@@ -109,7 +110,7 @@ export function Ingestion() {
 }
 
 function Batch({ id }: { id: string }) {
-  const { t } = useTranslation()
+  const { t, describe, failure, number } = useDisplay()
   const resource = useResource<Job>("/jobs/" + id, 2000, finished)
   const { data: job } = resource
   const batch = job?.ingestion
@@ -157,9 +158,10 @@ function Batch({ id }: { id: string }) {
               </p>
             )}
             {stale && !job.superseded_by && <p role="alert">{t("ingestion.stale")}</p>}
-            {job.error_code && (
+            {(job.error_code || batch?.error) && (
               <p role="alert">
-                {job.error_code} {batch?.error?.stage} {batch?.error?.safe_message}
+                {job.error_code !== batch?.error?.code && describe("error", job.error_code)}{" "}
+                {batch?.error && failure(batch.error)}
               </p>
             )}
             {progress && (
@@ -167,19 +169,20 @@ function Batch({ id }: { id: string }) {
                 <h3>{t("ingestion.recent")}</h3>
                 <code>{progress.document_id}</code>
                 <div className="ingest-stats">
-                  <span>{t("common.chunkCount", { total: progress.chunks })}</span>
+                  <span>{t("common.chunkCount", { total: number(progress.chunks) })}</span>
                   <span>
-                    {t("ingestion.hits")} {progress.cache_hits}
+                    {t("ingestion.hits")} {number(progress.cache_hits)}
                   </span>
                   <span>
-                    {t("ingestion.encoded")} {progress.encoded}
+                    {t("ingestion.encoded")} {number(progress.encoded)}
                   </span>
                   <span>
-                    {t("ingestion.written")} {progress.written}
+                    {t("ingestion.written")} {number(progress.written)}
                   </span>
                   {progress.status && (
                     <span>
-                      {t(status[progress.status])} {progress.failure_stage}
+                      {t(status[progress.status])} {describe("stage", progress.failure_stage)}{" "}
+                      {describe("skip", progress.reason)}
                     </span>
                   )}
                 </div>
@@ -225,7 +228,7 @@ function Batch({ id }: { id: string }) {
           {batch && (
             <section className="card">
               <h2>
-                {t("common.documents")} · {batch.documents.length}
+                {t("common.documents")} · {number(batch.documents.length)}
               </h2>
               {batch.documents.map((doc) => (
                 <FileRow
@@ -252,7 +255,7 @@ function Batch({ id }: { id: string }) {
 }
 
 function FileRow({ doc, repair, busy }: { doc: Entry; repair?: (file?: File) => void; busy: boolean }) {
-  const { t } = useTranslation()
+  const { t, describe, failure, number } = useDisplay()
   const [file, select] = useState<File>()
   return (
     <article className="job-file">
@@ -263,17 +266,13 @@ function FileRow({ doc, repair, busy }: { doc: Entry; repair?: (file?: File) => 
         </span>
       </div>
       <div className="ingest-stats">
-        <span>{t("ingestion.attempts", { total: doc.attempts ?? 1 })}</span>
-        {doc.reason}
+        <span>{t("ingestion.attempts", { total: number(doc.attempts ?? 1) })}</span>
+        {describe("skip", doc.reason)}
         <a href={"#/traces/" + encodeURIComponent(doc.trace_id)}>
           {t("ingestion.trace")} <ArrowUpRight />
         </a>
       </div>
-      {doc.error && (
-        <p role="alert">
-          {doc.error.stage} · {doc.error.code} · {doc.error.safe_message}
-        </p>
-      )}
+      {doc.error && <p role="alert">{failure(doc.error)}</p>}
       {repair && (
         <div className="repair">
           <label>
@@ -302,8 +301,8 @@ function Publish({ id, busy, error, cancel, publish, refresh }: Preview) {
   const { t } = useTranslation()
   const preview = useResource<Schema["PartialPublication"]>("/ingestions/" + id + "/preview")
   useEffect(() => {
-    if (preview.error === 409) refresh()
-  }, [preview.error, refresh])
+    if (preview.error?.status === 409) refresh()
+  }, [preview.error?.status, refresh])
   const impact = preview.error != null ? undefined : preview.data
   return (
     <Confirmation
@@ -322,7 +321,7 @@ function Publish({ id, busy, error, cancel, publish, refresh }: Preview) {
       <p>
         {t("jobs.id")} {id}
       </p>
-      {preview.error === 409 && <p role="alert">{t("ingestion.previewConflict")}</p>}
+      {preview.error?.status === 409 && <p role="alert">{t("ingestion.previewConflict")}</p>}
       <Notice resource={preview} />
       {impact && (
         <dl>

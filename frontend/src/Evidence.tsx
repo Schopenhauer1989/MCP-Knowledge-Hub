@@ -1,4 +1,4 @@
-import { useTranslation } from "react-i18next"
+import { useDisplay } from "./display"
 import { useState } from "react"
 import { useResource, type Schema } from "./resource"
 
@@ -23,7 +23,7 @@ function matches(item: Schema["ContextItem"], reference: Reference) {
 }
 
 export function Evidence({ reference }: { reference: Reference }) {
-  const { t } = useTranslation()
+  const { t, describe } = useDisplay()
   const { data, error, retry } = useResource<Schema["ContextItem"]>(
     "/evidence/" + encodeURIComponent(reference.evidence_id),
   )
@@ -34,7 +34,8 @@ export function Evidence({ reference }: { reference: Reference }) {
       </p>
       {error != null || (data && !matches(data, reference)) ? (
         <div role="alert">
-          {t("traces.unavailable")} <button onClick={retry}>{t("common.retry")}</button>
+          {t("traces.unavailable")} {describe("error", error?.code)}{" "}
+          <button onClick={retry}>{t("common.retry")}</button>
         </div>
       ) : data ? (
         <>
@@ -54,13 +55,13 @@ export function Evidence({ reference }: { reference: Reference }) {
 }
 
 export function Context({ context }: { context: Schema["ContextProgress"] }) {
-  const { t } = useTranslation()
+  const { t, number } = useDisplay()
   return (
     <section className="card">
       <h2>
-        {t("traces.context")}{" "}
+        {t("codes.stage.context")}{" "}
         <span className="badge">
-          Top-K {context.top_k} · {t("common.tokens", { total: context.max_tokens })}
+          Top-K {number(context.top_k)} · {t("common.tokens", { total: number(context.max_tokens) })}
         </span>
       </h2>
       {!context.hits.length && <p>{t("traces.noEvidence")}</p>}
@@ -72,13 +73,13 @@ export function Context({ context }: { context: Schema["ContextProgress"] }) {
 }
 
 function Group({ hit }: { hit: Schema["ContextHit"] }) {
-  const { t } = useTranslation()
+  const { t, number } = useDisplay()
   const [open, setOpen] = useState(false)
   return (
     <div className="context-group">
       {hit.rank != null && hit.reference ? (
         <button aria-expanded={open} onClick={() => setOpen(!open)}>
-          {t("traces.citation")} #{hit.rank}
+          {t("traces.citation")} #{number(hit.rank)}
         </button>
       ) : (
         <strong>
@@ -91,9 +92,9 @@ function Group({ hit }: { hit: Schema["ContextHit"] }) {
         </strong>
       )}
       <p>
-        {hit.chunk_ids.length > 1 && t("traces.merged", { total: hit.chunk_ids.length }) + " · "}
+        {hit.chunk_ids.length > 1 && t("traces.merged", { total: number(hit.chunk_ids.length) }) + " · "}
         {hit.truncated && t("traces.truncated") + " · "}
-        {t("common.tokens", { total: hit.tokens_used })}
+        {t("common.tokens", { total: number(hit.tokens_used) })}
       </p>
       {hit.chunk_ids.map((id) => (
         <code key={id} title={id}>
