@@ -11,6 +11,7 @@
 | [M4 · 评估与排障](../planning/tasks/M4-evaluation.md) | 5 | 用固定数据集完成一次比较，解释某条正确证据首次在哪个阶段消失。 | [M4-05](tasks/M4-evaluation.md#m4-05) |
 | [M5 · 有界问答](../planning/tasks/M5-agent.md) | 4 | 同一请求验证纯检索、单次生成和有限补查。卸载 Agent 后前两项保留。 | [M5-04](tasks/M5-agent.md#m5-04) |
 | [M6 · 分发与发布验收](../planning/tasks/M6-release.md) | 9 | 干净安装后，通过七个页面和两种 MCP 传输完成试用，再由维护者审核发布。 | [M6-09](tasks/M6-release.md#m6-09) |
+| [M7 · 用户引导与国际化](tasks/M7-onboarding-i18n.md) | 6 | 按任一语言指南建库，重启后回读原文，在离线 Dashboard 切换三语并核实同一条引用。 | [M7-06](tasks/M7-onboarding-i18n.md#m7-06) |
 
 ## 状态约定
 

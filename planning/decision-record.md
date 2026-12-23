@@ -1,4 +1,4 @@
-# 决策记录 · R01–R57
+# 决策记录
 
 以下是按最终意图整理的实施摘要。看同一主题时优先采用后续明确修订。每项链接到负责验证该决定的任务，任务状态与设计确认状态分别维护。
 
@@ -357,3 +357,23 @@
 **规格交付**　模块规格、里程碑、任务依赖、验收与决策索引可以相互查找。
 
 [16 · 开发路线与首次试用](../docs/16-development-roadmap.md) · [M6-09](tasks/M6-release.md#m6-09)
+
+## 用户引导与国际化
+
+### R58
+
+**首次使用**　三语 README 面向个人知识库用户，分别引导命令行检索和完整界面体验。
+
+[阶段规格](../.scratch/m7-onboarding-i18n/spec.md) · [M7-04](tasks/M7-onboarding-i18n.md#m7-04)、[M7-05](tasks/M7-onboarding-i18n.md#m7-05)、[M7-06](tasks/M7-onboarding-i18n.md#m7-06)
+
+### R59
+
+**界面语言**　Dashboard 默认英文，支持即时切换简体中文与日文，离线保留语言选择。
+
+[阶段规格](../.scratch/m7-onboarding-i18n/spec.md) · [M7-01](tasks/M7-onboarding-i18n.md#m7-01)、[M7-02](tasks/M7-onboarding-i18n.md#m7-02)、[M7-03](tasks/M7-onboarding-i18n.md#m7-03)、[M7-06](tasks/M7-onboarding-i18n.md#m7-06)
+
+### R60
+
+**证据与本地化**　内置提示按稳定代码翻译，保留原始证据、诊断标识和插件历史语义。
+
+[阶段规格](../.scratch/m7-onboarding-i18n/spec.md) · [M7-03](tasks/M7-onboarding-i18n.md#m7-03)、[M7-05](tasks/M7-onboarding-i18n.md#m7-05)、[M7-06](tasks/M7-onboarding-i18n.md#m7-06)

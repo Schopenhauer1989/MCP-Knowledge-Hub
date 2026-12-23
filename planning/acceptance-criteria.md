@@ -23,6 +23,8 @@
 | AC17 · 界面复盘 | 在浏览器从退化案例进入 Trace，再打开原文。切入终态和后台页 | 七页均可访问，排名与原文相符，终态轮询停止，类型生成无漂移 | [M6-04](tasks/M6-release.md#m6-04)、[M6-05](tasks/M6-release.md#m6-05) |
 | AC18 · 发行物 | 仓库外安装 wheel，移除 Node，复测 Docker 持久卷和诊断导出 | 页面静态资源齐全，重建后数据在，导出不含哨兵且无自动上传 | [M6-06](tasks/M6-release.md#m6-06)、[M6-07](tasks/M6-release.md#m6-07) |
 | AC19 · 发行审核 | 按 [R30](decision-record.md#r30) 对两套配置、两种传输分别验证有无指南，核对 Live 与 CI 报告 | 四格逐项有版本与结果，未测不标支持，维护者决定是否公开 | [M6-08](tasks/M6-release.md#m6-08)、[M6-09](tasks/M6-release.md#m6-09) |
+| AC20 · 三语上手 | 分别按三份 README 跑样例，导入同语言资料，重启后对照截图复查 | 文档链接与命令可用，读者能定位个人库和同版原文 | [M7-04](tasks/M7-onboarding-i18n.md#m7-04)、[M7-05](tasks/M7-onboarding-i18n.md#m7-05)、[M7-06](tasks/M7-onboarding-i18n.md#m7-06) |
+| AC21 · 离线界面 | 断网打开安装包中的七页，在检索、追踪与错误状态下切换三语并刷新 | 默认英文，切换保留操作状态，刷新保留语言，引用与诊断标识不变 | [M7-01](tasks/M7-onboarding-i18n.md#m7-01)、[M7-02](tasks/M7-onboarding-i18n.md#m7-02)、[M7-03](tasks/M7-onboarding-i18n.md#m7-03)、[M7-06](tasks/M7-onboarding-i18n.md#m7-06) |
 
 ## 客户端验收记录
 

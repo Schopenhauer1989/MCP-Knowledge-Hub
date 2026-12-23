@@ -27,6 +27,11 @@
 | 15 | [M6-07](tasks/M6-release.md#m6-07) |
 | 16 | [M6-08](tasks/M6-release.md#m6-08) |
 | 17 | [M6-09](tasks/M6-release.md#m6-09) |
+| 18 | [M7-01](tasks/M7-onboarding-i18n.md#m7-01)、[M7-04](tasks/M7-onboarding-i18n.md#m7-04) |
+| 19 | [M7-02](tasks/M7-onboarding-i18n.md#m7-02) |
+| 20 | [M7-03](tasks/M7-onboarding-i18n.md#m7-03) |
+| 21 | [M7-05](tasks/M7-onboarding-i18n.md#m7-05) |
+| 22 | [M7-06](tasks/M7-onboarding-i18n.md#m7-06) |
 
 ## 按直接前置查找
 
@@ -76,6 +81,12 @@
 | [M6-06](tasks/M6-release.md#m6-06) | 制作样例及本地诊断 | [M2-07](tasks/M2-hybrid-mcp.md#m2-07)、[M4-05](tasks/M4-evaluation.md#m4-05) | [M6-07](tasks/M6-release.md#m6-07) |
 | [M6-07](tasks/M6-release.md#m6-07) | 打包与干净安装 | [M6-05](tasks/M6-release.md#m6-05)、[M6-06](tasks/M6-release.md#m6-06) | [M6-08](tasks/M6-release.md#m6-08) |
 | [M6-08](tasks/M6-release.md#m6-08) | 独立导航指南与客户端矩阵 | [M6-07](tasks/M6-release.md#m6-07) | [M6-09](tasks/M6-release.md#m6-09) |
-| [M6-09](tasks/M6-release.md#m6-09) | 发布候选回归与人工交付 | [M6-08](tasks/M6-release.md#m6-08)、[M3-05](tasks/M3-reliability.md#m3-05) | 无 |
+| [M6-09](tasks/M6-release.md#m6-09) | 发布候选回归与人工交付 | [M6-08](tasks/M6-release.md#m6-08)、[M3-05](tasks/M3-reliability.md#m3-05) | [M7-01](tasks/M7-onboarding-i18n.md#m7-01)、[M7-04](tasks/M7-onboarding-i18n.md#m7-04) |
+| [M7-01](tasks/M7-onboarding-i18n.md#m7-01) | 切换并记住 Dashboard 语言 | [M6-09](tasks/M6-release.md#m6-09) | [M7-02](tasks/M7-onboarding-i18n.md#m7-02) |
+| [M7-02](tasks/M7-onboarding-i18n.md#m7-02) | 完成七页与公共组件的三语适配 | [M7-01](tasks/M7-onboarding-i18n.md#m7-01) | [M7-03](tasks/M7-onboarding-i18n.md#m7-03) |
+| [M7-03](tasks/M7-onboarding-i18n.md#m7-03) | 本地化诊断与数值并检查翻译完整性 | [M7-02](tasks/M7-onboarding-i18n.md#m7-02) | [M7-05](tasks/M7-onboarding-i18n.md#m7-05) |
+| [M7-04](tasks/M7-onboarding-i18n.md#m7-04) | 编写三语 README 与可复现示例 | [M6-09](tasks/M6-release.md#m6-09) | [M7-05](tasks/M7-onboarding-i18n.md#m7-05) |
+| [M7-05](tasks/M7-onboarding-i18n.md#m7-05) | 补齐实机截图并整理开发者入口 | [M7-03](tasks/M7-onboarding-i18n.md#m7-03)、[M7-04](tasks/M7-onboarding-i18n.md#m7-04) | [M7-06](tasks/M7-onboarding-i18n.md#m7-06) |
+| [M7-06](tasks/M7-onboarding-i18n.md#m7-06) | 联验三语引导和离线安装包 | [M7-05](tasks/M7-onboarding-i18n.md#m7-05) | 无 |
 
 [任务表](tasks.csv) · [里程碑](milestones.md) · [开发首页](../README.md)

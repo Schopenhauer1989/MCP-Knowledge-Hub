@@ -180,4 +180,4 @@
 
 **决策**　[R47](../decision-record.md#r47)、[R51](../decision-record.md#r51)、[R53](../decision-record.md#r53)、[R54](../decision-record.md#r54)、[R56](../decision-record.md#r56)、[R57](../decision-record.md#r57)
 
-**直接后续**　无
+**直接后续**　[M7-01](M7-onboarding-i18n.md#m7-01)、[M7-04](M7-onboarding-i18n.md#m7-04)

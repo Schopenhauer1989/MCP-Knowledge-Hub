@@ -105,3 +105,13 @@ R56,用户反馈,GitHub 上提供可复现样例与自愿反馈模板，脱敏�
 R56,用户反馈,GitHub 上提供可复现样例与自愿反馈模板，脱敏诊断由用户决定分享,docs/14-deployment.md,M6-06,planning/tasks/M6-release.md#m6-06,断网且模型已缓存可运行，未缓存显示准备方法，导出不含秘密或原文
 R56,用户反馈,GitHub 上提供可复现样例与自愿反馈模板，脱敏诊断由用户决定分享,docs/14-deployment.md,M6-09,planning/tasks/M6-release.md#m6-09,阻断项无失败，未做真实验证的功能不能宣称已支持，不自动发布或上传诊断
 R57,规格交付,模块规格、里程碑、任务依赖、验收与决策索引可以相互查找,docs/16-development-roadmap.md,M6-09,planning/tasks/M6-release.md#m6-09,阻断项无失败，未做真实验证的功能不能宣称已支持，不自动发布或上传诊断
+R58,首次使用,三语 README 面向个人知识库用户，分别引导命令行检索和完整界面体验,.scratch/m7-onboarding-i18n/spec.md,M7-04,planning/tasks/M7-onboarding-i18n.md#m7-04,逐语言复现示例并重启复查个人库
+R58,首次使用,三语 README 面向个人知识库用户，分别引导命令行检索和完整界面体验,.scratch/m7-onboarding-i18n/spec.md,M7-05,planning/tasks/M7-onboarding-i18n.md#m7-05,三语图片与界面一致，开发入口及原有引用可达
+R58,首次使用,三语 README 面向个人知识库用户，分别引导命令行检索和完整界面体验,.scratch/m7-onboarding-i18n/spec.md,M7-06,planning/tasks/M7-onboarding-i18n.md#m7-06,断网可访问七页并切换语言，重启后个人库可回读
+R59,界面语言,Dashboard 默认英文，支持即时切换简体中文与日文，离线保留语言选择,.scratch/m7-onboarding-i18n/spec.md,M7-01,planning/tasks/M7-onboarding-i18n.md#m7-01,无偏好时始终英文，切换不丢失输入和任务
+R59,界面语言,Dashboard 默认英文，支持即时切换简体中文与日文，离线保留语言选择,.scratch/m7-onboarding-i18n/spec.md,M7-02,planning/tasks/M7-onboarding-i18n.md#m7-02,三语页面可用，切换后已显示的反馈同步更新
+R59,界面语言,Dashboard 默认英文，支持即时切换简体中文与日文，离线保留语言选择,.scratch/m7-onboarding-i18n/spec.md,M7-03,planning/tasks/M7-onboarding-i18n.md#m7-03,缺键或参数不一致可检出，已知提示可读，原始数据不变
+R59,界面语言,Dashboard 默认英文，支持即时切换简体中文与日文，离线保留语言选择,.scratch/m7-onboarding-i18n/spec.md,M7-06,planning/tasks/M7-onboarding-i18n.md#m7-06,断网可访问七页并切换语言，重启后个人库可回读
+R60,证据与本地化,内置提示按稳定代码翻译，保留原始证据、诊断标识和插件历史语义,.scratch/m7-onboarding-i18n/spec.md,M7-03,planning/tasks/M7-onboarding-i18n.md#m7-03,缺键或参数不一致可检出，已知提示可读，原始数据不变
+R60,证据与本地化,内置提示按稳定代码翻译，保留原始证据、诊断标识和插件历史语义,.scratch/m7-onboarding-i18n/spec.md,M7-05,planning/tasks/M7-onboarding-i18n.md#m7-05,三语图片与界面一致，开发入口及原有引用可达
+R60,证据与本地化,内置提示按稳定代码翻译，保留原始证据、诊断标识和插件历史语义,.scratch/m7-onboarding-i18n/spec.md,M7-06,planning/tasks/M7-onboarding-i18n.md#m7-06,断网可访问七页并切换语言，重启后个人库可回读
