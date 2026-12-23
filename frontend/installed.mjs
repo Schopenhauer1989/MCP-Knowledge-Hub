@@ -44,7 +44,7 @@ try {
       await expect(nav).toHaveText(pages)
       await expect(page.locator("h1")).toHaveText(pages[index])
     }
-    await page.waitForLoadState("networkidle")
+    await expect(page.getByRole("status")).toHaveCount(0)
   }
   await expect(page.locator("nav svg").first()).toBeVisible()
   await page.reload()
@@ -54,16 +54,17 @@ try {
 
   await language.selectOption("en")
   await page.getByRole("link", { name: "Knowledge Base" }).click()
-  await page.waitForLoadState("networkidle")
+  const guide = page.getByRole("button", { name: /guide\.md/ })
+  await expect(guide).toBeVisible()
   await page.locator("main header select").selectOption("demo")
-  await page.getByRole("button", { name: /guide\.md/ }).click()
+  await guide.click()
   const version = await page
     .locator("article dl div")
     .filter({ has: page.getByText("Version", { exact: true }) })
     .locator("dd")
     .innerText()
   assert.match(version, /^[a-f0-9]{64}$/)
-  await page.waitForLoadState("networkidle")
+  await expect(page.getByRole("status")).toHaveCount(0)
 
   await page.getByRole("link", { name: "Playground" }).click()
   await page.locator('select[name="collection"]').selectOption("demo")
