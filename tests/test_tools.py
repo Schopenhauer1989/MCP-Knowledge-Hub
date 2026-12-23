@@ -803,7 +803,17 @@ def test_changed_verification_inputs_cannot_reuse_or_publish(prepared_checks, ch
     else:
         with (hooks / change).open("a") as stream:
             stream.write("\n")
-    assert run("record.sh", **env).returncode != 0
+    refused = run("record.sh", **env)
+    assert refused.returncode != 0
+    category = {
+        "report.md": "report",
+        "observations.md": "observations",
+        "check.sh": "scripts",
+        "env": "environment",
+        "checks": "scripts",
+    }[change]
+    assert "Cannot reuse" in refused.stderr and category in refused.stderr
+    assert "MKH_TEST_ENV" not in refused.stderr and "different" not in refused.stderr
     assert git("rev-parse", "HEAD") == head
     result = run("check.sh", **env)
     assert result.returncode == 0 and "unstructured" in result.stderr
@@ -1099,12 +1109,29 @@ def test_milestone_receipt_invalidated_by_changed_review_inputs(
 
     assert "unstructured" in check()
     assert "unstructured" not in check()
-    manual.write_text("second")
-    assert "unstructured" in check()
-    monkeypatch.setenv("MKH_TEST_ENV", "changed")
-    assert "unstructured" in check()
+    manual.write_text("private-observation")
+    result = check()
+    assert (
+        "unstructured" in result
+        and "Cannot reuse" in result
+        and "observations" in result
+    )
+    assert "private-observation" not in result
+    monkeypatch.setenv("MKH_TEST_ENV", "private-value")
+    result = check()
+    assert "unstructured" in result and "environment" in result
+    assert "MKH_TEST_ENV" not in result and "private-value" not in result
+    assert b"private-value" not in (tmp_path / ".git/verified-M0").read_bytes()
     git("commit", "--allow-empty", "-m", "change")
-    assert "unstructured" in check()
+    result = check()
+    assert "unstructured" in result and "commit" in result
+    (tmp_path / ".git/verified-M0").write_bytes(b'{"private-value":1}\ncorrupt')
+    result = check()
+    assert (
+        "unstructured" in result
+        and "Cannot reuse" in result
+        and "private-value" not in result
+    )
     extra = run_tool(
         tmp_path,
         "progress",

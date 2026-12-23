@@ -29,7 +29,7 @@ def atomic_write(path: Path, content: bytes) -> None:
         Path(stream.name).replace(path)
 
 
-def environment(root: Path, targets: list[str], *, portable: bool) -> list[object]:
+def environment(root: Path, targets: list[str], *, portable: bool) -> dict[str, str]:
     env = {k: v for k, v in os.environ.items() if k not in {"_", "SHLVL", "OLDPWD"}}
     prefix = sys.prefix
     if portable:
@@ -49,17 +49,24 @@ def environment(root: Path, targets: list[str], *, portable: bool) -> list[objec
         for model in MODELS.values():
             if model.required(model.cache_path()):
                 raise ValueError(f"invalid offline model cache: {model.key}")
-    return [
-        check_targets(targets),
-        env,
-        platform.platform(),
-        prefix,
-        os.path.realpath(sys.executable),
-        sys.version,
-        versions(root),
-        subprocess.check_output(["uv", "--version"], text=True),
-        subprocess.check_output(["make", "--version"], text=True),
-    ]
+    return {
+        "targets": fingerprint(check_targets(targets)),
+        "environment": fingerprint(env),
+        "interpreter": fingerprint(
+            [platform.platform(), prefix, os.path.realpath(sys.executable), sys.version]
+        ),
+        "dependencies": fingerprint(versions(root)),
+        "tools": fingerprint(
+            [
+                subprocess.check_output([command, "--version"], text=True)
+                for command in ("uv", "make")
+            ]
+        ),
+    }
+
+
+def fingerprint(value: object) -> str:
+    return hashlib.sha256(json.dumps(value, sort_keys=True).encode()).hexdigest()
 
 
 def relative_env_path(entry: str, root: Path) -> str:
@@ -70,14 +77,48 @@ def relative_env_path(entry: str, root: Path) -> str:
 
 def milestone_inputs(
     root: Path, task: str, checks: list[str], notes: str, *, portable: bool = True
-) -> str:
+) -> dict[str, str]:
     packages = sorted((dist.name, dist.version) for dist in metadata.distributions())
-    inputs = [task, notes, packages, environment(root, checks, portable=portable)]
-    return hashlib.sha256(json.dumps(inputs, sort_keys=True).encode()).hexdigest()
+    return {
+        **environment(root, checks, portable=portable),
+        "task": fingerprint(task),
+        "observations": fingerprint(notes),
+        "packages": fingerprint(packages),
+    }
 
 
-def seal(head: str, inputs: str, report: bytes) -> bytes:
-    return hashlib.sha256(head.encode() + inputs.encode() + report).digest()
+def seal(head: str, inputs: dict[str, str], report: bytes) -> bytes:
+    fields = {
+        **inputs,
+        "commit": fingerprint(head),
+        "report": hashlib.sha256(report).hexdigest(),
+    }
+    binding = hashlib.sha256(
+        head.encode() + fingerprint(inputs).encode() + report
+    ).hexdigest()
+    return json.dumps({**fields, "binding": binding}, sort_keys=True).encode() + b"\n"
+
+
+def matches(stamp: bytes, head: str, inputs: dict[str, str], report: bytes) -> bool:
+    expected = seal(head, inputs, report)
+    if stamp == expected:
+        return True
+    try:
+        saved = json.loads(stamp)
+    except (ValueError, RecursionError):
+        saved = None
+    current = json.loads(expected)
+    reason = "missing or incompatible receipt"
+    if isinstance(saved, dict) and saved.keys() == current.keys():
+        changed = [
+            key
+            for key, value in current.items()
+            if key != "binding" and saved[key] != value
+        ]
+        if changed:
+            reason = "changed " + ", ".join(changed)
+    print(f"Cannot reuse verification: {reason}", file=sys.stderr)
+    return False
 
 
 def verify_milestone(
@@ -92,21 +133,26 @@ def verify_milestone(
         saved = receipt.read_bytes()
     except FileNotFoundError:
         saved = b""
-    stamp, report = saved[:32], saved[32:]
-    if stamp == seal(head, inputs, report) and verified_heads(report.decode()) == [
-        head
-    ]:
+        print("Cannot reuse verification: no prior receipt", file=sys.stderr)
+    stamp, sep, report = saved.partition(b"\n")
+    if (
+        saved
+        and matches(stamp + sep, head, inputs, report)
+        and verified_heads(report.decode()) == [head]
+    ):
         print(f"Reused milestone checks for {head}", file=sys.stderr)
         return report.decode()
     draft = verify_observations(root, task, checks=checks, observations=notes)
     if clean_head(root) != head:
         raise ValueError("HEAD changed during milestone verification")
-    if milestone_inputs(root, task, checks, notes) == inputs:
+    after = milestone_inputs(root, task, checks, notes)
+    if after == inputs:
         data = draft.encode()
         atomic_write(receipt, seal(head, inputs, data) + data)
     else:
         print(
-            "Verification environment changed, results will not be reused",
+            "Verification inputs changed during checks: "
+            + ", ".join(k for k in inputs if inputs[k] != after),
             file=sys.stderr,
         )
     return draft
@@ -136,31 +182,36 @@ class PreparedCheck:
         key = hashlib.sha256(os.fsencode(self.report)).hexdigest()
         return directory / f"verified-{key}"
 
-    def inputs(self) -> str:
-        context = (
+    def inputs(self) -> dict[str, str]:
+        inputs = (
             milestone_inputs(
                 self.root, self.task, self.targets, self.milestone_notes, portable=False
             )
             if self.milestone_notes is not None
             else environment(self.root, self.targets, portable=False)
         )
-        inputs = [self.task, str(self.root), context]
-        digest = hashlib.sha256(json.dumps(inputs, sort_keys=True).encode())
-        for path in (
-            self.manual,
-            self.report.with_name("check.sh"),
-            self.report.with_name("record.sh"),
-        ):
-            digest.update(hashlib.sha256(path.read_bytes()).digest())
-        return digest.hexdigest()
+        return {
+            **inputs,
+            "checkout": fingerprint([self.task, str(self.root)]),
+            "manual observations": hashlib.sha256(self.manual.read_bytes()).hexdigest(),
+            "scripts": fingerprint(
+                [
+                    hashlib.sha256(self.report.with_name(name).read_bytes()).hexdigest()
+                    for name in ("check.sh", "record.sh")
+                ]
+            ),
+        }
 
-    def trusted(self, head: str, inputs: str) -> bytes | None:
+    def trusted(self, head: str, inputs: dict[str, str]) -> bytes | None:
         try:
             report = self.report.read_bytes()
             receipt = self.receipt.read_bytes()
         except FileNotFoundError:
+            print(
+                "Cannot reuse verification: missing report or receipt", file=sys.stderr
+            )
             return None
-        if receipt == seal(head, inputs, report):
+        if matches(receipt, head, inputs, report):
             return report
         return None
 

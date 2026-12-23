@@ -75,7 +75,7 @@ Prepare [cached models](../14-deployment.md#本地向量模型) and locked depen
 
 For local delivery with an outer worktree, include the destination tip in the integration checkout and review the combined result first. Add `--prepare DIR` to the milestone acceptance command and pass its handoff to [the same finish command](#record-acceptance) from the destination checkout. A changed implementation requires a new review and preparation. The second check accepts only the single evidence commit on the reviewed version. After delivery, run `make docs` in the destination if its local handbook exists, then confirm the version with `M3 summary`.
 
-A successful check or preview can be reused across worktrees of the same repository. The commit, observations, targets, dependency versions, tools and environment must match. Changed inputs trigger another run. Both commands check the tracker and local model cache.
+A successful check or preview can be reused across worktrees of the same repository. The commit, observations, targets, dependency versions, tools and environment must match. On a miss, stderr names the changed input categories or reports a missing or incompatible receipt. Values stay private. Changed inputs trigger another run. Both commands check the tracker and local model cache.
 
 Check timings, slow tests, skip categories and available temporary space in the report. The actual temporary path stays on the console. For a failed Make target or invalid JUnit, inspect the last local summary at `$(git rev-parse --absolute-git-dir)/last-check-failure.json` in the checkout that ran the checks. It omits test output and exception text.
 
