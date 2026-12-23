@@ -79,6 +79,8 @@ A successful check or preview can be reused across worktrees of the same reposit
 
 Check timings, slow tests, skip categories and available temporary space in the report. The actual temporary path stays on the console. For a failed Make target or invalid JUnit, inspect the last local summary at `$(git rev-parse --absolute-git-dir)/last-check-failure.json` in the checkout that ran the checks. It omits test output and exception text.
 
+For a pytest failure inspect `$(git rev-parse --absolute-git-dir)/test-failures/` before removing that worktree. The hook retains the last 20 failures across successful retries, including bounded stage summaries from the test's temporary Trace stores when available. Model flags indicate default cache file presence only. Custom stage names, test parameters and exception text are omitted.
+
 Use `M3 summary` to inspect accepted versions. Each record covers its own verified commit. Consult the [acceptance matrix](../../planning/acceptance-criteria.md) separately for release requirements and unverified Live services.
 
 ## Wayfinding

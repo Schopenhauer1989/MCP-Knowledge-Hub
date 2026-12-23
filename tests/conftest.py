@@ -103,6 +103,21 @@ def pytest_runtest_makereport(item: pytest.Item):
                     f"{item.nodeid}: required {label} skipped: {report.longrepr}"
                 )
                 break
+    if report.failed:
+        try:
+            from tests.failure_evidence import save_failure
+
+            save_failure(
+                item.config.rootpath,
+                getattr(item, "funcargs", {}).get("tmp_path"),
+                item.name,
+                report.when,
+                item.get_closest_marker("local_model") is not None,
+            )
+        except Exception:
+            report.sections.append(
+                ("Failure diagnostics", "Local failure snapshot unavailable")
+            )
     return report
 
 
