@@ -1,5 +1,3 @@
-import type { Page } from "@playwright/test"
-
-export function sidebarLanguage(page: Page) {
+export function sidebarLanguage(page) {
   return page.getByRole("complementary").getByRole("combobox", { name: /^(Language|语言|言語)$/ })
 }

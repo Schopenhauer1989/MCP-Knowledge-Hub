@@ -396,19 +396,20 @@ test("each language supports navigation, import validation and search through to
   test.setTimeout(60_000)
   const [doc] = await upload(page, api, { "guide.txt": "hello" })
   const nav = page.getByRole("navigation")
-  for (const { locale, pages, target, upload, query, run, citation } of dashboard) {
+  for (const [locale, { pages, target, upload, query, run, citation }] of Object.entries(dashboard)) {
     await sidebarLanguage(page).selectOption(locale)
-    await expect(nav.getByRole("link")).toHaveText(pages)
-    for (const name of pages) {
+    const titles = Object.values(pages)
+    await expect(nav.getByRole("link")).toHaveText(titles)
+    for (const name of titles) {
       await nav.getByRole("link", { name, exact: true }).click()
       await expect(page.getByRole("heading", { level: 1 })).toHaveText(name)
-      if (name === pages[1]) {
+      if (name === pages.documents) {
         await page.getByRole("button", { name: upload }).click()
         await expect(page.getByLabel(target)).toBeFocused()
         await expect(page.getByRole("alert")).toBeVisible()
       }
     }
-    await nav.getByRole("link", { name: pages[3] }).click()
+    await nav.getByRole("link", { name: pages.playground, exact: true }).click()
     await page.getByLabel(query).fill("hello")
     await page.getByRole("button", { name: run }).click()
     await page.getByRole("main").getByRole("link").click()

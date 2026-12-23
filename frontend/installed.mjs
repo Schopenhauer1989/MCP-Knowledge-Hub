@@ -2,8 +2,10 @@ import assert from "node:assert/strict"
 import process from "node:process"
 import { chromium, expect } from "@playwright/test"
 import dashboard from "./tests/dashboard.json" with { type: "json" }
+import { sidebarLanguage } from "./tests/language.js"
 
-const japanese = dashboard.find(({ locale }) => locale === "ja")
+const { en: english, ja: japanese } = dashboard
+const languages = Object.entries(dashboard)
 const url = process.argv[2]
 const browser = await chromium.launch()
 try {
@@ -33,27 +35,31 @@ try {
   assert.equal(foreign.status(), 403)
   assert.equal((await foreign.json()).code, "INVALID_ORIGIN")
   assert.equal((await page.goto(url)).status(), 200)
-  const language = page.getByRole("complementary").getByRole("combobox")
-  const nav = page.getByRole("navigation").getByRole("link")
+  const language = sidebarLanguage(page)
+  const nav = page.getByRole("navigation")
+  const openPage = (name) => nav.getByRole("link", { name, exact: true }).click()
   await expect(language).toHaveValue("en")
-  await expect(page.locator("h1")).toHaveText("Overview")
-  for (const index of dashboard[0].pages.keys()) {
-    await nav.nth(index).click()
-    for (const { locale, pages } of dashboard) {
+  await expect(page.locator("h1")).toHaveText(english.pages.overview)
+  for (const [id, name] of Object.entries(english.pages)) {
+    await language.selectOption("en")
+    await openPage(name)
+    for (const [locale, { pages }] of languages) {
       await language.selectOption(locale)
-      await expect(nav).toHaveText(pages)
-      await expect(page.locator("h1")).toHaveText(pages[index])
+      await expect(nav.getByRole("link")).toHaveText(Object.values(pages))
+      await expect(page.locator("h1")).toHaveText(pages[id])
     }
     await expect(page.getByRole("status")).toHaveCount(0)
   }
   await expect(page.locator("nav svg").first()).toBeVisible()
+  await language.selectOption("ja")
+  await openPage(japanese.pages.evaluation)
   await page.reload()
   await expect(language).toHaveValue("ja")
-  await expect(page.locator("h1")).toHaveText("評価")
+  await expect(page.locator("h1")).toHaveText(japanese.pages.evaluation)
   await page.waitForLoadState("networkidle")
 
   await language.selectOption("en")
-  await page.getByRole("link", { name: "Knowledge Base" }).click()
+  await openPage(english.pages.documents)
   const guide = page.getByRole("button", { name: /guide\.md/ })
   await expect(guide).toBeVisible()
   await page.locator("main header select").selectOption("demo")
@@ -66,10 +72,10 @@ try {
   assert.match(version, /^[a-f0-9]{64}$/)
   await expect(page.getByRole("status")).toHaveCount(0)
 
-  await page.getByRole("link", { name: "Playground" }).click()
+  await openPage(english.pages.playground)
   await page.locator('select[name="collection"]').selectOption("demo")
   const query = "超时重试次数"
-  await page.getByLabel("Query").fill(query)
+  await page.getByLabel(english.query).fill(query)
   await language.selectOption("ja")
   await expect(page.getByLabel(japanese.query)).toHaveValue(query)
   let searches = 0
@@ -80,7 +86,7 @@ try {
     await route.continue()
   })
   await page.getByRole("button", { name: japanese.run }).click()
-  for (const { locale, searching } of dashboard) {
+  for (const [locale, { searching }] of languages) {
     await language.selectOption(locale)
     await expect(page.getByRole("button", { name: searching })).toBeDisabled()
   }
@@ -91,16 +97,17 @@ try {
   const quote = page.getByRole("blockquote").first()
   await expect(quote).toContainText("演示服务发生超时时最多重试两次。")
   const passage = await quote.innerText()
-  for (const { locale, query: label } of dashboard) {
+  for (const [locale, { query: label }] of languages) {
     await language.selectOption(locale)
     await expect(page.getByLabel(label)).toHaveValue(query)
     await expect(link).toHaveAttribute("href", href)
     await expect(quote).toHaveText(passage)
   }
+  await language.selectOption("ja")
   assert.equal(searches, 1)
   await link.click()
   await page.getByRole("button", { name: japanese.citation, exact: true }).click()
-  for (const { locale, citation, detail } of dashboard) {
+  for (const [locale, { citation, detail }] of languages) {
     await language.selectOption(locale)
     await expect(page.locator("h1")).toHaveText(detail)
     await expect(page.locator("main header code")).toHaveText(href.split("/").at(-1))
@@ -111,7 +118,7 @@ try {
     await expect(page.getByText("[19, 49)", { exact: true })).toBeVisible()
   }
   await page.goto(url + "/#/traces/missing")
-  for (const { locale, missing } of dashboard) {
+  for (const [locale, { missing }] of languages) {
     await language.selectOption(locale)
     await expect(page.getByRole("alert")).toContainText(missing)
     await expect(page.getByRole("alert")).toContainText("TRACE_NOT_FOUND")
