@@ -1,4 +1,6 @@
 import "@fontsource-variable/inter"
+import { languages } from "./i18n"
+import { useTranslation } from "react-i18next"
 import { Evaluation } from "./Evaluation"
 import { Documents } from "./Documents"
 import { Ingestion } from "./Ingestion"
@@ -10,6 +12,7 @@ import { useMemo, useEffect, useState } from "react"
 import { createRoot } from "react-dom/client"
 import {
   ChartNoAxesCombined,
+  Languages,
   Library,
   Import,
   Boxes,
@@ -24,16 +27,37 @@ import { Components } from "./Components"
 import { Connection, Notice, useResource, type Schema } from "./resource"
 
 const routes = [
-  { path: "overview", label: "Overview", icon: LayoutDashboard, page: Overview },
-  { path: "documents", label: "Knowledge Base", icon: Library, page: Documents },
-  { path: "ingestion", label: "Ingestion", icon: Import, page: Ingestion },
-  { path: "playground", label: "Playground", icon: Search, page: Playground },
-  { path: "traces", label: "Traces", icon: Activity, page: Traces },
-  { path: "components", label: "Components", icon: Boxes, page: Components },
-  { path: "evaluation", label: "Evaluation", icon: ChartNoAxesCombined, page: Evaluation },
+  { path: "overview", icon: LayoutDashboard, page: Overview },
+  { path: "documents", icon: Library, page: Documents },
+  { path: "ingestion", icon: Import, page: Ingestion },
+  { path: "playground", icon: Search, page: Playground },
+  { path: "traces", icon: Activity, page: Traces },
+  { path: "components", icon: Boxes, page: Components },
+  { path: "evaluation", icon: ChartNoAxesCombined, page: Evaluation },
 ]
 
+function LanguageSelector() {
+  const { t, i18n } = useTranslation()
+  return (
+    <label className="language">
+      <Languages />
+      <select
+        aria-label={t("common.language")}
+        value={i18n.language}
+        onChange={(event) => void i18n.changeLanguage(event.target.value)}
+      >
+        {Object.entries(languages).map(([code, name]) => (
+          <option key={code} lang={code} value={code}>
+            {name}
+          </option>
+        ))}
+      </select>
+    </label>
+  )
+}
+
 function Dashboard() {
+  const { t } = useTranslation()
   const session = useResource<Schema["Session"]>("/session")
   const [disconnected, disconnect] = useState(false)
   const connection = useMemo(
@@ -46,8 +70,8 @@ function Dashboard() {
     window.addEventListener("hashchange", navigate)
     return () => window.removeEventListener("hashchange", navigate)
   }, [])
-  if (disconnected || session.error === 409) return <div role="alert">工作区或接口版本已改变，请刷新页面重新连接。</div>
-  if (!connection) return <Notice resource={session} />
+  const reconnect = disconnected || session.error === 409
+  const connected = connection && !reconnect
   const [, section, id] = hash.split("/")
   const path = section || "overview"
   const route = routes.find((entry) => entry.path === path)
@@ -57,24 +81,41 @@ function Dashboard() {
         <div className="brand">
           <Layers /> Knowledge Hub
         </div>
-        <nav>
-          {routes.map(({ path: name, label, icon: Icon }) => (
-            <a key={name} href={"#/" + name} aria-current={name === path ? "page" : undefined}>
-              <Icon />
-              {label}
-            </a>
-          ))}
-        </nav>
-        <div className="workspace">
-          <Monitor />
-          {connection.workspace}
-        </div>
+        {connected && (
+          <nav>
+            {routes.map(({ path: name, icon: Icon }) => (
+              <a key={name} href={"#/" + name} aria-current={name === path ? "page" : undefined}>
+                <Icon />
+                {t(`navigation.${name}`)}
+              </a>
+            ))}
+          </nav>
+        )}
+        <LanguageSelector />
+        {connected && (
+          <div className="workspace">
+            <Monitor />
+            {connection.workspace}
+          </div>
+        )}
       </aside>
-      <Connection value={connection}>
-        <main>
-          {path === "traces" && id ? <TraceDetail key={id} id={id} /> : route ? <route.page /> : <h1>页面不存在</h1>}
-        </main>
-      </Connection>
+      <main>
+        {reconnect ? (
+          <div role="alert">{t("common.reconnect")}</div>
+        ) : !connection ? (
+          <Notice resource={session} />
+        ) : (
+          <Connection value={connection}>
+            {path === "traces" && id ? (
+              <TraceDetail key={id} id={id} />
+            ) : route ? (
+              <route.page />
+            ) : (
+              <h1>{t("common.notFound")}</h1>
+            )}
+          </Connection>
+        )}
+      </main>
     </div>
   )
 }

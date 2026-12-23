@@ -464,7 +464,7 @@ for (const method of ["GET", "POST"]) {
         .setInputFiles({ name: "guide.md", mimeType: "text/plain", buffer: Buffer.from(source) })
       await page.getByRole("button", { name: "上传并导入" }).click()
     }
-    await expect(page.getByRole("alert")).toContainText("重新连接")
+    await expect(page.getByRole("alert")).toContainText("reconnect")
     await expect(page.getByRole("navigation")).toHaveCount(0)
   })
 }

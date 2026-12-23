@@ -251,14 +251,14 @@ test("AC16 · 同一工作区卸载插件后原指标可读，导入修复只发
   await page.route(
     api + "jobs/" + retry,
     async (route) => {
-      await expect(page.getByText("加载中…")).toBeVisible()
+      await expect(page.getByText("Loading…")).toBeVisible()
       await route.abort()
     },
     { times: 1 },
   )
   await page.reload()
-  await expect(page.getByRole("alert")).toContainText("网络错误")
-  await page.getByRole("button", { name: "重试", exact: true }).click()
+  await expect(page.getByRole("alert")).toContainText("Network error")
+  await page.getByRole("button", { name: "Retry", exact: true }).click()
   await expect(page.getByRole("article").getByText("已发布", { exact: true })).toHaveCount(2)
   const job: Schema["Job"] = await (await page.request.get(api + "jobs/" + retry)).json()
   expect(job.status).toBe("succeeded")
@@ -303,10 +303,10 @@ test("七页空状态与请求中断重试，隐藏和历史页停止刷新", as
     )
     await page.goto(origin + hash)
     await request
-    await expect(page.getByText("加载中…").first()).toBeVisible()
+    await expect(page.getByText("Loading…").first()).toBeVisible()
     resume()
-    await expect(page.getByRole("alert")).toContainText("网络错误")
-    await page.getByRole("button", { name: "重试", exact: true }).click()
+    await expect(page.getByRole("alert")).toContainText("Network error")
+    await page.getByRole("button", { name: "Retry", exact: true }).click()
     await expect(page.getByText(expected).first()).toBeVisible()
   }
   await retry("overview", "overview?minutes=60", "暂无请求样本")

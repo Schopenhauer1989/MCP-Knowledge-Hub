@@ -76,6 +76,7 @@ svg.lucide {
   overflow: auto;
 }
 .brand,
+.language,
 .workspace,
 .shell > aside a,
 h2,
@@ -114,8 +115,18 @@ h2 a,
 .shell > aside [aria-current] svg {
   color: #8be4de;
 }
-.workspace {
+.language {
   margin-top: auto;
+  padding-inline: 10px;
+}
+.language select {
+  flex: 1;
+  background: #293856;
+  border-color: #435574;
+  color: white;
+  cursor: pointer;
+}
+.workspace {
   padding: 18px 10px 0;
   border-top: 1px solid #34425b;
   font-size: 13px;

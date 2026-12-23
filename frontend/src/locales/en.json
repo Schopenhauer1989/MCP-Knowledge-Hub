@@ -1,0 +1,21 @@
+{
+  "common": {
+    "language": "Language",
+    "loading": "Loading…",
+    "requestFailed": "Request failed ({{error}}) · Last success: {{time}}",
+    "networkError": "Network error",
+    "never": "Never",
+    "retry": "Retry",
+    "reconnect": "The workspace or interface version changed. Refresh the page to reconnect.",
+    "notFound": "Page not found"
+  },
+  "navigation": {
+    "overview": "Overview",
+    "documents": "Knowledge Base",
+    "ingestion": "Ingestion",
+    "playground": "Playground",
+    "traces": "Traces",
+    "components": "Components",
+    "evaluation": "Evaluation"
+  }
+}
