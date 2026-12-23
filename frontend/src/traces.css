@@ -101,6 +101,9 @@
   border-top: 1px solid var(--line);
   font-size: 13px;
 }
+.span-retry {
+  grid-column: 1 / -1;
+}
 .span-row span {
   justify-self: end;
   color: var(--muted);

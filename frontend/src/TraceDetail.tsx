@@ -6,6 +6,7 @@ import { Fields } from "./Fields"
 import { Notice, useResource, type Schema } from "./resource"
 
 type Event = Schema["TraceEvent"]
+type Span = { start?: Event; end?: Event; retries: Event[] }
 
 function microseconds(timestamp: string) {
   const fraction = timestamp.match(/\.(\d+)/)?.[1] ?? ""
@@ -14,10 +15,23 @@ function microseconds(timestamp: string) {
 
 function Waterfall({ events }: { events: Event[] }) {
   const { t, number, ms, describe } = useDisplay()
-  const spans = new Map<string, { start?: Event; end?: Event }>()
+  function eventSummary(event: Event) {
+    return [
+      describe("status", event.kind),
+      describe("error", event.error?.code, event.error?.safe_message),
+      describe("error", event.agent?.reason),
+      describe("status", event.agent?.status ?? event.answer?.status),
+      describe("stage", event.ingest?.failure_stage),
+      describe("skip", event.ingest?.reason),
+    ]
+      .filter(Boolean)
+      .join(" · ")
+  }
+  const spans = new Map<string, Span>()
   for (const event of events) {
-    const span = spans.get(event.span_id) ?? {}
+    const span: Span = spans.get(event.span_id) ?? { retries: [] }
     if (event.kind === "start") span.start = event
+    else if (event.kind === "retry_attempt") span.retries.push(event)
     else span.end = event
     spans.set(event.span_id, span)
   }
@@ -31,8 +45,8 @@ function Waterfall({ events }: { events: Event[] }) {
         {t("traces.timeline")}
       </h2>
       {!rows.length && <p>{t("traces.noEvents")}</p>}
-      {rows.map(({ start, end }) => {
-        const row = end ?? start!
+      {rows.map(({ start, end, retries }) => {
+        const row = end ?? start ?? retries[0]
         const offset =
           start && root?.start ? (microseconds(start.timestamp) - microseconds(root.start.timestamp)) / 1000 : null
         const elapsed = end?.duration_ms
@@ -50,19 +64,14 @@ function Waterfall({ events }: { events: Event[] }) {
             </div>
             <span>{elapsed != null && ms(elapsed)}</span>
             <span className="badge" data-enabled={end?.kind === "success"}>
-              {end
-                ? [
-                    describe("status", end.kind),
-                    describe("error", end.error?.code, end.error?.safe_message),
-                    describe("error", end.agent?.reason),
-                    describe("status", end.agent?.status ?? end.answer?.status),
-                    describe("stage", end.ingest?.failure_stage),
-                    describe("skip", end.ingest?.reason),
-                  ]
-                    .filter(Boolean)
-                    .join(" · ")
-                : t("traces.running")}
+              {end ? eventSummary(end) : t("traces.running")}
             </span>
+            {retries.map((retry) => (
+              <div className="span-retry" key={retry.event_id}>
+                {retry.duration_ms != null && "+" + ms(retry.duration_ms) + " · "}
+                {eventSummary(retry)}
+              </div>
+            ))}
           </div>
         )
       })}

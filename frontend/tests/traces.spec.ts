@@ -446,6 +446,35 @@ test("narrow views keep the page within the viewport even with long identifiers"
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(360)
 })
 
+test("a published import keeps both retry diagnostics when the language changes", async ({ page }) => {
+  const trace_id = "document"
+  const stage = "ingest"
+  const error = { trace_id, stage, code: "STAGE_FAILED", safe_message: "stage execution failed", retryable: true }
+  const events = ["start", "retry_attempt", "retry_attempt", "staged", "published"].map((kind, index) => ({
+    trace_id,
+    stage,
+    kind,
+    span_id: "import",
+    event_id: "event-" + index,
+    seq: index + 1,
+    timestamp: new Date(Date.UTC(2026, 11, 22, 8, 0, 0, 100 * index)).toISOString(),
+    duration_ms: 100 * index,
+    error: kind === "retry_attempt" ? error : null,
+  }))
+  await page.route("**/api/v1/traces/document", (route) =>
+    route.fulfill({ json: { trace_id, events, candidates: [] } }),
+  )
+  await page.goto("/#/traces/document")
+  const language = page.getByRole("complementary").getByRole("combobox")
+  await expect(page.getByText("Published (published)")).toBeVisible()
+  await expect(page.getByText("Retry (retry_attempt) · Stage failed (STAGE_FAILED)")).toHaveCount(2)
+  await language.selectOption("zh-CN")
+  await expect(page.getByText("重试 (retry_attempt) · 阶段执行失败 (STAGE_FAILED)")).toHaveCount(2)
+  await language.selectOption("ja")
+  await expect(page.getByText("再試行 (retry_attempt) · 処理段階でエラーが発生しました (STAGE_FAILED)")).toHaveCount(2)
+  await expect(page.getByText("公開済み (published)")).toBeVisible()
+})
+
 test("sub-millisecond recall offsets stay distinct in short Traces", async ({ page }) => {
   const events = [...span("root", 0, 1), ...span("dense", 0, 1, { duration_ms: 0.5 })]
   events[0].timestamp = "2026-12-22T08:00:00.000000Z"
