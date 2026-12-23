@@ -6,14 +6,14 @@ export function useSubmit(section: "evaluation" | "ingestion", refresh?: () => v
   const api = useApi()
   const { t, describe } = useDisplay()
   const [busy, setBusy] = useState(false)
-  const [failure, setFailure] = useState<RequestError>()
+  const [failure, setFailure] = useState<RequestError | "file">()
   function message({ status, code }: RequestError) {
-    if (!status) return t("jobs.fileError")
+    if (!status) return t("common.networkError")
     if (status === 409) return t("jobs.conflict") + " " + (code ?? "")
     if (status === 413) return t("codes.error.UPLOAD_TOO_LARGE") + " " + (code ?? "")
     return t("jobs.failed", { status }) + " " + describe("error", code)
   }
-  const error = failure ? message(failure) : ""
+  const error = failure === "file" ? t("jobs.fileError") : failure ? message(failure) : ""
   async function submit(
     path: string,
     prepare?: () => Promise<Schema["Import"] | Schema["Retry"] | Schema["Publish"] | Schema["EvaluationRequest"]>,
@@ -21,7 +21,11 @@ export function useSubmit(section: "evaluation" | "ingestion", refresh?: () => v
     setBusy(true)
     setFailure(undefined)
     try {
-      const body = await prepare?.()
+      const body = await prepare?.().catch(() => null)
+      if (body === null) {
+        setFailure("file")
+        return
+      }
       const response = await api(path, {
         method: "POST",
         headers: { "Content-Type": "application/json" },

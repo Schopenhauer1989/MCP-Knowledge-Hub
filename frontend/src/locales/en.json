@@ -99,7 +99,7 @@
   "jobs": {
     "conflict": "Version conflict. Review the impact again.",
     "failed": "Submission failed ({{status}})",
-    "fileError": "Could not read or upload the file. Check the file and your connection.",
+    "fileError": "Could not read the file. Check that it is accessible.",
     "target": "Target collection",
     "id": "Job ID",
     "view": "View job",

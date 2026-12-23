@@ -207,6 +207,20 @@ test("upload follows the same job across refresh, pausing while hidden and stopp
   ])
 })
 
+test("cancelling a job offline reports a network error in the selected language", async ({ page }) => {
+  await page.route("**/api/v1/jobs/job1", (route) => route.fulfill({ json: { job_id: "job1", status: "running" } }))
+  await page.route("**/api/v1/jobs/job1/cancel", (route) => route.abort("internetdisconnected"))
+  await page.goto("/#/ingestion/job1")
+  await page.getByRole("button", { name: "Cancel job" }).click()
+  const alert = page.getByRole("alert")
+  await expect(alert).toHaveText("Network error")
+  const language = page.getByRole("complementary").getByRole("combobox")
+  await language.selectOption("zh-CN")
+  await expect(alert).toHaveText("网络错误")
+  await language.selectOption("ja")
+  await expect(alert).toHaveText("ネットワークエラー")
+})
+
 test("cancel preserves a resumable draft and publication failure leaves the previous generation active", async ({
   page,
 }) => {
