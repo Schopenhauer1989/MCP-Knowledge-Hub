@@ -84,3 +84,25 @@ mkdir -p "$(dirname "$dest")" && mkdir "$dest" && cp "$guide" "$dest/SKILL.md"
 ---
 
 [返回总览](../README.md) · [决策记录](../planning/decision-record.md) · [验收矩阵](../planning/acceptance-criteria.md)
+
+## 客户端验收工具
+
+在仓库根目录运行。日常复核使用 `uv run --locked python -m tools.client_matrix verify`。它离线核对[脱敏记录](verification/M6-08-clients.json)、报告、指南和候选清单。CI 不启动外部客户端。若需核对实际产物，再按[候选检查](13-testing.md#持续集成)验证 wheel。
+
+仅在获准使用外部模型时执行以下命令。需要有效的 Codex 登录、模型缓存、干净的受审源码、`dist` 下的主包和 `dist/optional` 下的 Agent 包。`hub` 指向独立虚拟环境中安装的主包入口。客户端会把公开样例发给其模型，可能产生费用。工具会隔离配置覆盖，在仓库外新建私有目录。保留该目录用于复核，切勿提交事件或终端日志。
+
+```bash
+hub=/path/to/venv/bin/knowledge-hub
+work=$(mktemp -d)
+uv run --locked python -m tools.client_matrix run "$work/raw" --hub "$hub" --wheels dist --confirm-live > "$work/matrix.json"
+```
+
+用同一安装环境执行 `collect` 可从原事件和 CLI Trace 重新提取证据，无需再次调用 Codex。只读取自己生成的可信工作区。
+
+```bash
+uv run --locked python -m tools.client_matrix collect "$work/raw" --hub "$hub" --wheels dist > "$work/replayed.json"
+cmp "$work/matrix.json" "$work/replayed.json"
+uv run --locked python -m tools.client_matrix report "$work/matrix.json" > "$work/section.md"
+```
+
+审核实际回答、引用区间与失败原因后，更新脱敏记录和[实测报告](verification/M6-08-clients.md)的首节，保留历史归档。核对构建和证据后才更新候选清单。工具能识别缺轮、重复根、构建不符和仅连接未查证等情况，不能替代对证据真实性和回答质量的人工审核。

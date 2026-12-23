@@ -47,6 +47,7 @@ def main():
         "uv.lock",
         "examples/skills/knowledge-hub/SKILL.md",
         "docs/verification/M6-08-clients.md",
+        "docs/verification/M6-08-clients.json",
         "docs/verification/M3-live.md",
         "planning/acceptance-criteria.md",
     ):

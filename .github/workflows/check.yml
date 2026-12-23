@@ -88,7 +88,9 @@ jobs:
         run: docker build --quiet --build-arg "HUB_UID=$(id -u)" .
       - name: AC19 review
         if: github.ref == 'refs/heads/integration/m6-release'
-        run: sha256sum --strict --check tools/candidate.sha256
+        run: |
+          sha256sum --strict --check tools/candidate.sha256
+          uv run --locked --offline python -m tools.client_matrix verify
       - name: Clean wheel
         if: github.ref == 'refs/heads/integration/m6-release'
         run: |

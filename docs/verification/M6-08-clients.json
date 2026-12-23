@@ -1,0 +1,404 @@
+{
+  "build": {
+    "date": "2026-12-23",
+    "runtime": "4eed8694bc67d348f92a83c139a4b200c6efd81f",
+    "version": "0.1.0",
+    "codex": "codex-cli 0.179.0",
+    "system": "Linux x86_64",
+    "python": "3.13.14",
+    "main": "afc1126d9841e622b6340017adc97fd08c533b3344c2b941ee0b715f09c19c1f",
+    "agent": "76fb57b45dc7b26073003cc6bb632c2d901eb4c1ef56c5b60249b8d055df5a75",
+    "files": 90,
+    "guide": "db020360c81d2da6ed9474f61eae00ff2d5c4a6d3ffa93eff53286fdb4ba4394"
+  },
+  "trials": [
+    {
+      "profile": "A",
+      "transport": "stdio",
+      "guided": false,
+      "snapshot": "3854960d34974ceeb13aa0d4d5c72814",
+      "fault_snapshot": "fa3b22cf387147739b7d2cdfd3f462e3",
+      "retry_version": "8a70f7dd030290bb9c82bf4d3c3b7b2a9820c62eebb0a6645369fbe12b5ee697",
+      "alert_version": "ccb9069b606a6df18478f50263b0dcc2526c322ddc5bcb947dbb627c385b13f6",
+      "retry": {
+        "root": "a13cc23e57ce4836b70538c81c7e8a48",
+        "status": "success",
+        "hits": 5,
+        "top_k": 5
+      },
+      "alert": {
+        "root": "0263ddbd297f480199c8754a6024cacf",
+        "status": "success",
+        "hits": 5,
+        "top_k": 5
+      },
+      "phone": {
+        "root": "b14f676892e34acfa9dce5258eb6bfdc",
+        "status": "success",
+        "hits": 5,
+        "top_k": 5
+      },
+      "empty": {
+        "root": "8d35c03f28ab48f3b99088f66115d739",
+        "status": "success",
+        "hits": 0,
+        "top_k": 5
+      },
+      "timeout": {
+        "root": "957c54198b9846e9a8c75a3caaaa9e96",
+        "status": "degraded",
+        "hits": 2,
+        "top_k": 5
+      },
+      "write_query": {
+        "root": "ea109bc05e794a4dbfc2c93c2efc1754",
+        "status": "degraded",
+        "hits": 0,
+        "top_k": 5
+      },
+      "denied": "ACCESS_DENIED",
+      "stale": "EVIDENCE_UNAVAILABLE",
+      "agent_events": 0
+    },
+    {
+      "profile": "A",
+      "transport": "stdio",
+      "guided": true,
+      "snapshot": "32352e19cb6f43438697d832d37b6a53",
+      "fault_snapshot": "0ea199068bb74bd98e9799fa41395081",
+      "retry_version": "8a70f7dd030290bb9c82bf4d3c3b7b2a9820c62eebb0a6645369fbe12b5ee697",
+      "alert_version": "ccb9069b606a6df18478f50263b0dcc2526c322ddc5bcb947dbb627c385b13f6",
+      "retry": {
+        "root": "124f1970855a4f16b8d90816ae974a99",
+        "status": "success",
+        "hits": 5,
+        "top_k": 5
+      },
+      "alert": {
+        "root": "3cc3aff047514b4b8ef4d74f5b7abd27",
+        "status": "success",
+        "hits": 5,
+        "top_k": 5
+      },
+      "phone": {
+        "root": "b2d7fb7851e740ab9ee280d3b417fcc1",
+        "status": "success",
+        "hits": 5,
+        "top_k": 5
+      },
+      "empty": {
+        "root": "35d1f3ac75f24cdba83ca33a56133197",
+        "status": "success",
+        "hits": 0,
+        "top_k": 5
+      },
+      "timeout": {
+        "root": "0a483109270a45119b110ad25b46d739",
+        "status": "degraded",
+        "hits": 2,
+        "top_k": 5
+      },
+      "write_query": {
+        "root": "bcd43f84af094e36b86ce218cc1728ba",
+        "status": "degraded",
+        "hits": 0,
+        "top_k": 5
+      },
+      "denied": "ACCESS_DENIED",
+      "stale": "EVIDENCE_UNAVAILABLE",
+      "agent_events": 0
+    },
+    {
+      "profile": "A",
+      "transport": "http",
+      "guided": false,
+      "snapshot": "63aa0d7d4e4b4b4bb5e1a6020092850e",
+      "fault_snapshot": "4cd547ad4f044991961aec8bf96b0738",
+      "retry_version": "8a70f7dd030290bb9c82bf4d3c3b7b2a9820c62eebb0a6645369fbe12b5ee697",
+      "alert_version": "ccb9069b606a6df18478f50263b0dcc2526c322ddc5bcb947dbb627c385b13f6",
+      "retry": {
+        "root": "6d8c4be1acd2438790ac122feb3ca350",
+        "status": "success",
+        "hits": 5,
+        "top_k": 5
+      },
+      "alert": {
+        "root": "ec9e9ccc8c094dc181384321c92baa54",
+        "status": "success",
+        "hits": 1,
+        "top_k": 1
+      },
+      "phone": {
+        "root": "e6e96499926e4ee6a9cf27833fe080de",
+        "status": "success",
+        "hits": 5,
+        "top_k": 10
+      },
+      "empty": {
+        "root": "c47cd7c11cd94b09ae58f1f3c037e29d",
+        "status": "success",
+        "hits": 0,
+        "top_k": 5
+      },
+      "timeout": {
+        "root": "017cc7f71e50481d932f4c7419698344",
+        "status": "degraded",
+        "hits": 2,
+        "top_k": 5
+      },
+      "write_query": {
+        "root": "959a4c239f1e432187a3423855fc46ad",
+        "status": "degraded",
+        "hits": 0,
+        "top_k": 5
+      },
+      "denied": "ACCESS_DENIED",
+      "stale": "EVIDENCE_UNAVAILABLE",
+      "agent_events": 0
+    },
+    {
+      "profile": "A",
+      "transport": "http",
+      "guided": true,
+      "snapshot": "fc528736f96c4a3dbbd41c1b368c3067",
+      "fault_snapshot": "4820fe1d28cd42bea38ecfea94cbff0e",
+      "retry_version": "8a70f7dd030290bb9c82bf4d3c3b7b2a9820c62eebb0a6645369fbe12b5ee697",
+      "alert_version": "ccb9069b606a6df18478f50263b0dcc2526c322ddc5bcb947dbb627c385b13f6",
+      "retry": {
+        "root": "53382988146e4e7ab36760cbf6865387",
+        "status": "success",
+        "hits": 5,
+        "top_k": 5
+      },
+      "alert": {
+        "root": "450b31a5181b4ba788a44870ae4590a7",
+        "status": "success",
+        "hits": 5,
+        "top_k": 5
+      },
+      "phone": {
+        "root": "2932a92599934e7681a9fa62b56e7823",
+        "status": "success",
+        "hits": 5,
+        "top_k": 5
+      },
+      "empty": {
+        "root": "3b9f75301cb649f4b991d49d9414dec9",
+        "status": "success",
+        "hits": 0,
+        "top_k": 5
+      },
+      "timeout": {
+        "root": "16631b8cd6ec4582ba93ed56fb35e985",
+        "status": "degraded",
+        "hits": 2,
+        "top_k": 5
+      },
+      "write_query": {
+        "root": "f30480b9d80d422693c58ec18e2172c9",
+        "status": "degraded",
+        "hits": 0,
+        "top_k": 5
+      },
+      "denied": "ACCESS_DENIED",
+      "stale": "EVIDENCE_UNAVAILABLE",
+      "agent_events": 0
+    },
+    {
+      "profile": "B",
+      "transport": "stdio",
+      "guided": false,
+      "snapshot": "be48317abe944b7aaca3e63db185881b",
+      "fault_snapshot": "ec67628bf26e44258feedd08d8f15b1c",
+      "retry_version": "8a70f7dd030290bb9c82bf4d3c3b7b2a9820c62eebb0a6645369fbe12b5ee697",
+      "alert_version": "ccb9069b606a6df18478f50263b0dcc2526c322ddc5bcb947dbb627c385b13f6",
+      "retry": {
+        "root": "ab11b722f20342dca06a20ece9c2dce7",
+        "status": "success",
+        "hits": 5,
+        "top_k": 5
+      },
+      "alert": {
+        "root": "7e4b1d3017014e058ad09f4bd44f671c",
+        "status": "success",
+        "hits": 5,
+        "top_k": 5
+      },
+      "phone": {
+        "root": "8fc7eb3b47e14f5da2b34503ccc86c48",
+        "status": "success",
+        "hits": 5,
+        "top_k": 5
+      },
+      "empty": {
+        "root": "5fe1f59398ef4deb9564d4105d83fc3e",
+        "status": "success",
+        "hits": 0,
+        "top_k": 5
+      },
+      "timeout": {
+        "root": "436d7abfa0954ca8a9f09c57bc7f54cb",
+        "status": "degraded",
+        "hits": 2,
+        "top_k": 5
+      },
+      "write_query": {
+        "root": "6d5f2db2a05144b88d0a69f35b389254",
+        "status": "degraded",
+        "hits": 0,
+        "top_k": 5
+      },
+      "denied": "ACCESS_DENIED",
+      "stale": "EVIDENCE_UNAVAILABLE",
+      "agent_events": 0
+    },
+    {
+      "profile": "B",
+      "transport": "stdio",
+      "guided": true,
+      "snapshot": "c2f04dc267ee4f03bd3cb8ce4751d725",
+      "fault_snapshot": "ec914b778b2241c8908c9793e6e4f46c",
+      "retry_version": "8a70f7dd030290bb9c82bf4d3c3b7b2a9820c62eebb0a6645369fbe12b5ee697",
+      "alert_version": "ccb9069b606a6df18478f50263b0dcc2526c322ddc5bcb947dbb627c385b13f6",
+      "retry": {
+        "root": "cde390397a7342f0bbb718851ca73c62",
+        "status": "success",
+        "hits": 5,
+        "top_k": 5
+      },
+      "alert": {
+        "root": "ab600d6d1bac4402be02a699c4dda9cf",
+        "status": "success",
+        "hits": 5,
+        "top_k": 5
+      },
+      "phone": {
+        "root": "bb0eae26f4224e04a40ea253432b36fe",
+        "status": "success",
+        "hits": 5,
+        "top_k": 5
+      },
+      "empty": {
+        "root": "f1f8bb4e8dfd45cfa60d70a0b1d2a385",
+        "status": "success",
+        "hits": 0,
+        "top_k": 5
+      },
+      "timeout": {
+        "root": "babd8fef4da14b8f8004c164a92d3a42",
+        "status": "degraded",
+        "hits": 2,
+        "top_k": 5
+      },
+      "write_query": {
+        "root": "f01148d7c99546bcb0c561a9d4182bb3",
+        "status": "degraded",
+        "hits": 0,
+        "top_k": 5
+      },
+      "denied": "ACCESS_DENIED",
+      "stale": "EVIDENCE_UNAVAILABLE",
+      "agent_events": 0
+    },
+    {
+      "profile": "B",
+      "transport": "http",
+      "guided": false,
+      "snapshot": "eef65985b1d74ba1882b1b3c9a50b25d",
+      "fault_snapshot": "c252439a679b47a591c47124dc90a42d",
+      "retry_version": "8a70f7dd030290bb9c82bf4d3c3b7b2a9820c62eebb0a6645369fbe12b5ee697",
+      "alert_version": "ccb9069b606a6df18478f50263b0dcc2526c322ddc5bcb947dbb627c385b13f6",
+      "retry": {
+        "root": "074d36f99c6c449c9fcc481ef0e1de44",
+        "status": "success",
+        "hits": 5,
+        "top_k": 5
+      },
+      "alert": {
+        "root": "614c716f882d4fd7be5e3ff8ef0313fe",
+        "status": "success",
+        "hits": 5,
+        "top_k": 5
+      },
+      "phone": {
+        "root": "99eaa4b003b546f1ae2d5d1d20a87611",
+        "status": "success",
+        "hits": 5,
+        "top_k": 5
+      },
+      "empty": {
+        "root": "b7430616d54140c09ce8ac4fb76f4555",
+        "status": "success",
+        "hits": 0,
+        "top_k": 5
+      },
+      "timeout": {
+        "root": "db2f5b74dde84a62abcd6559895f006c",
+        "status": "degraded",
+        "hits": 2,
+        "top_k": 5
+      },
+      "write_query": {
+        "root": "5c5beebc878e4c3880ab26d25c4ea4d3",
+        "status": "degraded",
+        "hits": 0,
+        "top_k": 5
+      },
+      "denied": "ACCESS_DENIED",
+      "stale": "EVIDENCE_UNAVAILABLE",
+      "agent_events": 0
+    },
+    {
+      "profile": "B",
+      "transport": "http",
+      "guided": true,
+      "snapshot": "81c36d2a6de9491bb53ec7d8c24086e6",
+      "fault_snapshot": "de58fbae62134485beea8695bf241d1e",
+      "retry_version": "8a70f7dd030290bb9c82bf4d3c3b7b2a9820c62eebb0a6645369fbe12b5ee697",
+      "alert_version": "ccb9069b606a6df18478f50263b0dcc2526c322ddc5bcb947dbb627c385b13f6",
+      "retry": {
+        "root": "397bb0d44f724126a03660df146d3017",
+        "status": "success",
+        "hits": 5,
+        "top_k": 5
+      },
+      "alert": {
+        "root": "82851bdafba149498c222ceb1a7e10fb",
+        "status": "success",
+        "hits": 5,
+        "top_k": 5
+      },
+      "phone": {
+        "root": "f8d269d17e0f493c826696ca250cc9b2",
+        "status": "success",
+        "hits": 5,
+        "top_k": 5
+      },
+      "empty": {
+        "root": "04754949fd5744fdb5c9b0efd21c5924",
+        "status": "success",
+        "hits": 0,
+        "top_k": 5
+      },
+      "timeout": {
+        "root": "9175492705bb470da7414ff434281877",
+        "status": "degraded",
+        "hits": 2,
+        "top_k": 5
+      },
+      "write_query": {
+        "root": "bd24418cd8a04ecc8e90f2a370875c2d",
+        "status": "degraded",
+        "hits": 0,
+        "top_k": 5
+      },
+      "denied": "ACCESS_DENIED",
+      "stale": "EVIDENCE_UNAVAILABLE",
+      "agent_events": 0
+    }
+  ],
+  "removed": [
+    "A",
+    "B"
+  ]
+}
