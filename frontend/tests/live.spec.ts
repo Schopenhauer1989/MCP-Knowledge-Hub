@@ -96,11 +96,15 @@ test("Agent 关闭时从任务恢复已完成的批跑及有效分母", async ({
   await expect(metric).toContainText("命中率")
   await expect(metric).toContainText("100%")
   await page.getByLabel("筛选指标").fill("证据")
-  await expect(page.getByRole("row").filter({ hasText: "custom.context.evidence.recall" })).toContainText(
-    "缺少参考证据",
-  )
+  const evidence = page.getByRole("row").filter({ hasText: "custom.context.evidence.recall" })
+  await expect(evidence).toContainText("缺少参考证据")
   await expect(page.getByText("已评估 1 题")).toBeVisible()
   await language.selectOption("en")
+  await expect(page.getByLabel("Filter metrics")).toHaveValue("证据")
+  await expect(evidence).toContainText("No reference evidence")
+  await expect(metric).toHaveCount(0)
+  await page.getByLabel("Filter metrics").fill("Hit rate")
+  await expect(metric).toBeVisible()
   await page.reload()
   await expect(page.getByText(report.run_id, { exact: true })).toBeVisible()
   await expect(page.getByRole("row").filter({ hasText: "custom.context.document.hit_rate" })).toContainText("100%")

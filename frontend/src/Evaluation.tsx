@@ -317,7 +317,7 @@ function Compare({ report, baseline }: { report: Report; baseline: string }) {
 }
 
 function Metrics({ report, diff }: { report: Report; diff?: Comparison }) {
-  const { t, number, ms, rounded, percent, label, describe } = useDisplay()
+  const { t, number, ms, rounded, percent, language, label, describe } = useDisplay()
   function value(n: number | null, unit: string) {
     if (n == null) return "—"
     if (unit === "ratio") return percent(n)
@@ -325,27 +325,28 @@ function Metrics({ report, diff }: { report: Report; diff?: Comparison }) {
     if (unit === "pp") return rounded(n) + " pp"
     return number(n) + " " + (label("unit", unit) ?? unit)
   }
-  function metric(name: string) {
+  function metric(name: string, lng = language) {
     const parts = name.split(".")
     const [prefix, stage, target, measure] = parts
     if (prefix !== "custom") return name
     if (parts.length === 3 && (stage === "request" || stage === "answer")) {
-      const title = label(stage === "request" ? "requestMetric" : "answerMetric", target)
+      const title = label(stage === "request" ? "requestMetric" : "answerMetric", target, lng)
       if (title) return title + " · " + name
     }
     if (parts.length !== 4 || !retrievalStages.includes(stage)) return name
-    const kind = label("target", target)
+    const kind = label("target", target, lng)
     const title =
       target === "candidate"
-        ? label("candidateMetric", measure)
-        : (label("retrievalMetric", measure) ?? (target === "evidence" && label("evidenceMetric", measure)))
-    return kind && title ? [label("stage", stage), kind, title, name].join(" · ") : name
+        ? label("candidateMetric", measure, lng)
+        : (label("retrievalMetric", measure, lng) ?? (target === "evidence" && label("evidenceMetric", measure, lng)))
+    return kind && title ? [label("stage", stage, lng), kind, title, name].join(" · ") : name
   }
   const [selected, select] = useState("")
   const current = diff?.metrics[selected]
-  const [filter, setFilter] = useState("")
+  const [filter, setFilter] = useState({ text: "", language })
   const details = useRef<HTMLElement>(null)
-  const matches = ([name]: [string, unknown]) => metric(name).toLowerCase().includes(filter.trim().toLowerCase())
+  const matches = ([name]: [string, unknown]) =>
+    !filter.text || metric(name, filter.language).toLowerCase().includes(filter.text.trim().toLowerCase())
   const unit = current?.unit === "pp" ? "ratio" : (current?.unit ?? "")
   return (
     <>
@@ -432,8 +433,8 @@ function Metrics({ report, diff }: { report: Report; diff?: Comparison }) {
             type="search"
             aria-label={t("evaluation.filter")}
             placeholder={t("evaluation.filterHint")}
-            value={filter}
-            onChange={(event) => setFilter(event.target.value)}
+            value={filter.text}
+            onChange={(event) => setFilter({ text: event.target.value, language })}
           />
         </div>
         <p>{diff ? t("evaluation.compareHint") : t("evaluation.validHint")}</p>

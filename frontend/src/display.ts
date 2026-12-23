@@ -21,8 +21,8 @@ export function useDisplay() {
     i18n: { language },
   } = useTranslation()
   const formats = useMemo(() => formatters(language), [language])
-  function label(group: keyof typeof en.codes, code: string) {
-    return Object.hasOwn(en.codes[group], code) ? t(`codes.${group}.${code}`) : undefined
+  function label(group: keyof typeof en.codes, code: string, lng = language) {
+    return Object.hasOwn(en.codes[group], code) ? t(`codes.${group}.${code}`, { lng }) : undefined
   }
   function describe(group: keyof typeof en.codes, code?: string | null, fallback?: string) {
     if (!code) return fallback ?? ""
@@ -36,5 +36,5 @@ export function useDisplay() {
   function failure(error: Schema["ContractError"]) {
     return describe("stage", error.stage) + " · " + describe("error", error.code, error.safe_message)
   }
-  return { t, label, describe, identify, failure, ...formats }
+  return { t, language, label, describe, identify, failure, ...formats }
 }
