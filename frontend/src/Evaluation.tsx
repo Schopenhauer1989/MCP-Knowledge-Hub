@@ -5,14 +5,11 @@ import { Form, FileInput } from "./Form"
 import { useRef, useState } from "react"
 import { ChartNoAxesCombined, Play, ListFilter } from "lucide-react"
 import { type Schema, Notice, useResource } from "./resource"
-import { finished, useSubmit } from "./jobs"
+import { finished, jobStatuses, useSubmit } from "./jobs"
 
 const statuses = {
-  queued: "jobs.queued",
+  ...jobStatuses,
   running: "evaluation.running",
-  failed: "jobs.failedStatus",
-  cancelled: "jobs.cancelled",
-  succeeded: "jobs.succeeded",
 }
 
 export function Evaluation() {

@@ -1,3 +1,4 @@
+import { sidebarLanguage } from "./language"
 import { visibility } from "./visibility"
 import { expect, test } from "@playwright/test"
 
@@ -71,7 +72,7 @@ test("collection filters indexed versions and Chunk ranges select only normalize
   await expect(page.getByLabel("Normalized source text")).toHaveText(text)
   await expect(page.locator("mark")).toHaveText(["Åq\u0301🪴", "<img>&"])
   await expect(page.locator("img")).toHaveCount(0)
-  await page.getByRole("complementary").getByRole("combobox").selectOption("ja")
+  await sidebarLanguage(page).selectOption("ja")
   await expect(page.getByText("チャンク ID")).toBeVisible()
   await expect(page.getByText("chunk-1", { exact: true })).toBeVisible()
   await expect(page.getByText("custom tag")).toBeVisible()
@@ -130,7 +131,7 @@ test("an oversized upload explains how to resubmit from the same page", async ({
     route.fulfill({ status: 413, json: { code: "UPLOAD_TOO_LARGE" } }),
   )
   await page.goto("/#/documents")
-  const language = page.getByRole("complementary").getByRole("combobox")
+  const language = sidebarLanguage(page)
   await page.getByLabel("Target collection").fill(guide.collection)
   await page.getByRole("button", { name: "Upload and import" }).click()
   await expect(page.getByRole("alert")).toHaveText("Choose a file.")
@@ -183,7 +184,7 @@ test("upload follows the same job across refresh, pausing while hidden and stopp
   await page.getByLabel("Choose files").setInputFiles(files)
   await page.getByRole("button", { name: "Upload and import" }).click()
   await expect(page.getByText("Cache hits 2")).toBeVisible()
-  await page.getByRole("complementary").getByRole("combobox").selectOption("zh-CN")
+  await sidebarLanguage(page).selectOption("zh-CN")
   await expect(page.getByText("缓存命中 2")).toBeVisible()
   expect(reads).toBe(1)
   await page.reload()
@@ -214,7 +215,7 @@ test("cancelling a job offline reports a network error in the selected language"
   await page.getByRole("button", { name: "Cancel job" }).click()
   const alert = page.getByRole("alert")
   await expect(alert).toHaveText("Network error")
-  const language = page.getByRole("complementary").getByRole("combobox")
+  const language = sidebarLanguage(page)
   await language.selectOption("zh-CN")
   await expect(alert).toHaveText("网络错误")
   await language.selectOption("ja")
@@ -358,7 +359,7 @@ test("partial publication requires explicit consent to the latest impact after a
   await expect(dialog).toContainText("old.txt")
   await expect(dialog.getByRole("button", { name: "一部公開を確定" })).toBeEnabled()
   await dialog.getByRole("button", { name: "キャンセル" }).click()
-  await page.getByRole("complementary").getByRole("combobox").selectOption("en")
+  await sidebarLanguage(page).selectOption("en")
   await expect(dialog).toBeHidden()
   expect(writes).toEqual([])
   await open.click()
@@ -401,13 +402,13 @@ test("deletion uses the previewed version and generation and never auto-retries 
   await expect(dialog).toContainText("version-1")
   await expect(dialog.getByRole("button", { name: "削除を確定" })).toBeEnabled()
   await dialog.getByRole("button", { name: "キャンセル" }).click()
-  await page.getByRole("complementary").getByRole("combobox").selectOption("en")
+  await sidebarLanguage(page).selectOption("en")
   await expect(dialog).toBeHidden()
   expect(writes).toEqual([])
   await remove.click()
   const confirm = dialog.getByRole("button", { name: "Confirm deletion" })
   await confirm.click()
-  const sidebar = page.getByRole("complementary").getByRole("combobox")
+  const sidebar = sidebarLanguage(page)
   await expect(page.getByRole("alert")).toContainText("conflict")
   await sidebar.selectOption("zh-CN")
   await expect(page.getByRole("alert")).toContainText("冲突")
@@ -591,7 +592,7 @@ test("import errors explain encoding and keep safe plugin diagnostics across lan
     route.fulfill({ json: { ...draft, ingestion: { ...draft.ingestion, documents: [invalid, unknown] } } }),
   )
   await page.goto("/#/ingestion/job1")
-  const language = page.getByRole("complementary").getByRole("combobox")
+  const language = sidebarLanguage(page)
   for (const [locale, stage, guidance] of [
     ["en", "Load", "Use a UTF-8 file"],
     ["zh-CN", "加载", "请使用 UTF-8 文件"],

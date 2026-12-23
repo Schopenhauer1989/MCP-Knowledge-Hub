@@ -1,3 +1,4 @@
+import { sidebarLanguage } from "./language"
 import { visibility } from "./visibility"
 import { expect, test, type Page } from "@playwright/test"
 
@@ -89,7 +90,7 @@ test("degraded hits stay readable and failed retries cannot show stale evidence"
   await run.click()
   await expect(page.getByText(/Degraded.*dense.*TIMEOUT/)).toBeVisible()
   await expect(page.getByText("rerank: FUTURE_WARNING")).toBeVisible()
-  const language = page.getByRole("complementary").getByRole("combobox")
+  const language = sidebarLanguage(page)
   await language.selectOption("zh-CN")
   await expect(page.getByText(/向量检索.*超时.*重排.*分数无效.*INVALID_SCORES.*plugin: {{name}}/)).toBeVisible()
   await language.selectOption("ja")
@@ -129,7 +130,7 @@ for (const [locale, search, ask, query, run, heading] of [
       }),
     )
     await playground(page, true)
-    const language = page.getByRole("complementary").getByRole("combobox")
+    const language = sidebarLanguage(page)
     await language.selectOption(locale)
     await expect(page.getByRole("button", { name: search, exact: true })).toHaveAttribute("aria-pressed", "true")
     await page.getByRole("button", { name: ask, exact: true }).click()
@@ -465,7 +466,7 @@ test("a published import keeps both retry diagnostics when the language changes"
     route.fulfill({ json: { trace_id, events, candidates: [] } }),
   )
   await page.goto("/#/traces/document")
-  const language = page.getByRole("complementary").getByRole("combobox")
+  const language = sidebarLanguage(page)
   await expect(page.getByText("Published (published)")).toBeVisible()
   await expect(page.getByText("Retry (retry_attempt) · Stage failed (STAGE_FAILED)")).toHaveCount(2)
   await language.selectOption("zh-CN")
@@ -504,7 +505,7 @@ test("a changed query cannot be mistaken for the previous root Trace", async ({ 
 })
 
 test("language changes keep drafts, pending searches, results and open Trace evidence", async ({ page }) => {
-  const language = page.getByRole("complementary").getByRole("combobox")
+  const language = sidebarLanguage(page)
   const nav = page.getByRole("navigation")
   await page.route("**/api/v1/search", async (route) => {
     await expect(nav.getByRole("link", { name: "プレイグラウンド" })).toBeVisible()

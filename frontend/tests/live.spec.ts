@@ -1,3 +1,4 @@
+import { sidebarLanguage } from "./language"
 import { visibility } from "./visibility"
 import { spawn } from "node:child_process"
 import { once } from "node:events"
@@ -87,7 +88,7 @@ test("Agent 关闭时从任务恢复已完成的批跑及有效分母", async ({
   await page.getByLabel("Filter metrics").fill("context.document")
   await expect(page.getByRole("row").filter({ hasText: "custom.dense.document.hit_rate" })).toHaveCount(0)
   await expect(page.getByText("Cases evaluated: 1")).toBeVisible()
-  const language = page.getByRole("complementary").getByRole("combobox")
+  const language = sidebarLanguage(page)
   await language.selectOption("ja")
   await expect(metric).toContainText("ヒット率")
   await expect(page.getByLabel("指標を絞り込む")).toHaveValue("context.document")
@@ -189,7 +190,7 @@ test("对照排除请求改变及未知文档版本，快照冲突不显示零�
   await page.getByRole("button", { name: "Compare", exact: true }).click()
   await expect(page.getByText("hello · request")).toBeVisible()
   await expect(page.getByText(/old .*invalid.*unknown_version/)).toBeVisible()
-  const language = page.getByRole("complementary").getByRole("combobox")
+  const language = sidebarLanguage(page)
   await language.selectOption("zh-CN")
   await expect(page.getByText(/old .*未知文档版本.*unknown_version/)).toBeVisible()
   await expect(page.getByText(/empty .*query: .*缺少必填字段.*missing/)).toBeVisible()
@@ -272,7 +273,7 @@ test("AC16 · 同一工作区卸载插件后原指标可读，导入修复只发
   expect(draft.status).toBe("failed")
   const encoding = page.getByRole("article").getByRole("alert")
   await expect(encoding).toContainText(/Use a UTF-8 file.*INVALID_ENCODING/)
-  const language = page.getByRole("complementary").getByRole("combobox")
+  const language = sidebarLanguage(page)
   await language.selectOption("ja")
   await expect(encoding).toContainText(/UTF-8 のファイルを使用.*INVALID_ENCODING/)
   await language.selectOption("zh-CN")
@@ -423,7 +424,7 @@ test("each language supports navigation, import validation and search through to
       citation: "コンテキストの引用 #1",
     },
   ]) {
-    await page.getByRole("complementary").getByRole("combobox").selectOption(locale)
+    await sidebarLanguage(page).selectOption(locale)
     await expect(nav.getByRole("link")).toHaveText(pages)
     for (const name of pages) {
       await nav.getByRole("link", { name, exact: true }).click()

@@ -1,3 +1,4 @@
+import { sidebarLanguage } from "./language"
 import { expect, test } from "@playwright/test"
 
 for (const locale of ["zh-CN", "ja-JP"]) {
@@ -11,7 +12,8 @@ for (const locale of ["zh-CN", "ja-JP"]) {
       await page.route("**/api/v1/components", (route) => route.fulfill({ json: [] }))
       await page.goto("/#/components")
       await expect(page.getByRole("navigation")).toBeVisible()
-      const selector = page.getByRole("complementary").getByRole("combobox", { name: "Language" })
+      const selector = sidebarLanguage(page)
+      await expect(selector).toHaveAccessibleName("Language")
       await expect(selector.locator("option")).toHaveText(["English", "简体中文", "日本語"])
       await expect(selector.locator("option:checked")).toHaveText("English")
     })
@@ -24,7 +26,7 @@ test("refresh restores the selected language for session failures, retries and d
   await page.route("**/api/v1/components", (route) => route.fulfill({ json: [] }))
   await page.goto("/#/components")
   await expect(page.getByRole("navigation")).toBeVisible()
-  const language = page.getByRole("complementary").getByRole("combobox")
+  const language = sidebarLanguage(page)
   await language.selectOption({ label: "日本語" })
   await page.route(
     "**/api/v1/session",

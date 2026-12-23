@@ -2,6 +2,13 @@ import { useDisplay } from "./display"
 import { useState } from "react"
 import { RequestError, useApi, type Schema } from "./resource"
 
+export const jobStatuses = {
+  queued: "jobs.queued",
+  failed: "jobs.failedStatus",
+  cancelled: "jobs.cancelled",
+  succeeded: "jobs.succeeded",
+}
+
 export function useSubmit(section: "evaluation" | "ingestion", refresh?: () => void, conflict?: () => void) {
   const api = useApi()
   const { t, describe } = useDisplay()

@@ -1,7 +1,7 @@
 import { useState, type ComponentProps } from "react"
 import { useTranslation } from "react-i18next"
 
-export function Form({ onSubmit, children, ...props }: ComponentProps<"form">) {
+export function Form({ onSubmit, children, ...props }: Omit<ComponentProps<"form">, "noValidate" | "onInput">) {
   const { t } = useTranslation()
   const [issue, setIssue] = useState<"file" | "required" | "variant" | "positiveInteger">()
   return (
@@ -33,7 +33,7 @@ export function Form({ onSubmit, children, ...props }: ComponentProps<"form">) {
   )
 }
 
-export function FileInput({ onChange, ...props }: ComponentProps<"input">) {
+export function FileInput({ onChange, ...props }: Omit<ComponentProps<"input">, "type">) {
   const { t } = useTranslation()
   const [names, setNames] = useState<string[]>([])
   return (

@@ -1,3 +1,4 @@
+import { sidebarLanguage } from "./language"
 import { visibility } from "./visibility"
 import { expect, test } from "@playwright/test"
 import type { components } from "../src/api"
@@ -58,7 +59,7 @@ test("an empty window or a missing percentile never implies a measured zero", as
   await page.getByRole("button", { name: "7 days" }).click()
   await expect(page.getByText("Unavailable", { exact: true })).toHaveCount(5)
   await expect(page.getByText("No requests in this window")).toBeVisible()
-  const language = page.getByRole("complementary").getByRole("combobox")
+  const language = sidebarLanguage(page)
   await language.selectOption("ja")
   await expect(page.getByRole("group", { name: "集計期間" }).getByRole("button", { pressed: true })).toHaveText(
     "7 日間",
@@ -172,7 +173,7 @@ test("a failed Trace reads its own snapshot after an upgrade and removal", async
     ["zh-CN", "检索", "失败"],
     ["ja", "検索", "失敗"],
   ]) {
-    await page.getByRole("complementary").getByRole("combobox").selectOption(locale)
+    await sidebarLanguage(page).selectOption(locale)
     const timeline = page.getByRole("region")
     await expect(timeline).toContainText(stage)
     await expect(timeline).toContainText(status)
@@ -314,7 +315,7 @@ test("the same failure and measurements follow the selected language", async ({ 
     ["zh-CN", "检索", "超时"],
     ["ja", "検索", "タイムアウト"],
   ]) {
-    await page.getByRole("complementary").getByRole("combobox").selectOption(locale)
+    await sidebarLanguage(page).selectOption(locale)
     const date = await page.evaluate(
       ([locale, timestamp]) => new Date(timestamp).toLocaleString(locale),
       [locale, timestamp],
@@ -341,7 +342,7 @@ test("configured component capabilities have explanations without rewriting plug
     route.fulfill({ json: [model, { ...plugin, capabilities: ["tools"] }] }),
   )
   await page.goto("/#/components")
-  await page.getByRole("complementary").getByRole("combobox").selectOption("ja")
+  await sidebarLanguage(page).selectOption("ja")
   const configured = page.getByRole("article").filter({ hasText: "model-A" })
   await expect(configured).toContainText("言語モデル")
   await expect(configured).toContainText("ツール呼び出し")

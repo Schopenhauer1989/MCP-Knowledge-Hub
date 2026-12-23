@@ -1,7 +1,7 @@
 import { useDisplay } from "./display"
 import { useTranslation } from "react-i18next"
 import { Form, FileInput } from "./Form"
-import { finished, useSubmit } from "./jobs"
+import { finished, jobStatuses, useSubmit } from "./jobs"
 import { ArrowUpRight, CloudUpload, Files } from "lucide-react"
 import { useEffect, useState } from "react"
 import { Confirmation } from "./Confirmation"
@@ -10,11 +10,8 @@ import { Notice, type Schema, useResource } from "./resource"
 type Job = Schema["Job"]
 type Entry = Schema["JobDocument"]
 const status = {
-  queued: "jobs.queued",
+  ...jobStatuses,
   running: "ingestion.running",
-  cancelled: "jobs.cancelled",
-  failed: "jobs.failedStatus",
-  succeeded: "jobs.succeeded",
   discarded: "ingestion.discarded",
   interrupted: "ingestion.interrupted",
   published: "ingestion.published",
