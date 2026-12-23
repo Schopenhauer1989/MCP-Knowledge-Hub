@@ -30,6 +30,8 @@ For `implement` and `tdd`, read the ticket's `## 测试边界` before writing te
 
 ## Implementation progress
 
+For milestones involving external clients, packaging, local models or CI, run [the relevant readiness checks](../13-testing.md#里程碑环境预检) when mapping dependencies. Continue with independent tickets while resolving missing prerequisites.
+
 Start with `uv run --locked python -m tools.progress M4 summary` for the target milestone. It resolves ticket paths by task ID. The ready list includes pending `ready-for-agent` tickets with completed prerequisites and confirmed test boundaries. Check the linked scope before testing. Counts and readiness belong to this checkout. A separate notice identifies accepted versions in other local worktrees missing here, including blocked prerequisites. Check the indicated branch before scheduling duplicate work.
 
 Keep `Status:` for triage. For milestone tickets, start the title with the ticket number and task ID, as in `# 03: M0-03`. Start with `Progress: pending` and put checkboxes under `## 验收条件`.

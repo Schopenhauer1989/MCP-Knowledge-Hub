@@ -10,6 +10,12 @@
 | E2E | Stdio 与 HTTP 检索和回读，Playwright 追溯到原文，Agent 关闭和补检 | 模拟协议客户端加[真实客户端矩阵](../planning/acceptance-criteria.md#客户端验收记录) |
 | Smoke | 干净环境安装 wheel、启动 UI、跑样例、检查 CLI、容器和退出 | 使用构建产物，禁止源码路径掩盖缺失资源 |
 
+## 里程碑环境预检
+
+在已按锁文件准备的开发环境中运行 `.venv/bin/python -m tools.preflight`。按需选择资源，例如 `.venv/bin/python -m tools.preflight models frontend`。只有显式选择 `github` 才通过本机 gh 对仓库和工作流发起只读查询。检查结果仅说明当前可观察条件，登录状态不能证明订阅额度，构建器探测不能代替实际构建，仓库可读也不授予推送权限。
+
+工具对未就绪项打印 CHECK，检查完其他资源后返回 1。不安装依赖、启动浏览器、拉取镜像、下载模型或触发真实模型调用。按对应工单判断缺口是否阻塞，环境变化后复查受影响项。
+
 ## 公共契约回归
 
 新增支持某项能力的实现时，把它加入该能力的参数化契约测试。用相同输入检查实例的能力声明和实际输出，预期值独立于插件实现。参见 [`test_uppercase_capability_contract`](../tests/test_stages.py)。
