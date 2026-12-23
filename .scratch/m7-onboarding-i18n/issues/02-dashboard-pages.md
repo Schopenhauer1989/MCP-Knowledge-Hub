@@ -2,7 +2,7 @@
 
 Status: ready-for-agent
 
-Progress: pending
+Progress: verifying
 
 **Blocked by:** M7-01
 
