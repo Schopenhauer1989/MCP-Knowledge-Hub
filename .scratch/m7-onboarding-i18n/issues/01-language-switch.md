@@ -2,7 +2,11 @@
 
 Status: ready-for-agent
 
-Progress: verifying
+Progress: completed
+
+Commits: 4385fb5e8f164c389fb40ec8dcfbc35d2a976d10
+
+Verification: docs/verification/M7-01.md
 
 **Blocked by:** M6-09
 
@@ -18,6 +22,6 @@ Progress: verifying
 
 ## 验收条件
 
-- [ ] 分别以中文和日文浏览器首次打开，默认均为英文。会话加载、失败和断连提示使用所选语言。
-- [ ] 从侧边栏切换三种语言，无需刷新。已打开的 Trace、未提交的查询、当前结果和进行中的操作保持原状。
-- [ ] 刷新后仍使用已选语言。缺译时能显示对应英文，用户看不到翻译键。
+- [x] 分别以中文和日文浏览器首次打开，默认均为英文。会话加载、失败和断连提示使用所选语言。
+- [x] 从侧边栏切换三种语言，无需刷新。已打开的 Trace、未提交的查询、当前结果和进行中的操作保持原状。
+- [x] 刷新后仍使用已选语言。缺译时能显示对应英文，用户看不到翻译键。
