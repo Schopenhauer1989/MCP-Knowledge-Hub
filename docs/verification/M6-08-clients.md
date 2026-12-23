@@ -83,10 +83,12 @@ timeout 220 codex exec --skip-git-repo-check --ephemeral --ignore-user-config \
 
 ## 故障补测
 
-另建空目录作为 `HUB_WORKSPACE`，沿用同一 CLI 和源码根目录，客户端也用新目录。先执行下列步骤，再启动相应传输并用同一客户端命令复测。1 ms 用于触发 Dense 超时，受机器负载影响，以实际 Trace 为准。
+在[准备独立目录](../15-external-skill.md#准备独立目录)的子 Shell 里重新检查环境，另建空目录作为 `HUB_WORKSPACE`，沿用同一 CLI 和源码根目录，客户端也用新目录。先执行下列步骤，再启动相应传输并用同一客户端命令复测。1 ms 用于触发 Dense 超时，受机器负载影响，以实际 Trace 为准。
 
 ```bash
-export HUB_WORKSPACE="$(mktemp -d)"
+require_demo_environment || exit 1
+HUB_WORKSPACE=$(mktemp -d) || exit 1
+export HUB_WORKSPACE
 (
   set -e
   cd "$HUB_WORKSPACE"

@@ -6,16 +6,24 @@
 
 在已激活[发行包环境](14-deployment.md#安装发行包)的 Bash 中，从同版源码根目录开始。下例只使用公开样例。[R30](../planning/decision-record.md#r30) 的两套 Codex 配置共用下列步骤。每轮从源码根目录另建项目，配置 A 用第一组变量，配置 B 用第二组。外部客户端可能把检索到的内容发送给其模型，接入自己的文档前先确认权限。
 
+先单独执行 `bash --noprofile --norc`，在这个子 Shell 中完成一轮，用完执行 `exit`。下面的检查会在存在配置覆盖时提前退出，防止常规命令读写其他工作区，原终端的设置不变。
+
 ```bash
+require_demo_environment() {
+  python3 -I -c 'import os, sys
+if any(key.startswith("MKH__") for key in os.environ):
+    sys.exit("检测到 MKH__ 覆盖，已停止。请使用无覆盖的终端。")'
+}
+require_demo_environment || exit 1
 root=$PWD
 prefix=knowledge-hub
 port=18308
-export HUB_CLI="$(command -v knowledge-hub)"
-work=$(mktemp -d)
-mkdir "$work/client"
-cd "$work/client" || exit
-XDG_DATA_HOME="$work" "$HUB_CLI" demo > ../demo.json
-export HUB_WORKSPACE="$(python3 -c 'import json; print(json.load(open("../demo.json"))["workspace"])')"
+HUB_CLI=$(command -v knowledge-hub) || exit 1
+work=$(mktemp -d) || exit 1
+mkdir "$work/client" && cd "$work/client" || exit 1
+XDG_DATA_HOME="$work" "$HUB_CLI" demo > ../demo.json || exit 1
+HUB_WORKSPACE=$(python3 -c 'import json; print(json.load(open("../demo.json"))["workspace"])') || exit 1
+export HUB_CLI HUB_WORKSPACE
 (cd "$HUB_WORKSPACE" && "$HUB_CLI" doctor)
 ```
 
