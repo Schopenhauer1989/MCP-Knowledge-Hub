@@ -1,0 +1,21 @@
+{
+  "common": {
+    "language": "语言",
+    "loading": "加载中…",
+    "requestFailed": "请求失败（{{error}}） · 上次成功：{{time}}",
+    "networkError": "网络错误",
+    "never": "暂无",
+    "retry": "重试",
+    "reconnect": "工作区或接口版本已改变，请刷新页面重新连接。",
+    "notFound": "页面不存在"
+  },
+  "navigation": {
+    "overview": "概览",
+    "documents": "知识库",
+    "ingestion": "导入",
+    "playground": "检索实验室",
+    "traces": "追踪记录",
+    "components": "组件",
+    "evaluation": "评估"
+  }
+}

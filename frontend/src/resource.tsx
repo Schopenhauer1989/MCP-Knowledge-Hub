@@ -1,4 +1,5 @@
 import { createContext, useCallback, useContext, useEffect, useState } from "react"
+import { useTranslation } from "react-i18next"
 import type { components, InterfaceVersion } from "./api"
 
 const version: InterfaceVersion = "1"
@@ -90,14 +91,18 @@ export function useResource<T>(path: string, interval = 0, terminal?: (data: T) 
 }
 
 export function Notice({ resource }: { resource: Sample<unknown> & { retry: () => void } }) {
+  const { t, i18n } = useTranslation()
   const { error, updated, retry } = resource
-  if (error == null) return updated ? null : <p role="status">加载中…</p>
+  if (error == null) return updated ? null : <p role="status">{t("common.loading")}</p>
   return (
     <div role="alert">
       <span>
-        请求失败 {error || "网络错误"} · 上次成功 {updated?.toLocaleString("zh-CN") ?? "暂无"}
+        {t("common.requestFailed", {
+          error: error || t("common.networkError"),
+          time: updated?.toLocaleString(i18n.language) ?? t("common.never"),
+        })}
       </span>
-      <button onClick={retry}>重试</button>
+      <button onClick={retry}>{t("common.retry")}</button>
     </div>
   )
 }

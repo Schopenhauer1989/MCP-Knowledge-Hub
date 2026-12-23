@@ -1,0 +1,21 @@
+{
+  "common": {
+    "language": "言語",
+    "loading": "読み込み中…",
+    "requestFailed": "リクエスト失敗（{{error}}） · 最終成功日時：{{time}}",
+    "networkError": "ネットワークエラー",
+    "never": "なし",
+    "retry": "再試行",
+    "reconnect": "ワークスペースまたはインターフェースのバージョンが変更されました。ページを再読み込みして再接続してください。",
+    "notFound": "ページが見つかりません"
+  },
+  "navigation": {
+    "overview": "概要",
+    "documents": "ナレッジベース",
+    "ingestion": "取り込み",
+    "playground": "プレイグラウンド",
+    "traces": "トレース",
+    "components": "コンポーネント",
+    "evaluation": "評価"
+  }
+}
