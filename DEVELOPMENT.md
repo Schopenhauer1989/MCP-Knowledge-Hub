@@ -12,7 +12,7 @@
 | 尽快获得反馈 | [16 · 开发路线与首次试用](docs/16-development-roadmap.md) · [客户端验收记录](planning/acceptance-criteria.md#客户端验收记录) |
 | 查看进度与依赖 | [里程碑](planning/milestones.md) · [并行与直接依赖](planning/dependency-map.md) · [任务表](planning/tasks.csv) |
 | 从决策追到验证方法 | [决策记录](planning/decision-record.md) · [验收矩阵](planning/acceptance-criteria.md) · [对应关系表](planning/traceability.csv) |
-| 核对评估算法 | [样例使用方法](examples/README.md) · [示例配置](examples/config/demo.yaml) |
+| 核对评估算法 | [评分脚本](examples/check_fixture.py) · [样例命令与预期指标](examples/README.md) · [示例配置](examples/config/demo.yaml) |
 
 ## 模块规格
 
@@ -33,16 +33,6 @@
 运行 `make docs` 在仓库根目录生成或更新 `MCP-Knowledge-Hub.html`，用浏览器打开即可离线阅读。Git 忽略这份本地手册。提交 Markdown、样例、CSV 和模板等源文件即可。`make check-docs` 在内存中验证构建，`tools.progress` 更新任务状态时同步刷新已有的本地手册。
 
 离线手册复用与 Mermaid 源码匹配的 SVG。流程图变更后，手册会显示新源码，直到补上对应的 SVG。
-
-## 样例评分
-
-在仓库根目录使用 Python 3.13，只需要标准库。[评分脚本](examples/check_fixture.py)会检查语料指纹和区间，复算预设预测的指标，并与预期值比较。
-
-```bash
-python examples/check_fixture.py
-```
-
-预期三个有答案的案例中完整命中、部分命中、未命中各一题。另有一题无答案，单独计数。样例不连接模型，没有测量真实系统的检索准确率。
 
 ## 使用约定
 
