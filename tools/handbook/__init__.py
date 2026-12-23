@@ -15,8 +15,14 @@ TEMPLATE = Path("tools/handbook/template.html")
 MATRIX = milestones.MATRIX
 DECISIONS = Path("planning/decision-record.md")
 MAPPING = Path("planning/traceability.csv")
+HOME = Path("DEVELOPMENT.md")
+GUIDES = {
+    Path("README.md"): "English",
+    Path("README.zh-CN.md"): "简体中文",
+    Path("README.ja.md"): "日本語",
+}
 TITLES = {
-    Path("README.md"): "使用总览",
+    **GUIDES,
     Path("examples/README.md"): "评分脚本说明",
     SHEET: "任务总表",
     MAPPING: "决策与任务映射",
@@ -50,7 +56,7 @@ COLUMNS = {
 def contents(root: Path, updates: dict[Path, str] | None = None) -> dict[Path, str]:
     groups = {
         "阅读指南": [
-            Path("README.md"),
+            HOME,
             Path("planning/mvp-scope.md"),
             Path("planning/milestones.md"),
             Path("planning/dependency-map.md"),
@@ -64,6 +70,7 @@ def contents(root: Path, updates: dict[Path, str] | None = None) -> dict[Path, s
         "模块规格": sorted(
             p.relative_to(root) for p in (root / "docs").glob("[0-9][0-9]-*.md")
         ),
+        "使用指南": list(GUIDES),
         "评分样例": [
             Path("examples") / name
             for name in (
@@ -94,7 +101,7 @@ def local_link(href: str, source: Path, pages: dict[Path, str]) -> str:
         else source
     )
     if path == OUTPUT:
-        return "#" + pages[Path("README.md")]
+        return "#" + pages[HOME]
     if path in pages and not url.query:
         anchor = "-" + unquote(url.fragment) if url.fragment else ""
         return "#" + pages[path] + anchor

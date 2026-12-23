@@ -15,4 +15,4 @@
 
 **首版取舍**　可插拔性以真实替换、契约测试和动态展示验收。每个核心环节提供稳定边界。只实现一套算法的地方，在接口上保留新增实现的能力，不额外制造第二套算法。分发前可选择缩减公开声明，原定未达能力仍须登记为未完成。
 
-[里程碑](milestones.md) · [完整验收](acceptance-criteria.md) · [首页](../README.md)
+[里程碑](milestones.md) · [完整验收](acceptance-criteria.md) · [开发首页](../DEVELOPMENT.md)

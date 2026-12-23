@@ -22,4 +22,4 @@
 
 模型 ID 与权重修订、最低设备要求、默认超时与批量大小、包名与 CLI 名称需要在本地环境核实。候选数、分块大小、端口与轮询时间是可调整的起点。改变这些设置时记录配置指纹与对照结果。
 
-[决策记录](decision-record.md) · [范围](mvp-scope.md) · [首页](../README.md)
+[决策记录](decision-record.md) · [范围](mvp-scope.md) · [开发首页](../DEVELOPMENT.md)

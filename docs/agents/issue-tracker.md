@@ -36,7 +36,7 @@ Start with `uv run --locked python -m tools.progress M4 summary` for the target 
 
 Keep `Status:` for triage. For milestone tickets, start the title with the ticket number and task ID, as in `# 03: M0-03`. Start with `Progress: pending` and put checkboxes under `## 验收条件`.
 
-From the repository root, run `uv run --locked python -m tools.progress TASK STATE` to sync the ticket, [task sheet](../../planning/tasks.csv), milestone and any existing local [generated handbook](../../README.md#本地检查). Add `--dry-run` to validate and preview the diff. The command runs the [tracker check](../../tests/test_issue_tracker.py) before and after writing. For manual edits run `uv run --locked pytest -q tests/test_issue_tracker.py`.
+From the repository root, run `uv run --locked python -m tools.progress TASK STATE` to sync the ticket, [task sheet](../../planning/tasks.csv), milestone and any existing local [generated handbook](../../DEVELOPMENT.md#本地检查). Add `--dry-run` to validate and preview the diff. The command runs the [tracker check](../../tests/test_issue_tracker.py) before and after writing. For manual edits run `uv run --locked pytest -q tests/test_issue_tracker.py`.
 
 1. Set `in-progress` when starting a ticket whose dependencies are all `completed`. Switch to `verifying` for acceptance.
 2. After review and fixes, use `uv run --locked python -m tools.progress TASK list`. Ticket and milestone numbers are independent. Mark only verified items, for example `verifying --ticket-items 1,3 --milestone-items 1`. Record gaps under `## Comments` and keep the task `verifying` or `blocked` until resolved.

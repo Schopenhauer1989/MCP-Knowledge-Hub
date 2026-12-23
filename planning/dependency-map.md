@@ -89,4 +89,4 @@
 | [M7-05](tasks/M7-onboarding-i18n.md#m7-05) | 补齐实机截图并整理开发者入口 | [M7-03](tasks/M7-onboarding-i18n.md#m7-03)、[M7-04](tasks/M7-onboarding-i18n.md#m7-04) | [M7-06](tasks/M7-onboarding-i18n.md#m7-06) |
 | [M7-06](tasks/M7-onboarding-i18n.md#m7-06) | 联验三语引导和离线安装包 | [M7-05](tasks/M7-onboarding-i18n.md#m7-05) | 无 |
 
-[任务表](tasks.csv) · [里程碑](milestones.md) · [开发首页](../README.md)
+[任务表](tasks.csv) · [里程碑](milestones.md) · [开发首页](../DEVELOPMENT.md)
