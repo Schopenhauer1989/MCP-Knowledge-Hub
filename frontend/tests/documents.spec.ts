@@ -119,6 +119,21 @@ const draft = {
   },
 }
 
+test("an oversized upload explains how to resubmit from the same page", async ({ page }) => {
+  await page.route("**/api/v1/documents", (route) => route.fulfill({ json: [] }))
+  await page.route("**/api/v1/ingestions", (route) =>
+    route.fulfill({ status: 413, json: { code: "UPLOAD_TOO_LARGE" } }),
+  )
+  await page.goto("/#/documents")
+  await page.getByLabel("目标集合").fill(guide.collection)
+  await page
+    .getByLabel("选择文件")
+    .setInputFiles({ name: "guide.md", mimeType: "text/plain", buffer: Buffer.from(source) })
+  await page.getByRole("button", { name: "上传并导入" }).click()
+  await expect(page.getByRole("alert")).toContainText("分批上传")
+  await expect(page.getByRole("button", { name: "上传并导入" })).toBeEnabled()
+})
+
 test("upload follows the same job across refresh, pausing while hidden and stopping on a failed draft", async ({
   page,
 }) => {

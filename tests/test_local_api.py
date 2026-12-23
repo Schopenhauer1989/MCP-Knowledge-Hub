@@ -67,6 +67,30 @@ def completed(client, submitted):
     raise TimeoutError
 
 
+def test_uploads_and_repairs_limit_the_whole_json_request(tmp_path):
+    configure(tmp_path)
+    with listening(tmp_path) as api:
+        headers = {"Content-Type": "application/json"}
+        chunk = b" " * (1024 * 1024)
+        oversized = api.post(
+            "ingestions",
+            headers=headers,
+            content=iter([chunk] * 17 + [b"{}"]),
+        )
+        assert oversized.status_code == 413
+        assert oversized.json() == {"code": "UPLOAD_TOO_LARGE"}
+        repair = api.post(
+            "jobs/missing/retry", headers=headers, content=chunk * 17 + b"{}"
+        )
+        assert repair.status_code == 413 and repair.json() == oversized.json()
+        paths = api.get("openapi.json").json()["paths"]
+        for path in ("ingestions", "jobs/{id}/retry"):
+            responses = paths[f"/api/v1/{path}"]["post"]["responses"]
+            assert responses["413"]["content"]["application/json"]["schema"] == {
+                "$ref": "#/components/schemas/Error"
+            }
+
+
 def test_local_session_can_submit_and_follow_upload(tmp_path):
     configure(tmp_path)
     with listening(tmp_path) as client:
@@ -873,7 +897,9 @@ def test_component_discovery_reports_declared_capabilities_without_inferred_vers
         assert components["vector_store"]["parameters"]["provider"] == "chroma"
 
 
-def test_queued_publication_conflict_identifies_the_latest_repair(tmp_path, monkeypatch):
+def test_queued_publication_conflict_identifies_the_latest_repair(
+    tmp_path, monkeypatch
+):
     with blocked_retrieval(tmp_path, monkeypatch) as (api, entered, release, _):
         broken = [
             {"name": name, "content_base64": "/w=="} for name in ("a.txt", "b.txt")

@@ -7,9 +7,10 @@ from contextlib import asynccontextmanager
 from pathlib import Path
 
 import uvicorn
-from fastapi import HTTPException, Request, Response
+from fastapi import APIRouter, HTTPException, Request, Response
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
+from fastapi.routing import APIRoute
 from fastapi.staticfiles import StaticFiles
 from mcp.server.streamable_http_manager import StreamableHTTPSessionManager
 from pydantic import BaseModel
@@ -20,6 +21,34 @@ from ..contracts.storage import JobError, PartialPublication
 from . import dashboard, documents, evaluations
 from .jobs import Import, Job, Jobs, Management, Publish, Retry, Submitted
 from .stdio import INTERFACE_VERSION, identity
+
+MAX_UPLOAD_MIB = 17
+
+
+class UploadRequest(Request):
+    async def stream(self):
+        size = 0
+        async for chunk in super().stream():
+            size += len(chunk)
+            if size > MAX_UPLOAD_MIB * 1024 * 1024:
+                raise HTTPException(413, "UPLOAD_TOO_LARGE")
+            yield chunk
+
+    async def json(self):
+        try:
+            return await asyncio.to_thread(json.loads, await self.body())
+        except (ValueError, RecursionError) as exc:
+            raise HTTPException(422, "INVALID_ARGUMENT") from exc
+
+
+class UploadRoute(APIRoute):
+    def get_route_handler(self):
+        handle = super().get_route_handler()
+
+        async def upload(request: Request):
+            return await handle(UploadRequest(request.scope, request.receive))
+
+        return upload
 
 
 class Error(BaseModel):
@@ -78,10 +107,25 @@ def management(lifespan=None):
             workspace_id=identity(app.jobs.config), interface_version=INTERFACE_VERSION
         )
 
-    @app.post("/api/v1/ingestions", status_code=202)
+    uploads = APIRouter(
+        route_class=UploadRoute,
+        responses={
+            413: {
+                "model": Error,
+                "description": f"JSON body exceeds {MAX_UPLOAD_MIB} MiB",
+            }
+        },
+    )
+
+    @uploads.post("/api/v1/ingestions", status_code=202)
     def ingest(batch: Import) -> Submitted:
         return app.jobs.submit(batch)
 
+    @uploads.post("/api/v1/jobs/{id}/retry", status_code=202)
+    def retry(id: str, batch: Retry) -> Submitted:
+        return app.jobs.submit(batch, id)
+
+    app.include_router(uploads)
     documents.routes(app)
 
     @app.exception_handler(Unavailable)
@@ -91,10 +135,6 @@ def management(lifespan=None):
     @app.exception_handler(JobError)
     async def conflict(request, exc):
         return JSONResponse({"code": "VERSION_CONFLICT"}, 409)
-
-    @app.post("/api/v1/jobs/{id}/retry", status_code=202)
-    def retry(id: str, batch: Retry) -> Submitted:
-        return app.jobs.submit(batch, id)
 
     @app.get("/api/v1/ingestions/{id}/preview")
     def preview(id: str) -> PartialPublication:
