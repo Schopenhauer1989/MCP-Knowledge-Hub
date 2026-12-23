@@ -3,13 +3,16 @@ import sys
 from fnmatch import fnmatchcase
 from pathlib import Path
 
+MAKE_GATES = {
+    "check": "Static checks and offline tests",
+    "check-optional-install": "Optional isolation",
+    "check-tokenizers": "Tokenizers",
+    "check-embedding-offline": "Offline models and AC04",
+}
 GATES = (
+    *MAKE_GATES.values(),
     "Dashboard contracts",
-    "Static checks and offline tests",
-    "Optional isolation",
-    "Tokenizers",
     "Prepare and validate pinned model artifacts",
-    "Offline models and AC04",
     "Regression and MCP transports",
     "Chromium",
     "Wheels",

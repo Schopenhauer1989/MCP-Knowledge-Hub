@@ -1146,3 +1146,27 @@ def test_milestone_receipt_invalidated_by_changed_review_inputs(
     assert extra.returncode != 0 and "check-missing" in extra.stderr
     assert "Reused milestone checks" not in extra.stderr
     assert git("status", "--porcelain") == ""
+
+
+def test_scope_previews_only_selected_make_targets_and_uncovered_candidate_steps(
+    tmp_path, verification_repo
+):
+    before = records(tmp_path)
+    full = progress(tmp_path, "scope", "--all")
+    assert full.returncode == 0, full.stderr
+    assert "unstructured" not in full.stderr
+    local, external, live = full.stdout.splitlines()
+    assert local.split("　")[1].split("、") == ci_targets()
+    assert "Optional isolation" not in external
+    for gate in (
+        "Dashboard contracts",
+        "Chromium",
+        "Clean wheel",
+        "AC19 review",
+        "Docker recovery",
+    ):
+        assert gate in external
+    assert "真实客户端" in live
+    assert "Optional isolation" in progress(tmp_path, "scope").stdout
+    assert progress(tmp_path, "scope", "--dry-run").returncode != 0
+    assert records(tmp_path) == before

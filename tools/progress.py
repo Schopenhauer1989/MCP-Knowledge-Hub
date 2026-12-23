@@ -25,8 +25,9 @@ from .issue_tracker import (
 )
 from .prepared import PreparedCheck, verify_milestone
 from .verification import (
-    CI_EXTRA_CHECKS,
+    LOCAL_EXTRA_CHECKS,
     OFFLINE_CHECK,
+    check_scope,
     clean_head,
     current_head,
     manual_section,
@@ -492,7 +493,7 @@ def main() -> None:
         help="task ID (M0-05) or milestone ID for summary, verify --all or accept --all (M2)",
     )
     parser.add_argument(
-        "progress", choices=[*PROGRESS, "list", "summary", "verify", "accept"]
+        "progress", choices=[*PROGRESS, "list", "summary", "scope", "verify", "accept"]
     )
     for name in ("ticket", "milestone"):
         parser.add_argument(
@@ -520,7 +521,7 @@ def main() -> None:
     parser.add_argument(
         "--all",
         action="store_true",
-        help="run the full CI check suite with verify or accept (requires cached models)",
+        help="select all local Make suites (cached models required). Use TASK scope --all to compare with candidate CI",
     )
     parser.add_argument(
         "--manual",
@@ -555,7 +556,7 @@ def main() -> None:
     modes.add_argument("--prepared-report", type=Path, help=argparse.SUPPRESS)
     args = parser.parse_args()
     if args.all:
-        args.checks = [*CI_EXTRA_CHECKS, *args.checks]
+        args.checks = [*LOCAL_EXTRA_CHECKS, *args.checks]
     milestone = re.fullmatch(r"M[0-9]+", args.task)
     if args.prepared_report and (
         args.progress != "verify"
@@ -573,6 +574,26 @@ def main() -> None:
         parser.error("tracker validation requires Python assertions")
     root = Path.cwd()
     files = tracker_files(root)
+    if args.progress == "scope":
+        if any(
+            (
+                args.ticket_items,
+                args.milestone_items,
+                args.commits,
+                args.evidence,
+                args.manual,
+                args.dry_run,
+            )
+        ):
+            parser.error("scope accepts only check selection flags")
+        if milestone:
+            milestone_rows(check_tracker(root, files), args.task)
+        else:
+            task_sections(files, args.task)
+        print(check_scope(args.checks))
+        return
+    if args.progress in ("verify", "accept"):
+        print(check_scope(args.checks), file=sys.stderr)
     if args.progress in ("verify", "accept") and milestone:
         if args.progress == "verify" and args.dry_run:
             parser.error("use MILESTONE verify --all [--manual PATH]")
@@ -601,7 +622,7 @@ def main() -> None:
         return
     if args.checks or args.manual is not None:
         parser.error(
-            "--check, --offline, --all and --manual require TASK verify or accept"
+            "--check, --offline, --all and --manual require TASK scope, verify or accept"
         )
     if args.progress in {"summary", "list"}:
         if (

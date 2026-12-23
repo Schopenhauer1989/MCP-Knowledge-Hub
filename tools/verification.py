@@ -7,13 +7,14 @@ from importlib import metadata
 from pathlib import Path
 from tempfile import TemporaryDirectory
 
+from .candidate import GATES, MAKE_GATES
 from .check_diagnostics import OFFLINE_CHECK as OFFLINE_CHECK
 from .check_diagnostics import run_check
 from .issue_tracker import tracker_text
 
 OPTIONAL_INSTALL = "check-optional-install"
-LOOPBACK_CHECKS = ("check", OPTIONAL_INSTALL, "check-tokenizers")
-CI_EXTRA_CHECKS = (*LOOPBACK_CHECKS[1:], OFFLINE_CHECK)
+LOOPBACK_CHECKS = tuple(name for name in MAKE_GATES if name != OFFLINE_CHECK)
+LOCAL_EXTRA_CHECKS = tuple(name for name in MAKE_GATES if name != "check")
 
 
 def git(root: Path, *args: str) -> str:
@@ -84,6 +85,19 @@ def check_targets(checks: list[str]) -> list[str]:
     return list(dict.fromkeys(["check", *checks]))
 
 
+def check_scope(checks: list[str]) -> str:
+    targets = check_targets(checks)
+    steps = {MAKE_GATES[t] for t in targets if t in MAKE_GATES}
+    remaining = "、".join(gate for gate in GATES if gate not in steps)
+    return (
+        "本地 Make 目标　"
+        + "、".join(targets)
+        + "\n候选 CI 需另核对　"
+        + remaining
+        + "\n真实客户端与远端 Provider 以独立实测记录为准。"
+    )
+
+
 def report_title(task: str) -> str:
     return f"# {task} 验收记录"
 
@@ -117,11 +131,11 @@ def verify_observations(
     environment = f"{platform.system()} {platform.release()} {platform.machine()}，Python {platform.python_version()}"
     results = []
     git_dir = Path(git(root, "rev-parse", "--absolute-git-dir"))
-    full_ci = set(CI_EXTRA_CHECKS) <= set(targets)
+    all_local = set(LOCAL_EXTRA_CHECKS) <= set(targets)
     with TemporaryDirectory() as directory:
         for target in targets:
             report = Path(directory) / f"{target}.xml"
-            isolated = full_ci and target in LOOPBACK_CHECKS
+            isolated = all_local and target in LOOPBACK_CHECKS
             details = run_check(
                 root, target, report, isolated=isolated, head=head, git_dir=git_dir
             )
@@ -138,6 +152,8 @@ Verified-HEAD: {head}
 {dependencies}。
 
 ## 自动检查
+
+{check_scope(checks)}
 
 {summary}
 

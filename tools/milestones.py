@@ -4,7 +4,7 @@ from collections.abc import Iterable
 from pathlib import Path
 
 from .verification import (
-    CI_EXTRA_CHECKS,
+    LOCAL_EXTRA_CHECKS,
     OPTIONAL_INSTALL,
     check_label,
     git,
@@ -49,12 +49,12 @@ def validate_report(path: Path, text: str) -> None:
         or verified_heads(text) != [path.stem]
         or not all(
             check_label(target) in text
-            for target in ("check", *CI_EXTRA_CHECKS)
+            for target in ("check", *LOCAL_EXTRA_CHECKS)
             if target != OPTIONAL_INSTALL or path not in PRE_OPTIONAL_INSTALL
         )
     ):
         raise ValueError(
-            f"{path}: expected matching Verified-HEAD and full CI evidence"
+            f"{path}: expected matching Verified-HEAD and all local suites"
         )
 
 

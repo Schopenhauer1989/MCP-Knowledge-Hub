@@ -9,7 +9,7 @@ from pathlib import Path
 
 from .issue_tracker import COMMIT_LIST
 from .verification import (
-    CI_EXTRA_CHECKS,
+    LOCAL_EXTRA_CHECKS,
     check_targets,
     clean_head,
     current_head,
@@ -135,7 +135,7 @@ def prepare_hooks(
     if evidence is None:
         command.extend(["--extra", "zh", "--extra", "ja"])
         options.append("--all")
-        targets = [t for t in targets if t not in CI_EXTRA_CHECKS]
+        targets = [t for t in targets if t not in LOCAL_EXTRA_CHECKS]
     command.extend(["python", "-m", "tools.progress", args.task])
     for target in targets[1:]:
         options.extend(["--check", target])

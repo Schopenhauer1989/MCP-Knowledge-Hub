@@ -50,7 +50,7 @@ uv run --locked python -m tools.progress TASK accept \
   --ticket-items 1,2 --milestone-items 1
 ```
 
-`accept` runs `make check`, ties the evidence to the checked HEAD and commits only the tracker changes and new `docs/verification/TASK.md`. Use `--dry-run` to run the checks and preview the diff without recording it. For CI coverage, use `--all` with [cached models](../14-deployment.md#本地向量模型). For individual suites, use `--offline` for local models and AC04 or repeat `--check` for Make targets with JUnit output. Each target runs once. Suites can overlap.
+`accept` runs `make check`, ties the evidence to the checked HEAD and commits only the tracker changes and new `docs/verification/TASK.md`. Use `--dry-run` to run the checks and preview the diff without recording it. Use `--all` with [cached models](../14-deployment.md#本地向量模型) for all local Make suites. Preview the selected targets and the remaining candidate checks with `uv run --locked python -m tools.progress M6 scope --all`. For individual suites, use `--offline` for local models and AC04 or repeat `--check` for Make targets with JUnit output. Each target runs once. Suites can overlap.
 
 **Under a worktree lock**, add `--prepare DIR` to the acceptance command in the task checkout. Choose a new directory outside both checkouts. For tickets whose reviewed commits touch the runtime packages, dependency declarations or lock file, preparation runs `make check-base-install` first. A failure leaves the handoff directory uncreated. Full verification and recording still run under the lock. For a task created with the worktree helper, hand the merger the printed `handoff.json` path. From the original integration checkout run
 
@@ -70,7 +70,7 @@ After all tickets are complete, review the combined changes and fix findings on 
 
 Prepare [cached models](../14-deployment.md#本地向量模型) and locked dependencies in both checkouts. Substitute the target milestone for M3. Pass the same reviewed, redacted observations to both commands. Omit `--manual` when the review is already filed at `docs/verification/M3-review.md`.
 
-- For a review-fix worktree, use `uv run --locked --extra zh --extra ja python -m tools.progress M3 verify --all --manual PATH` as the helper's verification command. It runs the [CI suites](../13-testing.md#公共契约回归) and prints the draft.
+- For a review-fix worktree, use `uv run --locked --extra zh --extra ja python -m tools.progress M3 verify --all --manual PATH` as the helper's verification command. It runs the [local suites](../13-testing.md#公共契约回归) and prints the draft. Verify [candidate CI](../13-testing.md#持续集成) separately when required.
 - On the clean integration tip, run `uv run --locked --extra zh --extra ja python -m tools.progress M3 accept --all --manual PATH`. Add `--dry-run` to preview. Acceptance commits the versioned report and preserves ticket evidence.
 
 For local delivery with an outer worktree, include the destination tip in the integration checkout and review the combined result first. Add `--prepare DIR` to the milestone acceptance command and pass its handoff to [the same finish command](#record-acceptance) from the destination checkout. A changed implementation requires a new review and preparation. The second check accepts only the single evidence commit on the reviewed version. After delivery, run `make docs` in the destination if its local handbook exists, then confirm the version with `M3 summary`.
