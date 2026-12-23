@@ -28,15 +28,15 @@ const empty = { trace_id: "root-search", status: "success", snapshot_id: "s", ca
 test("search runs with hard filters and reranking while answering is disabled", async ({ page }) => {
   await page.route("**/api/v1/search", (route) => route.fulfill({ json: empty }))
   await playground(page)
-  await expect(page.getByRole("button", { name: "问答" })).toBeDisabled()
-  await page.getByLabel("查询内容").fill("match")
-  await page.getByLabel("集合").selectOption("beta")
+  await expect(page.getByRole("button", { name: "Ask", exact: true })).toBeDisabled()
+  await page.getByLabel("Query").fill("match")
+  await page.getByLabel("Collection").selectOption("beta")
   await page.getByLabel("Top-K").fill("2")
-  await page.getByLabel("重排").check()
-  await page.getByText("硬过滤").click()
-  await page.getByLabel("来源键").fill("B.txt")
+  await page.getByLabel("Rerank").check()
+  await page.getByText("Strict filters").click()
+  await page.getByLabel("Source key").fill("B.txt")
   const request = page.waitForRequest("**/api/v1/search")
-  await page.getByRole("button", { name: "运行检索" }).click()
+  await page.getByRole("button", { name: "Run search" }).click()
   expect((await request).postDataJSON()).toEqual({
     query: "match",
     collection: "beta",
@@ -44,7 +44,7 @@ test("search runs with hard filters and reranking while answering is disabled", 
     rerank: true,
     filters: { source_key: "B.txt" },
   })
-  await expect(page.getByText("未命中候选")).toBeVisible()
+  await expect(page.getByText("No matching candidates")).toBeVisible()
   await expect(page.getByRole("link", { name: /root-search/ })).toHaveAttribute("href", "#/traces/root-search")
 })
 
@@ -83,51 +83,62 @@ test("degraded hits stay readable and failed retries cannot show stale evidence"
     return route.fulfill({ json: { trace_id: "failed-root", code: "FAILED", retryable: true } })
   })
   await playground(page)
-  await page.getByLabel("查询内容").fill("match")
-  const run = page.getByRole("button", { name: "运行检索" })
+  await page.getByLabel("Query").fill("match")
+  const run = page.getByRole("button", { name: "Run search" })
   await run.click()
-  await expect(page.getByText(/降级.*dense.*TIMEOUT/)).toBeVisible()
+  await expect(page.getByText(/Degraded.*dense.*TIMEOUT/)).toBeVisible()
   await expect(page.getByText("match", { exact: true }).last()).toBeVisible()
   await run.click()
-  await expect(page.getByRole("alert")).toContainText("请求失败")
+  await expect(page.getByRole("alert")).toContainText("Request failed")
   await expect(page.getByText("B.txt")).toHaveCount(0)
-  await page.getByRole("button", { name: "重试" }).click()
-  await expect(page.getByRole("alert")).toContainText("执行失败")
+  await page.getByRole("button", { name: "Retry" }).click()
+  await expect(page.getByRole("alert")).toContainText("Execution failed")
   await expect(page.getByRole("link", { name: /failed-root/ })).toBeVisible()
-  await expect(page.getByText("未命中候选")).toHaveCount(0)
+  await expect(page.getByText("No matching candidates")).toHaveCount(0)
 })
 
-test("answering uses its own request and root Trace", async ({ page }) => {
-  await page.route("**/api/v1/ask", (route) =>
-    route.fulfill({
-      json: {
-        trace_id: "agent-root",
-        answer: "结果摘要",
-        degraded: true,
-        missing_aspects: ["年份"],
-        status: "partial",
-        citations: [{ ...reference, document_id: "doc", collection_id: "alpha", title: "B.txt" }],
-      },
-    }),
-  )
-  await playground(page, true)
-  await page.getByRole("button", { name: "问答" }).click()
-  await expect(page.getByLabel("Top-K")).toHaveCount(0)
-  await page.getByLabel("查询内容").fill("概括要点")
-  const request = page.waitForRequest("**/api/v1/ask")
-  await page.getByRole("button", { name: "运行问答" }).click()
-  expect((await request).postDataJSON()).toEqual({
-    question: "概括要点",
-    collection: "alpha",
-    filters: {},
-    policy: "partial",
+for (const [locale, search, ask, query, run, heading] of [
+  ["en", "Search", "Ask", "Question", "Get answer", "Answer"],
+  ["zh-CN", "检索", "问答", "问题", "运行问答", "问答结果"],
+  ["ja", "検索", "質問応答", "質問", "回答を生成", "回答結果"],
+]) {
+  test(`${locale} answering uses its own request and root Trace`, async ({ page }) => {
+    await page.route("**/api/v1/ask", (route) =>
+      route.fulfill({
+        json: {
+          trace_id: "agent-root",
+          answer: "结果摘要",
+          degraded: true,
+          missing_aspects: ["年份"],
+          status: "partial",
+          citations: [{ ...reference, document_id: "doc", collection_id: "alpha", title: "B.txt" }],
+        },
+      }),
+    )
+    await playground(page, true)
+    const language = page.getByRole("complementary").getByRole("combobox")
+    await language.selectOption(locale)
+    await expect(page.getByRole("button", { name: search, exact: true })).toHaveAttribute("aria-pressed", "true")
+    await page.getByRole("button", { name: ask, exact: true }).click()
+    await expect(page.getByLabel("Top-K")).toHaveCount(0)
+    await page.getByLabel(query).fill("概括要点")
+    const request = page.waitForRequest("**/api/v1/ask")
+    await page.getByRole("button", { name: run }).click()
+    expect((await request).postDataJSON()).toEqual({
+      question: "概括要点",
+      collection: "alpha",
+      filters: {},
+      policy: "partial",
+    })
+    await expect(page.getByText("结果摘要")).toBeVisible()
+    await expect(page.getByRole("heading", { name: new RegExp(heading) })).toBeVisible()
+    await language.selectOption("en")
+    await expect(page.getByText("结果摘要")).toBeVisible()
+    await expect(page.getByText(/Degraded.*年份/)).toBeVisible()
+    await expect(page.getByText("B.txt")).toBeVisible()
+    await expect(page.getByRole("link", { name: /agent-root/ })).toHaveAttribute("href", "#/traces/agent-root")
   })
-  await expect(page.getByText("结果摘要")).toBeVisible()
-  await expect(page.getByText(/降级.*年份/)).toBeVisible()
-  await expect(page.getByText("B.txt")).toBeVisible()
-  await expect(page.getByRole("link", { name: /agent-root/ })).toHaveAttribute("href", "#/traces/agent-root")
-})
-
+}
 test("only the visible Trace list polls, and failed updates can be retried", async ({ page }) => {
   const requests: string[] = []
   await page.route("**/api/v1/traces?minutes=60", (route) => {
@@ -162,7 +173,7 @@ test("only the visible Trace list polls, and failed updates can be retried", asy
   expect(requests.length).toBe(3)
   await visibility(page, "visible")
   await page.getByRole("link", { name: /trace-4/ }).click()
-  await expect(page.getByText("暂无指标")).toBeVisible()
+  await expect(page.getByText("No metrics available")).toBeVisible()
   await page.clock.fastForward(12000)
   expect(requests).toEqual(["list", "list", "list", "list", "detail"])
   await page.getByRole("link", { name: "Traces", exact: true }).click()
@@ -274,13 +285,13 @@ const fixedTrace = {
 test("the fusion leader falls below the rerank cutoff in overlapping recall spans", async ({ page }) => {
   await page.route("**/api/v1/traces/root-search", (route) => route.fulfill({ json: fixedTrace }))
   await page.goto("/#/traces/root-search")
-  const spans = page.getByRole("region", { name: "时间瀑布" })
+  const spans = page.getByRole("region", { name: "Timeline" })
   await expect(spans).toContainText("100 ms")
   await expect(spans).toContainText(/dense.*\+10 ms.*50 ms/)
   await expect(spans).toContainText(/BM25.*\+15 ms.*40 ms/)
-  await expect(page.getByRole("region", { name: "分数分布" })).toContainText(/dense.*0.4.*0.65.*0.9/)
+  await expect(page.getByRole("region", { name: "Score distribution" })).toContainText(/dense.*0.4.*0.65.*0.9/)
   const row = page.getByRole("row", { name: /bbbbbbbb/ })
-  await expect(row.getByRole("cell")).toHaveText(["#2 0.4", "#1 2.4", "#1 0.03252", "#3 1", "", /重排.*Top-K 2/])
+  await expect(row.getByRole("cell")).toHaveText(["#2 0.4", "#1 2.4", "#1 0.03252", "#3 1", "", /Rerank.*Top-K 2/])
   await expect(
     page
       .getByRole("row", { name: /11111111/ })
@@ -306,11 +317,11 @@ test("a dropped row reads its original evidence, without switching versions afte
   await expect(page.getByText("match", { exact: true })).toBeVisible()
   await expect(page.getByText(version, { exact: true })).toBeVisible()
   await row.getByRole("button").click()
-  await expect(page.getByRole("alert")).toContainText("原文不可用")
+  await expect(page.getByRole("alert")).toContainText("Source unavailable")
   await expect(page.getByText("match", { exact: true })).toHaveCount(0)
-  await page.getByRole("button", { name: "重试" }).click()
+  await page.getByRole("button", { name: "Retry" }).click()
   await expect.poll(() => reads).toEqual(Array(3).fill("/api/v1/evidence/" + reference.evidence_id))
-  await expect(page.getByRole("alert")).toContainText("原文不可用")
+  await expect(page.getByRole("alert")).toContainText("Source unavailable")
   await expect(row).toContainText("Top-K 2")
 })
 
@@ -397,14 +408,14 @@ test("supplemental retrieval keeps separate ranks and reads only the merged visi
     })
   })
   await page.goto("/#/traces/root-search")
-  const first = page.getByRole("region", { name: "第 1 轮检索" })
-  const second = page.getByRole("region", { name: "第 2 轮检索" })
+  const first = page.getByRole("region", { name: "Retrieval round 1" })
+  const second = page.getByRole("region", { name: "Retrieval round 2" })
   await expect(first.getByRole("row", { name: /bbbbbbbb/ })).toContainText("#1")
-  await expect(first.getByRole("columnheader", { name: /BM25|重排/ })).toHaveCount(0)
+  await expect(first.getByRole("columnheader", { name: /BM25|Rerank/ })).toHaveCount(0)
   await expect(second.getByRole("row", { name: /bbbbbbbb/ })).toContainText("#2")
-  await expect(second.getByRole("row", { name: /cccccccc/ })).toContainText("上下文 · Token 预算 4")
-  await expect(second).toContainText(/重叠合并.*3.*预算截断.*4.*未装入.*cccccccc/)
-  await second.getByRole("button", { name: /上下文引用 #1/ }).click()
+  await expect(second.getByRole("row", { name: /cccccccc/ })).toContainText("Context · Token budget 4")
+  await expect(second).toContainText(/Merged.*3.*Truncated.*4.*Excluded.*cccccccc/)
+  await second.getByRole("button", { name: /Context citation #1/ }).click()
   await expect(second.getByText("甲🔎乙丙")).toBeVisible()
   await expect(second.getByText("[0, 4)")).toBeVisible()
   expect(reads).toEqual(["/api/v1/evidence/" + merged.evidence_id])
@@ -435,16 +446,16 @@ test("sub-millisecond recall offsets stay distinct in short Traces", async ({ pa
     }),
   )
   await page.goto("/#/traces/root-search")
-  await expect(page.getByRole("region", { name: "时间瀑布" })).toContainText(/dense.*\+0.315 ms.*0.5 ms/)
+  await expect(page.getByRole("region", { name: "Timeline" })).toContainText(/dense.*\+0.315 ms.*0.5 ms/)
 })
 
 test("a changed query cannot be mistaken for the previous root Trace", async ({ page }) => {
   await page.route("**/api/v1/search", (route) => route.fulfill({ json: empty }))
   await playground(page)
-  await page.getByLabel("查询内容").fill("match")
-  await page.getByRole("button", { name: "运行检索" }).click()
+  await page.getByLabel("Query").fill("match")
+  await page.getByRole("button", { name: "Run search" }).click()
   await expect(page.getByRole("link", { name: /root-search/ })).toBeVisible()
-  await page.getByLabel("集合").selectOption("beta")
+  await page.getByLabel("Collection").selectOption("beta")
   await expect(page.getByRole("link", { name: /root-search/ })).toHaveCount(0)
 })
 
@@ -459,6 +470,10 @@ test("language changes keep drafts, pending searches, results and open Trace evi
   await page.route("**/api/v1/evidence/**", (route) => route.fulfill({ json: evidence }))
   await playground(page)
   const query = page.getByRole("textbox")
+  await page.getByRole("button", { name: "Run search" }).click()
+  await expect(page.getByRole("alert")).toHaveText("Fill in the required field.")
+  await language.selectOption("ja")
+  await expect(page.getByRole("alert")).toHaveText("必須項目を入力してください。")
   await query.fill("match")
   await language.selectOption({ label: "简体中文" })
   await expect(nav.getByRole("link", { name: "检索实验室" })).toBeVisible()
@@ -471,7 +486,11 @@ test("language changes keep drafts, pending searches, results and open Trace evi
   await language.selectOption({ label: "English" })
   await expect(nav.getByRole("link", { name: "Playground" })).toBeVisible()
   await expect(query).toHaveValue("match")
+  await expect(page.getByText("No matching candidates")).toBeVisible()
+  await language.selectOption("ja")
+  await expect(page.getByText("候補が見つかりません")).toBeVisible()
   await trace.click()
+  await expect(page.getByRole("heading", { name: "トレースの詳細" })).toBeVisible()
   await page
     .getByRole("row", { name: /bbbbbbbb/ })
     .getByRole("button")
@@ -479,6 +498,7 @@ test("language changes keep drafts, pending searches, results and open Trace evi
   await expect(page.getByText("match", { exact: true })).toBeVisible()
   await language.selectOption({ label: "简体中文" })
   await expect(nav.getByRole("link", { name: "检索实验室" })).toBeVisible()
+  await expect(page.getByRole("heading", { name: "候选排名" })).toBeVisible()
   await expect(page).toHaveURL(/#\/traces\/root-search$/)
   await expect(page.getByText(version, { exact: true })).toBeVisible()
   await expect(page.getByText("match", { exact: true })).toBeVisible()

@@ -1,3 +1,4 @@
+import { useTranslation } from "react-i18next"
 import { BookOpen, FileText } from "lucide-react"
 import { useEffect, useRef, useState } from "react"
 import { Confirmation } from "./Confirmation"
@@ -7,29 +8,31 @@ import "./documents.css"
 import { Upload } from "./Ingestion"
 
 type Document = Schema["DocumentSummary"]
+type Feedback = { kind: "deleted"; source: string; generation: string } | { kind: "conflict" | "failed" | "review" }
 
 export function Documents() {
+  const { t } = useTranslation()
   const collections = useResource<Schema["Collection"][]>("/collections")
   const [collection, filter] = useState("")
   const list = useResource<Document[]>(
     "/documents" + (collection ? "?collection=" + encodeURIComponent(collection) : ""),
   )
   const [selected, select] = useState<string>()
-  const [feedback, notify] = useState<{ success: boolean; message: string }>()
+  const [feedback, notify] = useState<Feedback>()
   const item = list.data?.find((doc) => doc.document_id === selected)
   return (
     <>
       <header>
-        <h1>Knowledge Base</h1>
+        <h1>{t("navigation.documents")}</h1>
         <select
-          aria-label="筛选集合"
+          aria-label={t("documents.filter")}
           value={collection}
           onChange={(e) => {
             filter(e.target.value)
             select(undefined)
           }}
         >
-          <option value="">全部集合</option>
+          <option value="">{t("documents.all")}</option>
           {collections.data?.map(({ collection }) => (
             <option key={collection}>{collection}</option>
           ))}
@@ -38,15 +41,19 @@ export function Documents() {
       <Upload key={collection} target={collection} collections={collections.data} />
       <Notice resource={collections} />
       <Notice resource={list} />
-      {feedback && <p role={feedback.success ? "status" : "alert"}>{feedback.message}</p>}
-      {list.data && !list.error && (
+      {feedback && (
+        <p role={feedback.kind === "deleted" ? "status" : "alert"}>
+          {feedback.kind === "deleted" ? t("documents.deleted", feedback) : t(`documents.${feedback.kind}`)}
+        </p>
+      )}
+      {list.data && list.error == null && (
         <div className="library">
           <section className="card">
             <h2>
               <FileText />
-              文档 · {list.data.length}
+              {t("common.documents")} · {list.data.length}
             </h2>
-            {!list.data.length && <p>此处还没有文档</p>}
+            {!list.data.length && <p>{t("documents.empty")}</p>}
             {list.data.map((doc) => (
               <button
                 key={doc.document_id}
@@ -56,7 +63,7 @@ export function Documents() {
               >
                 <strong>{doc.title || doc.source_key}</strong>
                 <span>
-                  {doc.collection} · {doc.chunks} Chunks
+                  {doc.collection} · {t("common.chunkCount", { total: doc.chunks })}
                 </span>
               </button>
             ))}
@@ -65,14 +72,14 @@ export function Documents() {
             <Reader
               key={item.document_version_id + ":" + item.generation}
               item={item}
-              refresh={(success, message) => {
-                notify({ success, message })
+              refresh={(result) => {
+                notify(result)
                 list.retry()
                 collections.retry()
               }}
             />
           ) : (
-            <p>选择文档，查看索引和原文。</p>
+            <p>{t("documents.select")}</p>
           )}
         </div>
       )}
@@ -80,7 +87,8 @@ export function Documents() {
   )
 }
 
-function Reader({ item, refresh }: { item: Document; refresh: (success: boolean, message: string) => void }) {
+function Reader({ item, refresh }: { item: Document; refresh: (result: Feedback) => void }) {
+  const { t } = useTranslation()
   const [confirm, show] = useState(false)
   const api = useApi()
   const [busy, setBusy] = useState(false)
@@ -99,14 +107,9 @@ function Reader({ item, refresh }: { item: Document; refresh: (success: boolean,
       })
       if (!response.ok) throw response
       const { generation }: Schema["Generation"] = await response.json()
-      refresh(true, item.source_key + " 已删除，生效代次 " + generation)
+      refresh({ kind: "deleted", source: item.source_key, generation })
     } catch (reason) {
-      refresh(
-        false,
-        reason instanceof Response && reason.status === 409
-          ? "版本冲突，未删除。请重新核对当前版本。"
-          : "删除请求失败，请核对最新文档状态。",
-      )
+      refresh({ kind: reason instanceof Response && reason.status === 409 ? "conflict" : "failed" })
     } finally {
       show(false)
       setBusy(false)
@@ -132,64 +135,69 @@ function Reader({ item, refresh }: { item: Document; refresh: (success: boolean,
       <div className="row">
         <h2>{item.title}</h2>
         <span className="badge" data-enabled={true}>
-          已索引
+          {t("documents.indexed")}
         </span>
       </div>
       <Fields
         values={{
-          来源: item.source_key,
-          来源标识: item.source_id,
-          版本: item.document_version_id,
-          生效代次: item.generation,
+          [t("documents.source")]: item.source_key,
+          [t("documents.sourceId")]: item.source_id,
+          [t("common.version")]: item.document_version_id,
+          [t("common.generation")]: item.generation,
         }}
       />
       <Notice resource={detail} />
       {mismatch && (
         <p role="alert">
-          文档版本或索引代次已变化
-          <button onClick={() => refresh(false, "请核对最新版本。")}>刷新列表</button>
+          {t("documents.changed")}
+          <button onClick={() => refresh({ kind: "review" })}>{t("documents.refresh")}</button>
         </p>
       )}
-      {data && !detail.error && !mismatch && (
+      {data && detail.error == null && !mismatch && (
         <>
-          <h3>Chunks · {data.chunks.length}</h3>
+          <h3>
+            {t("common.chunks")} · {data.chunks.length}
+          </h3>
           <div className="chunk-picker">
             {data.chunks.map((part, i) => (
               <button key={part.id} aria-pressed={index === i} onClick={() => select(i)}>
-                Chunk {i + 1} · {part.original_text.slice(0, 36)}
+                {t("common.chunk")} {i + 1} · {part.original_text.slice(0, 36)}
               </button>
             ))}
           </div>
-          {chunk && <Fields values={{ Chunk: chunk.id, ...chunk.metadata }} />}
+          {chunk && (
+            <>
+              <Fields values={{ [t("common.chunkId")]: chunk.id }} />
+              {chunk.metadata && <Fields values={chunk.metadata} />}
+            </>
+          )}
           <h2>
             <BookOpen />
-            规范化原文
+            {t("documents.normalized")}
           </h2>
           <Source text={data.text} ranges={chunk?.source_ranges ?? []} />
           <button className="danger" onClick={() => show(true)}>
-            删除文档
+            {t("documents.delete")}
           </button>
         </>
       )}
       {confirm && (
         <Confirmation
-          title="删除文档"
+          title={t("documents.delete")}
           cancel={() => show(false)}
           busy={busy}
           action={
             <button className="danger" disabled={busy} onClick={remove}>
-              确认删除
+              {t("documents.confirm")}
             </button>
           }
         >
-          <p>
-            从 {item.collection} 移除 {item.source_key} 的 {item.chunks} 个 Chunk，并撤销全部历史引用。
-          </p>
+          <p>{t("documents.impact", { collection: item.collection, source: item.source_key, total: item.chunks })}</p>
           <div>
-            版本 <code>{item.document_version_id}</code>
+            {t("common.version")} <code>{item.document_version_id}</code>
           </div>
           <div>
-            生效代次 <code>{item.generation}</code>
+            {t("common.generation")} <code>{item.generation}</code>
           </div>
         </Confirmation>
       )}
@@ -198,6 +206,7 @@ function Reader({ item, refresh }: { item: Document; refresh: (success: boolean,
 }
 
 function Source({ text, ranges }: { text: string; ranges: Schema["SourceRange"][] }) {
+  const { t } = useTranslation()
   const first = useRef<HTMLElement>(null)
   useEffect(() => first.current?.scrollIntoView({ block: "center" }), [ranges])
   const chars = Array.from(text)
@@ -213,7 +222,7 @@ function Source({ text, ranges }: { text: string; ranges: Schema["SourceRange"][
     ]
   })
   return (
-    <pre className="normalized" aria-label="规范化原文">
+    <pre className="normalized" aria-label={t("documents.normalized")}>
       {parts}
       {chars.slice(cursor).join("")}
     </pre>

@@ -1,5 +1,5 @@
 import "@fontsource-variable/inter"
-import { languages } from "./i18n"
+import { LanguageSelector } from "./LanguageSelector"
 import { useTranslation } from "react-i18next"
 import { Evaluation } from "./Evaluation"
 import { Documents } from "./Documents"
@@ -12,7 +12,6 @@ import { useMemo, useEffect, useState } from "react"
 import { createRoot } from "react-dom/client"
 import {
   ChartNoAxesCombined,
-  Languages,
   Library,
   Import,
   Boxes,
@@ -35,26 +34,6 @@ const routes = [
   { path: "components", icon: Boxes, page: Components },
   { path: "evaluation", icon: ChartNoAxesCombined, page: Evaluation },
 ]
-
-function LanguageSelector() {
-  const { t, i18n } = useTranslation()
-  return (
-    <label className="language">
-      <Languages />
-      <select
-        aria-label={t("common.language")}
-        value={i18n.language}
-        onChange={(event) => void i18n.changeLanguage(event.target.value)}
-      >
-        {Object.entries(languages).map(([code, name]) => (
-          <option key={code} lang={code} value={code}>
-            {name}
-          </option>
-        ))}
-      </select>
-    </label>
-  )
-}
 
 function Dashboard() {
   const { t } = useTranslation()

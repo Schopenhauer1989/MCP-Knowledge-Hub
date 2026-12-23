@@ -1,3 +1,4 @@
+import { useTranslation } from "react-i18next"
 import { Fields } from "./Fields"
 import { ArrowUpRight, Boxes, LockKeyhole } from "lucide-react"
 import { Notice, useResource, type Schema } from "./resource"
@@ -5,14 +6,10 @@ import { Notice, useResource, type Schema } from "./resource"
 type Item = Schema["Component"]
 
 function Status({ status }: { status: string }) {
-  const label =
-    status === "configured"
-      ? "已配置"
-      : status === "enabled"
-        ? "已启用"
-        : status === "disabled"
-          ? "已禁用"
-          : "未安装或不可用"
+  const { t } = useTranslation()
+  const label = ["configured", "enabled", "disabled", "unavailable"].includes(status)
+    ? t(`components.${status}`)
+    : status
   return (
     <span className="badge" data-enabled={status === "enabled"}>
       {label}
@@ -21,16 +18,17 @@ function Status({ status }: { status: string }) {
 }
 
 export function Components({ compact = false }: { compact?: boolean }) {
+  const { t } = useTranslation()
   const resource = useResource<Item[]>("/components", compact ? 10_000 : 0)
   const { data } = resource
-  const empty = data?.length === 0 && "未发现组件"
+  const empty = data?.length === 0 && t("components.empty")
   if (compact)
     return (
       <section className="card">
         <h2>
-          <Boxes /> 组件状态{" "}
+          <Boxes /> {t("components.status")}{" "}
           <a href="#/components">
-            查看全部 <ArrowUpRight />
+            {t("components.all")} <ArrowUpRight />
           </a>
         </h2>
         <Notice resource={resource} />
@@ -47,9 +45,9 @@ export function Components({ compact = false }: { compact?: boolean }) {
   return (
     <>
       <header>
-        <h1>组件目录</h1>
+        <h1>{t("navigation.components")}</h1>
         <span>
-          <LockKeyhole /> 只读
+          <LockKeyhole /> {t("components.readOnly")}
         </span>
       </header>
       <Notice resource={resource} />
@@ -63,22 +61,26 @@ export function Components({ compact = false }: { compact?: boolean }) {
             </div>
             <h2>
               {item.name}
-              <code>{item.version ?? "未知"}</code>
+              <code>{item.version ?? t("common.unknown")}</code>
             </h2>
-            <h3>能力</h3>
+            <h3>{t("components.capabilities")}</h3>
             {item.capabilities.map((name) => (
               <code key={name}>{name}</code>
             ))}
-            {!item.capabilities.length && "未声明"}
-            <h3>参数摘要</h3>
-            {Object.keys(item.parameters ?? {}).length ? <Fields values={item.parameters} /> : "无参数"}
+            {!item.capabilities.length && t("components.undeclared")}
+            <h3>{t("components.parameters")}</h3>
+            {Object.keys(item.parameters ?? {}).length ? (
+              <Fields values={item.parameters} />
+            ) : (
+              t("components.noParameters")
+            )}
             {Object.keys(item.metrics ?? {}).length > 0 ? (
               <>
-                <h3>运行指标</h3>
+                <h3>{t("components.metrics")}</h3>
                 <Fields values={item.metrics} schema={item.display_schema} />
               </>
             ) : (
-              <p>暂无运行指标</p>
+              <p>{t("components.noMetrics")}</p>
             )}
           </article>
         ))}

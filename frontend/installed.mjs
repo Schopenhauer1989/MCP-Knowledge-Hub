@@ -30,7 +30,7 @@ try {
   assert.equal(foreign.status(), 403)
   assert.equal((await foreign.json()).code, "INVALID_ORIGIN")
   assert.equal((await page.goto(url)).status(), 200)
-  const headings = ["运行概览", "Knowledge Base", "Ingestion", "Playground", "Traces", "组件目录", "Evaluation"]
+  const headings = ["Overview", "Knowledge Base", "Ingestion", "Playground", "Traces", "Components", "Evaluation"]
   for (const [index, name] of headings.entries()) {
     await page.locator("nav a").nth(index).click()
     await expect(page.locator("h1")).toHaveText(name)

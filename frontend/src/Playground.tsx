@@ -1,22 +1,25 @@
+import { useTranslation } from "react-i18next"
 import "./traces.css"
+import { Form } from "./Form"
 import { useState, type SubmitEvent } from "react"
 import { Search } from "lucide-react"
 import { useApi, Notice, useResource, type Schema } from "./resource"
 
 const filters = {
-  source_key: "来源键",
-  source_id: "来源 ID",
-  document_id: "文档 ID",
-  document_version_id: "文档版本 ID",
-  chunk_id: "Chunk ID",
+  source_key: "playground.sourceKey",
+  source_id: "playground.sourceId",
+  document_id: "playground.documentId",
+  document_version_id: "playground.versionId",
+  chunk_id: "common.chunkId",
 } satisfies Record<keyof Schema["SearchFilters"], string>
 
 function Hits({ result }: { result: Schema["QueryResult"] }) {
+  const { t } = useTranslation()
   return (
     <>
       {result.status === "degraded" && (
         <p className="warning">
-          降级检索 ·{" "}
+          {t("playground.degraded")} ·{" "}
           {[
             ...Object.entries(result.failed_routes ?? {}).map(([route, reason]) => route + " " + reason),
             ...(result.warnings ?? []),
@@ -24,21 +27,25 @@ function Hits({ result }: { result: Schema["QueryResult"] }) {
         </p>
       )}
       {!result.candidates.length ? (
-        <p>未命中候选</p>
+        <p>{t("playground.none")}</p>
       ) : (
         <p>
-          {result.candidates.length} 个候选 · {result.context.length} 条证据 · {result.tokens_used} tokens
+          {t("playground.summary", {
+            candidates: result.candidates.length,
+            items: result.context.length,
+            tokens: result.tokens_used,
+          })}
         </p>
       )}
       {result.context.map((item) => (
         <article key={item.evidence_id}>
-          <strong>{item.title}</strong> {item.truncated && <span className="badge">已截断</span>}
+          <strong>{item.title}</strong> {item.truncated && <span className="badge">{t("common.truncated")}</span>}
           <blockquote>{item.text}</blockquote>
         </article>
       ))}
       {!!result.candidates.length && (
         <details>
-          <summary>候选排名</summary>
+          <summary>{t("common.ranking")}</summary>
           {result.candidates.map((hit) => (
             <p key={hit.chunk_id}>
               #{hit.stage_rank} <code>{hit.chunk_id}</code>
@@ -51,13 +58,14 @@ function Hits({ result }: { result: Schema["QueryResult"] }) {
 }
 
 function Answer({ result }: { result: Schema["Answer"] }) {
+  const { t } = useTranslation()
   return (
     <>
       <p>
-        {result.degraded && "降级问答 · "}
-        {result.status} {result.missing_aspects.join("、")}
+        {result.degraded && t("playground.degradedAnswer") + " · "}
+        {result.status} {result.missing_aspects.join(t("common.separator"))}
       </p>
-      <blockquote>{result.answer ?? "暂无回答"}</blockquote>
+      <blockquote>{result.answer ?? t("playground.noAnswer")}</blockquote>
       {result.citations.map((citation) => (
         <code key={citation.evidence_id}>{citation.title}</code>
       ))}
@@ -66,13 +74,21 @@ function Answer({ result }: { result: Schema["Answer"] }) {
 }
 
 export function Playground() {
+  const { t, i18n } = useTranslation()
   const api = useApi()
   const collections = useResource<Schema["Collection"][]>("/collections")
   const features = useResource<Schema["Diagnostics"]>("/diagnostics")
   const [asking, setAsking] = useState(false)
-  const action = asking ? "问答" : "检索"
-  const [result, setResult] = useState<Schema["QueryResult"] | Schema["Answer"] | Schema["RequestFailure"]>()
   const [pending, setPending] = useState(false)
+  const action = asking
+    ? pending
+      ? t("playground.answering")
+      : t("playground.runAsk")
+    : pending
+      ? t("playground.searching")
+      : t("playground.runSearch")
+  const [result, setResult] = useState<Schema["QueryResult"] | Schema["Answer"] | Schema["RequestFailure"]>()
+
   const [updated, setUpdated] = useState<Date>()
   const [error, setError] = useState<number>()
   function clearResult() {
@@ -120,29 +136,29 @@ export function Playground() {
   return (
     <>
       <header>
-        <h1>Playground</h1>
+        <h1>{t("navigation.playground")}</h1>
         <div className="switch">
           <button aria-pressed={!asking} disabled={pending} onClick={() => switchMode(false)}>
-            检索
+            {t("playground.search")}
           </button>
           <button aria-pressed={asking} disabled={pending || !features.data?.agent} onClick={() => switchMode(true)}>
-            问答
+            {t("playground.ask")}
           </button>
         </div>
       </header>
       <Notice resource={collections} />
       <Notice resource={features} />
-      {collections.data?.length === 0 && <p>暂无集合</p>}
+      {collections.data?.length === 0 && <p>{t("playground.empty")}</p>}
       {!!collections.data?.length && (
-        <form className="card query" onSubmit={run} onChange={clearResult}>
+        <Form className="card query" onSubmit={run} onChange={clearResult}>
           <fieldset disabled={pending}>
             <label>
-              查询内容
+              {asking ? t("playground.question") : t("playground.query")}
               <textarea name="query" required maxLength={8192} rows={3} />
             </label>
             <div className="query-options">
               <label>
-                集合
+                {t("playground.collection")}
                 <select name="collection">
                   {collections.data.map(({ collection }) => (
                     <option key={collection}>{collection}</option>
@@ -156,17 +172,17 @@ export function Playground() {
                     <input type="number" name="top_k" min={1} defaultValue={5} required />
                   </label>
                   <label>
-                    <input type="checkbox" name="rerank" disabled={!features.data?.rerank} /> 重排
+                    <input type="checkbox" name="rerank" disabled={!features.data?.rerank} /> {t("playground.rerank")}
                   </label>
                 </>
               )}
             </div>
             <details>
-              <summary>硬过滤</summary>
+              <summary>{t("playground.filters")}</summary>
               <div className="query-options">
                 {Object.entries(filters).map(([key, label]) => (
                   <label key={key}>
-                    {label}
+                    {t(label)}
                     <input name={key} />
                   </label>
                 ))}
@@ -174,26 +190,34 @@ export function Playground() {
             </details>
           </fieldset>
           <div className="row">
-            <span>{features.data && !features.data.agent && "当前工作区未启用问答"}</span>
+            <span>{features.data && !features.data.agent && t("playground.disabled")}</span>
             <button disabled={pending}>
-              <Search /> {pending ? action + "中…" : "运行" + action}
+              <Search /> {action}
             </button>
           </div>
           {error != null && (
             <div role="alert">
-              请求失败 {error || "网络错误"} · 上次成功 {updated?.toLocaleString("zh-CN") ?? "暂无"}
-              <button>重试</button>
+              {t("common.requestFailed", {
+                error: error || t("common.networkError"),
+                time: updated?.toLocaleString(i18n.language) ?? t("common.never"),
+              })}
+              <button>{t("common.retry")}</button>
             </div>
           )}
-        </form>
+        </Form>
       )}
       {result && (
         <section className="card">
           <h2>
-            {action}结果<a href={"#/traces/" + encodeURIComponent(result.trace_id)}>Trace · {result.trace_id}</a>
+            {asking ? t("playground.answer") : t("playground.results")}
+            <a href={"#/traces/" + encodeURIComponent(result.trace_id)}>
+              {t("common.trace")} · {result.trace_id}
+            </a>
           </h2>
           {"code" in result ? (
-            <p role="alert">执行失败 · {result.code}</p>
+            <p role="alert">
+              {t("common.executionFailed")} · {result.code}
+            </p>
           ) : "answer" in result ? (
             <Answer result={result} />
           ) : (

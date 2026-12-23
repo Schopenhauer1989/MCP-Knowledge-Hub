@@ -62,15 +62,15 @@ async function upload(page: Page, api: string, documents: Record<string, string>
 }
 
 async function run(page: Page, api: string, dataset: string, k: number) {
-  await page.getByLabel("目标集合").fill("demo")
+  await page.getByLabel("Target collection").fill("demo")
   await page
-    .getByLabel("评估集 JSONL")
+    .getByLabel("Evaluation dataset (JSONL)")
     .setInputFiles({ name: "cases.jsonl", mimeType: "text/plain", buffer: Buffer.from(dataset) })
-  await page.getByLabel("上下文 Top-K").fill(String(k))
+  await page.getByLabel("Context Top-K").fill(String(k))
   const result = page.waitForResponse(
     (response) => response.url().startsWith(api + "evaluations/") && !response.url().includes("/compare"),
   )
-  await page.getByRole("button", { name: "发起评估" }).click()
+  await page.getByRole("button", { name: "Start evaluation" }).click()
   const report: Schema["Report"] = await (await result).json()
   await expect(page.getByText(report.run_id, { exact: true })).toBeVisible()
   return report
@@ -81,10 +81,17 @@ test("Agent 关闭时从任务恢复已完成的批跑及有效分母", async ({
   const row = { id: "__proto__", query: "hello", answerable: true, relevant_documents: [doc.document_version_id] }
   const report = await run(page, api, JSON.stringify(row), 2)
   expect(report.total).toBe(1)
-  await expect(page.getByText(/缓存 no_query_cache/)).toBeVisible()
-  await page.getByLabel("筛选指标").fill("context.document")
+  await expect(page.getByText(/Cache no_query_cache/)).toBeVisible()
+  await page.getByLabel("Filter metrics").fill("context.document")
   await expect(page.getByRole("row").filter({ hasText: "custom.dense.document.hit_rate" })).toHaveCount(0)
+  await expect(page.getByText("Cases evaluated: 1")).toBeVisible()
+  const language = page.getByRole("complementary").getByRole("combobox")
+  await language.selectOption("ja")
+  await expect(page.getByLabel("指標を絞り込む")).toHaveValue("context.document")
+  await expect(page.getByText(report.run_id, { exact: true })).toBeVisible()
+  await language.selectOption("zh-CN")
   await expect(page.getByText("已评估 1 题")).toBeVisible()
+  await language.selectOption("en")
   await page.reload()
   await expect(page.getByText(report.run_id, { exact: true })).toBeVisible()
   await expect(page.getByRole("row").filter({ hasText: "custom.context.document.hit_rate" })).toContainText("100%")
@@ -106,13 +113,13 @@ test("AC17 · Top-K 退化题进入根 Trace，按原始区间回读", async ({ 
   const baseline = await run(page, api, dataset, 2)
   const current = await run(page, api, dataset, 1)
   expect(current.snapshot_id).toBe(baseline.snapshot_id)
-  await expect(page.getByLabel("Baseline 报告标识")).toBeVisible()
-  await page.getByLabel("Baseline 报告标识").fill(baseline.run_id)
-  await page.getByRole("button", { name: "对照", exact: true }).click()
+  await expect(page.getByLabel("Baseline report ID")).toBeVisible()
+  await page.getByLabel("Baseline report ID").fill(baseline.run_id)
+  await page.getByRole("button", { name: "Compare", exact: true }).click()
   const metric = page.getByRole("row").filter({ hasText: "custom.context.evidence.full_hit_rate" })
   await expect(metric).toContainText("-100 pp")
   await metric.getByRole("button").click()
-  const change = page.getByRole("row").filter({ hasText: "退化" }).filter({ hasText: "both" })
+  const change = page.getByRole("row").filter({ hasText: "Regression" }).filter({ hasText: "both" })
   const item = current.cases.both
   await change.getByRole("link", { name: "both" }).click()
   await expect(page.getByText(item.trace_id, { exact: true })).toBeVisible()
@@ -120,7 +127,7 @@ test("AC17 · Top-K 退化题进入根 Trace，按原始区间回读", async ({ 
     const button = page.getByRole("button", { name: hit.chunks[0].chunk_id.slice(0, 10) })
     const row = page.getByRole("row").filter({ has: button })
     await expect(row).toContainText("#" + (index + 1))
-    if (index === 1) await expect(row).toContainText("上下文 · Top-K 1")
+    if (index === 1) await expect(row).toContainText("Context · Top-K 1")
     await button.click()
     const doc = docs.find((d) => d.document_version_id === hit.document_version_id)!
     await expect(page.getByText(doc.document_version_id, { exact: true })).toBeVisible()
@@ -137,7 +144,7 @@ test("AC17 · Top-K 退化题进入根 Trace，按原始区间回读", async ({ 
     await button.click()
     expect((await response).status()).toBe(status)
     if (status !== 200) {
-      await expect(page.getByRole("alert")).toContainText("原文不可用")
+      await expect(page.getByRole("alert")).toContainText("Source unavailable")
       await expect(page.getByRole("blockquote")).toHaveCount(0)
       await expect(page.locator("main")).not.toContainText(files[doc.source_key])
       await expect(page.locator("main")).not.toContainText("updated")
@@ -164,19 +171,19 @@ test("对照排除请求改变及未知文档版本，快照冲突不显示零�
     .map((item) => JSON.stringify(item))
     .join("\n")
   await run(page, api, data, 1)
-  await page.getByLabel("Baseline 报告标识").fill(baseline.run_id)
-  await page.getByRole("button", { name: "对照", exact: true }).click()
+  await page.getByLabel("Baseline report ID").fill(baseline.run_id)
+  await page.getByRole("button", { name: "Compare", exact: true }).click()
   await expect(page.getByText("hello · request")).toBeVisible()
   await expect(page.getByText(/old · invalid · unknown_version/)).toBeVisible()
   const metric = page.getByRole("row").filter({ hasText: "custom.context.document.hit_rate" })
   await expect(metric.getByRole("cell").nth(2)).toHaveText("—")
   await metric.getByRole("button").click()
-  await expect(page.getByText("无共同有效样本")).toBeVisible()
+  await expect(page.getByText("No cases valid in both runs")).toBeVisible()
   await upload(page, api, { "other.txt": "world" })
   await run(page, api, JSON.stringify(row), 1)
-  await page.getByLabel("Baseline 报告标识").fill(baseline.run_id)
-  await page.getByRole("button", { name: "对照", exact: true }).click()
-  await expect(page.getByRole("alert")).toContainText("不兼容 · snapshot_id")
+  await page.getByLabel("Baseline report ID").fill(baseline.run_id)
+  await page.getByRole("button", { name: "Compare", exact: true }).click()
+  await expect(page.getByRole("alert")).toContainText("Incompatible · snapshot_id")
   await expect(metric.getByRole("cell").nth(2)).toHaveText("—")
 })
 
@@ -190,22 +197,22 @@ test("放宽上下文显示改善，执行失败题保留根链接", async ({ pa
   }
   const dataset = JSON.stringify(row) + "\n" + JSON.stringify({ ...row, id: "long", query: "x".repeat(32768) })
   const baseline = await run(page, api, dataset, 1)
-  await expect(page.getByRole("button", { name: "设为下一次 Baseline" })).toBeVisible()
-  await page.getByRole("button", { name: "设为下一次 Baseline" }).click()
+  await expect(page.getByRole("button", { name: "Use as next baseline" })).toBeVisible()
+  await page.getByRole("button", { name: "Use as next baseline" }).click()
   const result = await run(page, api, dataset, 2)
   expect(result.cases.long.status).toEqual("error")
-  await expect(page.getByLabel("Baseline 报告标识")).toHaveValue(baseline.run_id)
-  await expect(page.getByText("上下文 Top-K 1 → 2")).toBeVisible()
+  await expect(page.getByLabel("Baseline report ID")).toHaveValue(baseline.run_id)
+  await expect(page.getByText("Context Top-K 1 → 2")).toBeVisible()
   await page.setViewportSize({ width: 360, height: 780 })
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(360)
   const metric = page.getByRole("row").filter({ hasText: "custom.context.document.full_hit_rate" })
   await metric.getByRole("button").click()
-  await expect(page.getByRole("row").filter({ hasText: "改善" })).toContainText("both")
+  await expect(page.getByRole("row").filter({ hasText: "Improvement" })).toContainText("both")
   await expect(page.getByRole("link", { name: "long" })).toHaveAttribute(
     "href",
     "#/traces/" + result.cases.long.trace_id,
   )
-  await expect(page.getByText(/执行失败 · long/)).toBeVisible()
+  await expect(page.getByText(/Execution failed · long/)).toBeVisible()
 })
 
 test("AC16 · 同一工作区卸载插件后原指标可读，导入修复只发布一次", async ({ page, workspace }) => {
@@ -227,26 +234,26 @@ test("AC16 · 同一工作区卸载插件后原指标可读，导入修复只发
   await page.goto(new URL(api).origin + "/#/components")
   await expect(page.getByRole("article").first()).toBeVisible()
   await expect(page.getByRole("heading", { name: /append/ })).toHaveCount(0)
-  await expect(page.getByText("暂无运行指标").first()).toBeVisible()
+  await expect(page.getByText("No runtime metrics yet").first()).toBeVisible()
   await page.goto(new URL(api).origin + "/#/traces/" + trace)
   await expect(page.getByText("1 calls")).toBeVisible()
   expect(unsafe).toEqual([])
   await page.getByRole("link", { name: "Knowledge Base" }).click()
-  await page.getByLabel("目标集合").fill("demo")
+  await page.getByLabel("Target collection").fill("demo")
   const repaired = { name: "repair.txt", mimeType: "text/plain", buffer: Buffer.from("repaired") }
-  await page.getByLabel("选择文件").setInputFiles([
+  await page.getByLabel("Choose files").setInputFiles([
     { name: "first.txt", mimeType: "text/plain", buffer: Buffer.from("keep") },
     { ...repaired, buffer: Buffer.from([255]) },
   ])
-  await page.getByRole("button", { name: "上传并导入" }).click()
-  await expect(page.getByRole("button", { name: "单独重试" })).toBeVisible()
+  await page.getByRole("button", { name: "Upload and import" }).click()
+  await expect(page.getByRole("button", { name: "Retry this file" })).toBeVisible()
   const original = page.url().split("/").at(-1)
   const draft: Schema["Job"] = await (await page.request.get(api + "jobs/" + original)).json()
   expect(draft.status).toBe("failed")
   await page.reload()
-  await page.getByLabel(/修复文件/).setInputFiles(repaired)
-  await page.getByRole("button", { name: "单独重试" }).click()
-  await expect(page.getByRole("article").getByText("已发布", { exact: true })).toHaveCount(2)
+  await page.getByLabel(/Replacement file/).setInputFiles(repaired)
+  await page.getByRole("button", { name: "Retry this file" }).click()
+  await expect(page.getByRole("article").getByText("Published", { exact: true })).toHaveCount(2)
   const retry = page.url().split("/").at(-1)
   await page.route(
     api + "jobs/" + retry,
@@ -259,7 +266,7 @@ test("AC16 · 同一工作区卸载插件后原指标可读，导入修复只发
   await page.reload()
   await expect(page.getByRole("alert")).toContainText("Network error")
   await page.getByRole("button", { name: "Retry", exact: true }).click()
-  await expect(page.getByRole("article").getByText("已发布", { exact: true })).toHaveCount(2)
+  await expect(page.getByRole("article").getByText("Published", { exact: true })).toHaveCount(2)
   const job: Schema["Job"] = await (await page.request.get(api + "jobs/" + retry)).json()
   expect(job.status).toBe("succeeded")
   expect(job.ingestion?.run_id).toBe(draft.ingestion?.run_id)
@@ -274,7 +281,7 @@ test("AC16 · 同一工作区卸载插件后原指标可读，导入修复只发
     expect(previous.attempts).toBe(1)
     expect(doc.attempts).toBe(1)
     expect(doc.trace_id === previous.trace_id).toBe(!failed)
-    await expect(page.getByRole("article").filter({ hasText: doc.source_key })).toContainText("本次尝试 1 次")
+    await expect(page.getByRole("article").filter({ hasText: doc.source_key })).toContainText("Attempts: 1")
     expect(protocol).toContainEqual(
       expect.objectContaining({ document_version_id: doc.version_id, text: failed ? "repaired" : "keep" }),
     )
@@ -285,7 +292,7 @@ test("AC16 · 同一工作区卸载插件后原指标可读，导入修复只发
 test("七页空状态与请求中断重试，隐藏和历史页停止刷新", async ({ page, api }) => {
   test.setTimeout(60000)
   const origin = new URL(api).origin + "/#/"
-  await expect(page.getByText(/暂无评估结果/)).toBeVisible()
+  await expect(page.getByText(/No evaluation results yet/)).toBeVisible()
   async function retry(hash: string, path: string, expected: string) {
     const target = api + path
     const request = page.waitForRequest(target)
@@ -309,18 +316,18 @@ test("七页空状态与请求中断重试，隐藏和历史页停止刷新", as
     await page.getByRole("button", { name: "Retry", exact: true }).click()
     await expect(page.getByText(expected).first()).toBeVisible()
   }
-  await retry("overview", "overview?minutes=60", "暂无请求样本")
-  await retry("traces", "traces?minutes=60", "暂无请求记录")
-  await retry("components", "components", "已配置")
-  await retry("documents", "documents", "此处还没有文档")
-  await retry("playground", "collections", "暂无集合")
+  await retry("overview", "overview?minutes=60", "No requests in this window")
+  await retry("traces", "traces?minutes=60", "No requests recorded")
+  await retry("components", "components", "Configured")
+  await retry("documents", "documents", "No documents yet")
+  await retry("playground", "collections", "No collections yet")
   await page.goto(origin + "ingestion")
-  await expect(page.getByRole("button", { name: "查看任务" })).toBeVisible()
+  await expect(page.getByRole("button", { name: "View job" })).toBeVisible()
   const [doc] = await upload(page, api, { "guide.txt": "hello" })
   await page.goto(origin + "playground")
-  await expect(page.getByRole("button", { name: "问答" })).toBeDisabled()
-  await page.getByLabel("查询内容").fill("hello")
-  await page.getByRole("button", { name: "运行检索" }).click()
+  await expect(page.getByRole("button", { name: "Ask" })).toBeDisabled()
+  await page.getByLabel("Query").fill("hello")
+  await page.getByRole("button", { name: "Run search" }).click()
   await expect(page.getByRole("link", { name: /Trace ·/ })).toBeVisible()
   await page.goto(origin + "evaluation")
   const report = await run(
@@ -340,7 +347,7 @@ test("七页空状态与请求中断重试，隐藏和历史页停止刷新", as
   await page.clock.fastForward(10000)
   expect(reads).toEqual([])
   await page.getByRole("link", { name: "test" }).click()
-  await expect(page.getByText("候选排名")).toBeVisible()
+  await expect(page.getByText("Candidate ranking")).toBeVisible()
   await page.clock.fastForward(12000)
   expect(reads).toEqual([api + "traces/" + report.cases.test.trace_id])
   await page.getByRole("link", { name: "Traces", exact: true }).click()
@@ -350,4 +357,61 @@ test("七页空状态与请求中断重试，隐藏和历史页停止刷新", as
   expect(reads.length).toEqual(2)
   await visibility(page, "visible")
   await expect.poll(() => reads.length).toBe(3)
+})
+
+test("each language supports navigation, import validation and search through to the original citation", async ({
+  page,
+  api,
+}) => {
+  test.setTimeout(60_000)
+  const [doc] = await upload(page, api, { "guide.txt": "hello" })
+  const nav = page.getByRole("navigation")
+  for (const { locale, pages, target, upload, query, run, citation } of [
+    {
+      locale: "en",
+      pages: ["Overview", "Knowledge Base", "Ingestion", "Playground", "Traces", "Components", "Evaluation"],
+      target: "Target collection",
+      upload: "Upload and import",
+      query: "Query",
+      run: "Run search",
+      citation: "Context citation #1",
+    },
+    {
+      locale: "zh-CN",
+      pages: ["概览", "知识库", "导入", "检索实验室", "追踪记录", "组件", "评估"],
+      target: "目标集合",
+      upload: "上传并导入",
+      query: "查询内容",
+      run: "运行检索",
+      citation: "上下文引用 #1",
+    },
+    {
+      locale: "ja",
+      pages: ["概要", "ナレッジベース", "取り込み", "プレイグラウンド", "トレース", "コンポーネント", "評価"],
+      target: "取り込み先のコレクション",
+      upload: "アップロードして取り込む",
+      query: "検索語",
+      run: "検索を実行",
+      citation: "コンテキストの引用 #1",
+    },
+  ]) {
+    await page.getByRole("complementary").getByRole("combobox").selectOption(locale)
+    await expect(nav.getByRole("link")).toHaveText(pages)
+    for (const name of pages) {
+      await nav.getByRole("link", { name, exact: true }).click()
+      await expect(page.getByRole("heading", { level: 1 })).toHaveText(name)
+      if (name === pages[1]) {
+        await page.getByRole("button", { name: upload }).click()
+        await expect(page.getByLabel(target)).toBeFocused()
+        await expect(page.getByRole("alert")).toBeVisible()
+      }
+    }
+    await nav.getByRole("link", { name: pages[3] }).click()
+    await page.getByLabel(query).fill("hello")
+    await page.getByRole("button", { name: run }).click()
+    await page.getByRole("main").getByRole("link").click()
+    await page.getByRole("button", { name: citation }).click()
+    await expect(page.getByText(doc.document_version_id, { exact: true })).toBeVisible()
+    await expect(page.getByRole("blockquote")).toHaveText("hello")
+  }
 })

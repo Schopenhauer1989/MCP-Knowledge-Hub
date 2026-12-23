@@ -1,3 +1,5 @@
+import { useTranslation } from "react-i18next"
+import type { TFunction } from "i18next"
 import { useState } from "react"
 import { Context, Evidence } from "./Evidence"
 import { ChartNoAxesColumn, ChartGantt, ListOrdered } from "lucide-react"
@@ -6,12 +8,18 @@ import { Notice, useResource, type Schema } from "./resource"
 
 type Event = Schema["TraceEvent"]
 const names = new Map([
-  ["dense", "dense"],
-  ["bm25", "BM25"],
-  ["fusion", "融合"],
-  ["rerank", "重排"],
-  ["context", "上下文"],
+  ["dense", "traces.dense"],
+  ["bm25", "traces.bm25"],
+  ["fusion", "traces.fusion"],
+  ["rerank", "playground.rerank"],
+  ["context", "traces.context"],
 ])
+
+function stageName(t: TFunction, stage: string) {
+  const key = names.get(stage)
+  return key ? t(key) : stage
+}
+
 const ms = (amount: number) => +amount.toFixed(3) + " ms"
 
 function microseconds(timestamp: string) {
@@ -20,6 +28,7 @@ function microseconds(timestamp: string) {
 }
 
 function Waterfall({ events }: { events: Event[] }) {
+  const { t } = useTranslation()
   const spans = new Map<string, { start?: Event; end?: Event }>()
   for (const event of events) {
     const span = spans.get(event.span_id) ?? {}
@@ -31,12 +40,12 @@ function Waterfall({ events }: { events: Event[] }) {
   const root = rows.find((span) => !span.start?.parent_span_id && !span.end?.parent_span_id)
   const duration = root?.end?.duration_ms
   return (
-    <section className="card" aria-label="时间瀑布">
+    <section className="card" aria-label={t("traces.timeline")}>
       <h2>
         <ChartGantt />
-        时间瀑布
+        {t("traces.timeline")}
       </h2>
-      {!rows.length && <p>暂无事件</p>}
+      {!rows.length && <p>{t("traces.noEvents")}</p>}
       {rows.map(({ start, end }) => {
         const row = end ?? start!
         const offset =
@@ -45,8 +54,8 @@ function Waterfall({ events }: { events: Event[] }) {
         return (
           <div className="span-row" key={row.span_id}>
             <strong>
-              {row.attempt != null && "第 " + row.attempt + " 轮 · "}
-              {names.get(row.stage) ?? row.stage}
+              {row.attempt != null && t("traces.round", { index: row.attempt }) + " · "}
+              {stageName(t, row.stage)}
             </strong>
             <span>{offset != null && "+" + ms(offset)}</span>
             <div className="timeline">
@@ -56,7 +65,7 @@ function Waterfall({ events }: { events: Event[] }) {
             </div>
             <span>{elapsed != null && ms(elapsed)}</span>
             <span className="badge" data-enabled={end?.kind === "success"}>
-              {end?.error?.code ?? end?.kind ?? "未结束"}
+              {end?.error?.code ?? end?.kind ?? t("traces.running")}
             </span>
           </div>
         )
@@ -66,11 +75,12 @@ function Waterfall({ events }: { events: Event[] }) {
 }
 
 function Scores({ events }: { events: Event[] }) {
+  const { t } = useTranslation()
   return (
-    <section className="card" aria-label="分数分布">
+    <section className="card" aria-label={t("traces.scores")}>
       <h2>
         <ChartNoAxesColumn />
-        分数分布
+        {t("traces.scores")}
       </h2>
       {events.map((event) => {
         const route = event.dense ?? event.bm25
@@ -78,11 +88,11 @@ function Scores({ events }: { events: Event[] }) {
         return (
           <div className="distribution" key={event.event_id}>
             <strong>
-              {names.get(event.stage)} · {route.candidate_count} 个候选
+              {stageName(t, event.stage)} · {t("traces.candidates", { total: route.candidate_count })}
             </strong>
             <dl>
               <div>
-                <dt>最小</dt>
+                <dt>{t("traces.minimum")}</dt>
                 <dd>{route.minimum ?? "—"}</dd>
               </div>
               <div>
@@ -90,7 +100,7 @@ function Scores({ events }: { events: Event[] }) {
                 <dd>{route.median ?? "—"}</dd>
               </div>
               <div>
-                <dt>最大</dt>
+                <dt>{t("traces.maximum")}</dt>
                 <dd>{route.maximum ?? "—"}</dd>
               </div>
             </dl>
@@ -101,13 +111,14 @@ function Scores({ events }: { events: Event[] }) {
   )
 }
 
-function reason(position: Schema["Position"]) {
+function reason(t: TFunction, position: Schema["Position"]) {
   if (position.reason === "top_k") return "Top-K " + (position.top_k ?? "")
-  if (position.reason === "max_tokens") return "Token 预算 " + (position.max_tokens ?? "")
+  if (position.reason === "max_tokens") return t("traces.budget") + " " + (position.max_tokens ?? "")
   return position.reason
 }
 
 function Ranking({ rows }: { rows: Schema["CandidateReplayRow"][] }) {
+  const { t } = useTranslation()
   const [selected, select] = useState<{ row: Schema["CandidateReplayRow"]; count: number }>()
   const stages = selected?.row.replay.stages
   const reference = stages?.dense?.reference ?? stages?.bm25?.reference
@@ -116,17 +127,17 @@ function Ranking({ rows }: { rows: Schema["CandidateReplayRow"][] }) {
     <section className="card">
       <h2>
         <ListOrdered />
-        候选排名
+        {t("common.ranking")}
       </h2>
       <div className="rank-table">
         <table>
           <thead>
             <tr>
-              <th>Chunk ID</th>
+              <th>{t("common.chunkId")}</th>
               {columns.map((stage) => (
-                <th key={stage}>{names.get(stage)}</th>
+                <th key={stage}>{stageName(t, stage)}</th>
               ))}
-              <th>首次淘汰</th>
+              <th>{t("traces.drop")}</th>
             </tr>
           </thead>
           <tbody>
@@ -161,7 +172,7 @@ function Ranking({ rows }: { rows: Schema["CandidateReplayRow"][] }) {
                   <td>
                     {first_drop && (
                       <span className="drop">
-                        {names.get(first_drop)} · {reason(stages[first_drop])}
+                        {stageName(t, first_drop)} · {reason(t, stages[first_drop])}
                       </span>
                     )}
                   </td>
@@ -174,9 +185,9 @@ function Ranking({ rows }: { rows: Schema["CandidateReplayRow"][] }) {
       {selected && (
         <>
           <h3>
-            原块 <code>{selected.row.chunk_id}</code>
+            {t("traces.original")} <code>{selected.row.chunk_id}</code>
           </h3>
-          {reference ? <Evidence key={selected.count} reference={reference} /> : <p>原文不可用</p>}
+          {reference ? <Evidence key={selected.count} reference={reference} /> : <p>{t("traces.unavailable")}</p>}
         </>
       )}
     </section>
@@ -184,6 +195,7 @@ function Ranking({ rows }: { rows: Schema["CandidateReplayRow"][] }) {
 }
 
 function Attempts({ trace }: { trace: Schema["TraceDetail"] }) {
+  const { t } = useTranslation()
   const ids = new Set(
     trace.events.filter((event) => names.has(event.stage)).map((event) => event.pipeline_trace_id ?? trace.trace_id),
   )
@@ -192,7 +204,7 @@ function Attempts({ trace }: { trace: Schema["TraceDetail"] }) {
     const events = trace.events.filter((event) => (event.pipeline_trace_id ?? trace.trace_id) === id)
     const rows = trace.candidates.filter((row) => row.replay.trace_id === id)
     const attempt = events.find((event) => event.attempt != null)?.attempt
-    const label = attempt != null ? "第 " + attempt + " 轮检索" : "检索明细"
+    const label = attempt != null ? t("traces.retrieval", { index: attempt }) : t("traces.details")
     return (
       <section className="trace-attempt" key={id} aria-label={label}>
         <h2>
@@ -200,7 +212,7 @@ function Attempts({ trace }: { trace: Schema["TraceDetail"] }) {
           {id !== trace.trace_id && <code>{id}</code>}
         </h2>
         {events.some((event) => event.dense || event.bm25) && <Scores events={events} />}
-        {rows.length ? <Ranking rows={rows} /> : <p>暂无候选记录</p>}
+        {rows.length ? <Ranking rows={rows} /> : <p>{t("traces.noCandidates")}</p>}
         {events.map((event) => event.context && <Context key={event.event_id} context={event.context} />)}
       </section>
     )
@@ -208,6 +220,7 @@ function Attempts({ trace }: { trace: Schema["TraceDetail"] }) {
 }
 
 export function TraceDetail({ id }: { id: string }) {
+  const { t } = useTranslation()
   const resource = useResource<Schema["TraceDetail"]>("/traces/" + id)
   const { data } = resource
   if (!data) return <Notice resource={resource} />
@@ -215,14 +228,14 @@ export function TraceDetail({ id }: { id: string }) {
   return (
     <>
       <header>
-        <h1>Trace 详情</h1>
+        <h1>{t("traces.detail")}</h1>
         <code>{data.trace_id}</code>
       </header>
       <div className="trace-detail">
         <Waterfall events={data.events} />
         <Attempts trace={data} />
-        <h2>历史指标</h2>
-        {!samples.length && <p>暂无指标</p>}
+        <h2>{t("traces.history")}</h2>
+        {!samples.length && <p>{t("traces.noMetrics")}</p>}
         {samples.map((event) => (
           <article key={event.event_id} className="card">
             <h2>

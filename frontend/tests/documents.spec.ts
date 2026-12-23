@@ -48,7 +48,7 @@ test("collection filters indexed versions and Chunk ranges select only normalize
             document_version_id: "version-1",
             id: "chunk-1",
             chunk_set_id: "set-1",
-            metadata: { heading_path: ["Guidelines"] },
+            metadata: { heading_path: ["Guidelines"], Chunk: "custom tag" },
             original_text: "Åq\u0301🪴<img>&",
             retrieval_text: "Guidelines Åq\u0301🪴<img>&",
             source_ranges: [
@@ -61,16 +61,21 @@ test("collection filters indexed versions and Chunk ranges select only normalize
     }),
   )
   await page.goto("/#/documents")
-  await page.getByLabel("筛选集合").selectOption(guide.collection)
+  await page.getByLabel("Filter by collection").selectOption(guide.collection)
   await page.getByRole("button", { name: /Guide/ }).click()
-  for (const value of ["version-1", "已索引", "guide.md", "gen-1"]) {
+  for (const value of ["version-1", "Indexed", "guide.md", "gen-1"]) {
     await expect(page.getByRole("main")).toContainText(value)
   }
   await page.getByRole("button", { name: /Chunk 1/ }).click()
   await expect(page.getByRole("main")).toContainText("Guidelines")
-  await expect(page.getByLabel("规范化原文")).toHaveText(text)
+  await expect(page.getByLabel("Normalized source text")).toHaveText(text)
   await expect(page.locator("mark")).toHaveText(["Åq\u0301🪴", "<img>&"])
   await expect(page.locator("img")).toHaveCount(0)
+  await page.getByRole("complementary").getByRole("combobox").selectOption("ja")
+  await expect(page.getByText("チャンク ID")).toBeVisible()
+  await expect(page.getByText("chunk-1", { exact: true })).toBeVisible()
+  await expect(page.getByText("custom tag")).toBeVisible()
+  await expect(page.getByLabel("正規化した原文")).toHaveText(text)
 })
 
 const batch = {
@@ -125,13 +130,23 @@ test("an oversized upload explains how to resubmit from the same page", async ({
     route.fulfill({ status: 413, json: { code: "UPLOAD_TOO_LARGE" } }),
   )
   await page.goto("/#/documents")
-  await page.getByLabel("目标集合").fill(guide.collection)
+  const language = page.getByRole("complementary").getByRole("combobox")
+  await page.getByLabel("Target collection").fill(guide.collection)
+  await page.getByRole("button", { name: "Upload and import" }).click()
+  await expect(page.getByRole("alert")).toHaveText("Choose a file.")
+  await language.selectOption("ja")
+  await expect(page.getByRole("alert")).toHaveText("ファイルを選択してください。")
+  await expect(page.getByLabel("取り込み先のコレクション")).toHaveValue(guide.collection)
+  await language.selectOption("zh-CN")
   await page
     .getByLabel("选择文件")
     .setInputFiles({ name: "guide.md", mimeType: "text/plain", buffer: Buffer.from(source) })
   await page.getByRole("button", { name: "上传并导入" }).click()
   await expect(page.getByRole("alert")).toContainText("分批上传")
-  await expect(page.getByRole("button", { name: "上传并导入" })).toBeEnabled()
+  await language.selectOption("ja")
+  await expect(page.getByRole("alert")).toContainText("分けてアップロード")
+  await expect(page.getByText("guide.md")).toBeVisible()
+  await expect(page.getByRole("button", { name: "アップロードして取り込む" })).toBeEnabled()
 })
 
 test("upload follows the same job across refresh, pausing while hidden and stopping on a failed draft", async ({
@@ -159,15 +174,18 @@ test("upload follows the same job across refresh, pausing while hidden and stopp
     }),
   )
   await page.goto("/#/documents")
-  await page.getByLabel("目标集合").fill(guide.collection)
+  await page.getByLabel("Target collection").fill(guide.collection)
   const files = ["guide.md", "old.txt", "new.txt", "same.txt"].map((name) => ({
     name,
     mimeType: "text/plain",
     buffer: Buffer.from(source),
   }))
-  await page.getByLabel("选择文件").setInputFiles(files)
-  await page.getByRole("button", { name: "上传并导入" }).click()
+  await page.getByLabel("Choose files").setInputFiles(files)
+  await page.getByRole("button", { name: "Upload and import" }).click()
+  await expect(page.getByText("Cache hits 2")).toBeVisible()
+  await page.getByRole("complementary").getByRole("combobox").selectOption("zh-CN")
   await expect(page.getByText("缓存命中 2")).toBeVisible()
+  expect(reads).toBe(1)
   await page.reload()
   await expect(page.getByText("导入中")).toBeVisible()
   expect(reads).toBe(2)
@@ -218,14 +236,14 @@ test("cancel preserves a resumable draft and publication failure leaves the prev
     return route.fulfill({ json })
   })
   await page.goto("/#/ingestion/job1")
-  await page.getByRole("button", { name: "取消任务" }).click()
-  await expect(page.getByText("已取消")).toBeVisible()
-  await expect(page.getByText(/草稿代次/)).toContainText("gen-2")
-  await page.getByRole("button", { name: "继续导入" }).click()
+  await page.getByRole("button", { name: "Cancel job" }).click()
+  await expect(page.getByText("Cancelled")).toBeVisible()
+  await expect(page.getByText(/Draft generation/)).toContainText("gen-2")
+  await page.getByRole("button", { name: "Resume import" }).click()
   await expect(page.getByRole("alert")).toContainText("PUBLISH_FAILED")
-  await expect(page.getByText(/生效代次/)).toContainText("gen-1")
-  await expect(page.getByRole("article")).toContainText("已暂存")
-  await expect(page.getByText("已发布")).toHaveCount(0)
+  await expect(page.getByText(/Active generation/)).toContainText("gen-1")
+  await expect(page.getByRole("article")).toContainText("Staged")
+  await expect(page.getByText("Published")).toHaveCount(0)
   expect(actions).toEqual(["/api/v1/jobs/job1/cancel", "/api/v1/jobs/job1/retry"])
 })
 
@@ -261,13 +279,15 @@ test("repair retries only the selected file and refreshing follows the newly pub
   )
   await page.goto("/#/ingestion/job1")
   const row = page.getByRole("article").filter({ hasText: "old.txt" })
-  await row.getByLabel("修复文件").setInputFiles({ name: "old.txt", mimeType: "text/plain", buffer: Buffer.from("OK") })
-  await row.getByRole("button", { name: "单独重试" }).click()
+  await row
+    .getByLabel("Replacement file")
+    .setInputFiles({ name: "old.txt", mimeType: "text/plain", buffer: Buffer.from("OK") })
+  await row.getByRole("button", { name: "Retry this file" }).click()
   await expect(page).toHaveURL(/ingestion\/job2$/)
   await page.reload()
-  await expect(page.getByText(/生效代次/)).toContainText("gen-2")
-  await expect(row).toContainText("尝试 2 次")
-  await expect(row).toContainText("已发布")
+  await expect(page.getByText(/Active generation/)).toContainText("gen-2")
+  await expect(row).toContainText("Attempts: 2")
+  await expect(row).toContainText("Published")
   await expect(row.getByRole("button")).toHaveCount(0)
   expect(writes).toEqual([{ document_id: "old", file: { name: "old.txt", content_base64: "T0s=" } }])
 })
@@ -306,22 +326,34 @@ test("partial publication requires explicit consent to the latest impact after a
     }),
   )
   await page.goto("/#/ingestion/job1")
-  const open = page.getByRole("button", { name: "预览部分发布" })
+  const open = page.getByRole("button", { name: "Preview partial publication" })
   const dialog = page.getByRole("dialog")
   await open.click()
-  for (const label of ["将上线", "guide.md", "保留旧版", "old.txt", "排除首次失败", "new.txt"]) {
+  for (const label of [
+    "Publish",
+    "guide.md",
+    "Keep previous version",
+    "old.txt",
+    "Exclude failed first imports",
+    "new.txt",
+  ]) {
     await expect(dialog).toContainText(label)
   }
-  await dialog.getByRole("button", { name: "取消" }).click()
+  await dialog.getByRole("combobox").selectOption("ja")
+  await expect(dialog).toHaveAccessibleName("一部公開の影響範囲")
+  await expect(dialog).toContainText("old.txt")
+  await expect(dialog.getByRole("button", { name: "一部公開を確定" })).toBeEnabled()
+  await dialog.getByRole("button", { name: "キャンセル" }).click()
+  await page.getByRole("complementary").getByRole("combobox").selectOption("en")
   await expect(dialog).toBeHidden()
   expect(writes).toEqual([])
   await open.click()
-  const confirm = dialog.getByRole("button", { name: "确认部分发布" })
+  const confirm = dialog.getByRole("button", { name: "Confirm partial publication" })
   await confirm.click()
-  await expect(dialog).toContainText("冲突")
+  await expect(dialog).toContainText("conflict")
   await confirm.click()
-  await expect(page.getByText("部分发布", { exact: true })).toBeVisible()
-  await expect(page.getByRole("article").filter({ hasText: "old.txt" })).toContainText("失败")
+  await expect(page.getByText("Partially published", { exact: true })).toBeVisible()
+  await expect(page.getByRole("article").filter({ hasText: "old.txt" })).toContainText("Failed")
   expect(writes).toEqual([{ confirmation: "expired" }, { confirmation: "current" }])
 })
 
@@ -343,27 +375,41 @@ test("deletion uses the previewed version and generation and never auto-retries 
   await page.goto("/#/documents")
   const guideButton = page.getByRole("button", { name: /Guide/ })
   await guideButton.click()
-  const remove = page.getByRole("button", { name: "删除文档" })
+  const remove = page.getByRole("button", { name: "Delete document" })
   await remove.click()
   const dialog = page.getByRole("dialog")
-  for (const value of ["guide.md", "version-1", "gen-1", guide.collection, "1 个 Chunk", "历史引用"]) {
+  for (const value of ["guide.md", "version-1", "gen-1", guide.collection, "Chunks: 1", "past citations"]) {
     await expect(dialog).toContainText(value)
   }
-  await dialog.getByRole("button", { name: "取消" }).click()
+  const language = dialog.getByRole("combobox")
+  await language.selectOption("ja")
+  await expect(dialog).toHaveAccessibleName("ドキュメントを削除")
+  await expect(dialog).toContainText("version-1")
+  await expect(dialog.getByRole("button", { name: "削除を確定" })).toBeEnabled()
+  await dialog.getByRole("button", { name: "キャンセル" }).click()
+  await page.getByRole("complementary").getByRole("combobox").selectOption("en")
   await expect(dialog).toBeHidden()
   expect(writes).toEqual([])
   await remove.click()
-  const confirm = dialog.getByRole("button", { name: "确认删除" })
+  const confirm = dialog.getByRole("button", { name: "Confirm deletion" })
   await confirm.click()
+  const sidebar = page.getByRole("complementary").getByRole("combobox")
+  await expect(page.getByRole("alert")).toContainText("conflict")
+  await sidebar.selectOption("zh-CN")
   await expect(page.getByRole("alert")).toContainText("冲突")
+  await sidebar.selectOption("en")
   await expect(dialog).toBeHidden()
   await expect(page.getByRole("main")).toContainText("version-2")
   expect(writes).toEqual([{ method: "DELETE", confirm: true, document_version_id: "version-1", generation: "gen-1" }])
   await remove.click()
+  await language.selectOption("zh-CN")
   await expect(dialog).toContainText("version-2")
-  await confirm.click()
+  await dialog.getByRole("button", { name: "确认删除" }).click()
   await expect(guideButton).toBeHidden()
-  await expect(page.getByRole("main")).toContainText("gen-3")
+  await expect(page.getByRole("status")).toContainText("guide.md 已删除")
+  await sidebar.selectOption("ja")
+  await expect(page.getByRole("status")).toContainText("guide.md を削除しました")
+  await expect(page.getByRole("status")).toContainText("gen-3")
 })
 
 test("incomplete scans report the failure and never propose or submit inferred deletion", async ({ page }) => {
@@ -379,9 +425,9 @@ test("incomplete scans report the failure and never propose or submit inferred d
   for (const error of ["ACCESS_DENIED", "EXECUTION_FAILED", "SOURCE_UNREADABLE"]) {
     await page.goto("/#/ingestion/" + error)
     await expect(page.getByRole("alert")).toContainText(error)
-    await expect(page.getByRole("main")).not.toContainText("删除")
+    await expect(page.getByRole("main")).not.toContainText("Delete")
     await expect(page.getByRole("main")).toContainText("gen-1")
-    await expect(page.getByRole("main").getByRole("link", { name: "返回知识库" })).toBeVisible()
+    await expect(page.getByRole("main").getByRole("link", { name: "Back to knowledge base" })).toBeVisible()
   }
   expect(writes).toEqual([])
 })
@@ -393,10 +439,12 @@ test("an obsolete draft keeps its history but cannot submit retries or publicati
     }),
   )
   await page.goto("/#/ingestion/job1")
-  await expect(page.getByText(/生效代次/)).toContainText("gen-3")
-  await expect(page.getByText(/草稿代次/)).toContainText("gen-2")
-  await expect(page.getByRole("main")).toContainText("冲突")
-  await expect(page.getByRole("button", { name: /继续导入|预览部分发布|单独重试/ })).toHaveCount(0)
+  await expect(page.getByText(/Active generation/)).toContainText("gen-3")
+  await expect(page.getByText(/Draft generation/)).toContainText("gen-2")
+  await expect(page.getByRole("main")).toContainText("conflict")
+  await expect(
+    page.getByRole("button", { name: /Resume import|Preview partial publication|Retry this file/ }),
+  ).toHaveCount(0)
 })
 
 test("long version identifiers and file names remain usable on a narrow screen", async ({ page }) => {
@@ -420,11 +468,11 @@ test("long version identifiers and file names remain usable on a narrow screen",
   )
   await page.goto("/#/documents")
   await page.getByRole("button", { name: /Guide/ }).click()
-  await expect(page.getByLabel("规范化原文")).toBeVisible()
+  await expect(page.getByLabel("Normalized source text")).toBeVisible()
   const width = () => page.evaluate(() => document.documentElement.scrollWidth)
   expect(await width()).toBe(360)
   await page.goto("/#/ingestion/job1")
-  await expect(page.getByLabel("修复文件")).toBeVisible()
+  await expect(page.getByLabel("Replacement file")).toBeVisible()
   expect(await width()).toBe(360)
 })
 
@@ -441,9 +489,9 @@ test("a newer detail never substitutes text for the selected version", async ({ 
   )
   await page.goto("/#/documents")
   await page.getByRole("button", { name: /Guide/ }).click()
-  await expect(page.getByRole("alert")).toContainText("版本")
+  await expect(page.getByRole("alert")).toContainText("version")
   await expect(page.getByRole("main")).not.toContainText("unrelated replacement")
-  await expect(page.getByRole("button", { name: "删除文档" })).toHaveCount(0)
+  await expect(page.getByRole("button", { name: "Delete document" })).toHaveCount(0)
 })
 
 for (const method of ["GET", "POST"]) {
@@ -458,11 +506,11 @@ for (const method of ["GET", "POST"]) {
     })
     await page.goto("/#/documents")
     if (method === "POST") {
-      await page.getByLabel("目标集合").fill("demo")
+      await page.getByLabel("Target collection").fill("demo")
       await page
-        .getByLabel("选择文件")
+        .getByLabel("Choose files")
         .setInputFiles({ name: "guide.md", mimeType: "text/plain", buffer: Buffer.from(source) })
-      await page.getByRole("button", { name: "上传并导入" }).click()
+      await page.getByRole("button", { name: "Upload and import" }).click()
     }
     await expect(page.getByRole("alert")).toContainText("reconnect")
     await expect(page.getByRole("navigation")).toHaveCount(0)
@@ -499,20 +547,20 @@ for (const conflict of ["preview", "queued publication"]) {
       return route.fulfill({ status: 202, json: { job_id: "job3" } })
     })
     await page.goto("/#/ingestion/job1")
-    const preview = page.getByRole("button", { name: "预览部分发布" })
+    const preview = page.getByRole("button", { name: "Preview partial publication" })
     await expect(preview).toBeVisible()
     repaired = true
     await preview.click()
     const dialog = page.getByRole("dialog")
     if (conflict === "queued publication") {
-      await dialog.getByRole("button", { name: "确认部分发布" }).click()
+      await dialog.getByRole("button", { name: "Confirm partial publication" }).click()
       await expect(page).toHaveURL(/ingestion\/stale$/)
-      await expect(dialog).toContainText("冲突")
+      await expect(dialog).toContainText("conflict")
     }
-    await expect(dialog).toContainText("guide.md、old.txt")
+    await expect(dialog).toContainText("guide.md, old.txt")
     await expect(dialog).toContainText("job2")
     expect(writes).toEqual([])
-    await dialog.getByRole("button", { name: "确认部分发布" }).click()
+    await dialog.getByRole("button", { name: "Confirm partial publication" }).click()
     await expect(page).toHaveURL(/ingestion\/job3$/)
     expect(writes).toEqual([{ confirmation: "latest" }])
   })

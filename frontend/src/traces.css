@@ -14,7 +14,8 @@
   margin-bottom: var(--gap);
 }
 .query select,
-.query input:not([type="checkbox"]),
+.query .file-input,
+.query input:not([type="checkbox"], [type="file"]),
 .query textarea {
   display: block;
   width: 100%;

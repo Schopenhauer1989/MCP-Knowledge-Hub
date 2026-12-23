@@ -1,20 +1,22 @@
+import { useTranslation } from "react-i18next"
 import { Activity, ArrowUpRight } from "lucide-react"
 import { Notice, useResource, type Schema } from "./resource"
 
 export function Traces() {
+  const { t } = useTranslation()
   const resource = useResource<Schema["TraceSummary"][]>("/traces?minutes=60", 3000)
   return (
     <>
       <header>
-        <h1>Traces</h1>
+        <h1>{t("navigation.traces")}</h1>
         <span>
-          <Activity /> 最近 1 小时 · 每 3 秒刷新
+          <Activity /> {t("traces.interval")}
         </span>
       </header>
       <Notice resource={resource} />
       {resource.data && (
         <section className="card">
-          {!resource.data.length && <p>暂无请求记录</p>}
+          {!resource.data.length && <p>{t("traces.empty")}</p>}
           {resource.data.map((item) => (
             <a className="failure" key={item.trace_id} href={"#/traces/" + encodeURIComponent(item.trace_id)}>
               <strong>

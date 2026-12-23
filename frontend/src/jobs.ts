@@ -1,16 +1,28 @@
+import { useTranslation } from "react-i18next"
 import { useState } from "react"
 import { useApi, type Schema } from "./resource"
 
 export function useSubmit(section: "evaluation" | "ingestion", refresh?: () => void, conflict?: () => void) {
   const api = useApi()
+  const { t } = useTranslation()
   const [busy, setBusy] = useState(false)
-  const [error, setError] = useState("")
+  const [status, setStatus] = useState<number>()
+  const error =
+    status == null
+      ? ""
+      : status === 409
+        ? t("jobs.conflict")
+        : status === 413
+          ? t("jobs.tooLarge")
+          : status
+            ? t("jobs.failed", { status })
+            : t("jobs.fileError")
   async function submit(
     path: string,
     prepare?: () => Promise<Schema["Import"] | Schema["Retry"] | Schema["Publish"] | Schema["EvaluationRequest"]>,
   ) {
     setBusy(true)
-    setError("")
+    setStatus(undefined)
     try {
       const body = await prepare?.()
       const response = await api(path, {
@@ -25,13 +37,12 @@ export function useSubmit(section: "evaluation" | "ingestion", refresh?: () => v
       if (next === location.hash) refresh?.()
       else location.hash = next
     } catch (reason) {
-      if (reason instanceof Response && reason.status === 409) {
-        setError("版本冲突，请重新核对影响范围")
+      const status = reason instanceof Response ? reason.status : 0
+      setStatus(status)
+      if (status === 409) {
         conflict?.()
         refresh?.()
-      } else if (reason instanceof Response && reason.status === 413) {
-        setError("请求过大，请缩小文件或分批上传")
-      } else setError(reason instanceof Response ? "提交失败 " + reason.status : "读取或上传失败，请检查文件及连接")
+      }
     } finally {
       setBusy(false)
     }

@@ -1,3 +1,4 @@
+import { useTranslation } from "react-i18next"
 import { useState } from "react"
 import { z } from "zod"
 
@@ -13,8 +14,9 @@ const hint = z.object({
 export const percent = new Intl.NumberFormat("en", { style: "percent", maximumFractionDigits: 2 })
 
 export function Fields({ values, schema }: { values: unknown; schema?: unknown }) {
+  const { t } = useTranslation()
   const fields = record.safeParse(values).data
-  if (!fields) return <span>不可用</span>
+  if (!fields) return <span>{t("common.unavailable")}</span>
   const description = record.safeParse(schema).data
   const hints = record.safeParse(description?.properties ?? description?.display).data
   return (
@@ -36,7 +38,8 @@ export function Fields({ values, schema }: { values: unknown; schema?: unknown }
 }
 
 function Value({ value, format }: { value: unknown; format?: z.infer<typeof hint> }) {
-  if (value == null || (typeof value === "number" && !Number.isFinite(value))) return <>不可用</>
+  const { t } = useTranslation()
+  if (value == null || (typeof value === "number" && !Number.isFinite(value))) return <>{t("common.unavailable")}</>
   if (Array.isArray(value)) return <Sequence items={value} />
   if (typeof value === "object") return <ObjectDetails value={value} />
   if (typeof value === "number" && format?.display === "percentage") {
@@ -51,16 +54,18 @@ function Value({ value, format }: { value: unknown; format?: z.infer<typeof hint
 }
 
 function ObjectDetails({ value }: { value: object }) {
+  const { t } = useTranslation()
   const [open, setOpen] = useState(false)
   return (
     <details onToggle={(event) => setOpen(event.currentTarget.open)}>
-      <summary>{open ? "折叠对象" : "展开对象"}</summary>
+      <summary>{open ? t("fields.collapse") : t("fields.expand")}</summary>
       {open && <Fields values={value} />}
     </details>
   )
 }
 
 function Sequence({ items }: { items: unknown[] }) {
+  const { t } = useTranslation()
   const [page, setPage] = useState(0)
   const pages = Math.ceil(items.length / 10)
   const start = Math.min(page, pages - 1) * 10
@@ -77,13 +82,13 @@ function Sequence({ items }: { items: unknown[] }) {
       {pages > 1 && (
         <div className="pager">
           <button disabled={start === 0} onClick={() => setPage(start / 10 - 1)}>
-            上一页
+            {t("common.previous")}
           </button>
           <span>
             {start / 10 + 1} / {pages}
           </span>
           <button disabled={start + 10 >= items.length} onClick={() => setPage(start / 10 + 1)}>
-            下一页
+            {t("common.next")}
           </button>
         </div>
       )}

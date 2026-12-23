@@ -1,3 +1,4 @@
+import { useTranslation } from "react-i18next"
 import { useState } from "react"
 import { useResource, type Schema } from "./resource"
 
@@ -22,17 +23,18 @@ function matches(item: Schema["ContextItem"], reference: Reference) {
 }
 
 export function Evidence({ reference }: { reference: Reference }) {
+  const { t } = useTranslation()
   const { data, error, retry } = useResource<Schema["ContextItem"]>(
     "/evidence/" + encodeURIComponent(reference.evidence_id),
   )
   return (
     <div className="trace-read">
       <p>
-        文档版本 <code>{reference.document_version_id}</code>
+        {t("traces.version")} <code>{reference.document_version_id}</code>
       </p>
       {error != null || (data && !matches(data, reference)) ? (
         <div role="alert">
-          原文不可用 <button onClick={retry}>重试</button>
+          {t("traces.unavailable")} <button onClick={retry}>{t("common.retry")}</button>
         </div>
       ) : data ? (
         <>
@@ -45,22 +47,23 @@ export function Evidence({ reference }: { reference: Reference }) {
           <blockquote>{data.text}</blockquote>
         </>
       ) : (
-        <p role="status">加载中…</p>
+        <p role="status">{t("common.loading")}</p>
       )}
     </div>
   )
 }
 
 export function Context({ context }: { context: Schema["ContextProgress"] }) {
+  const { t } = useTranslation()
   return (
     <section className="card">
       <h2>
-        上下文{" "}
+        {t("traces.context")}{" "}
         <span className="badge">
-          Top-K {context.top_k} · {context.max_tokens} tokens
+          Top-K {context.top_k} · {t("common.tokens", { total: context.max_tokens })}
         </span>
       </h2>
-      {!context.hits.length && <p>未装入证据</p>}
+      {!context.hits.length && <p>{t("traces.noEvidence")}</p>}
       {context.hits.map((hit) => (
         <Group key={hit.chunk_ids[0]} hit={hit} />
       ))}
@@ -69,24 +72,32 @@ export function Context({ context }: { context: Schema["ContextProgress"] }) {
 }
 
 function Group({ hit }: { hit: Schema["ContextHit"] }) {
+  const { t } = useTranslation()
   const [open, setOpen] = useState(false)
   return (
     <div className="context-group">
       {hit.rank != null && hit.reference ? (
         <button aria-expanded={open} onClick={() => setOpen(!open)}>
-          上下文引用 #{hit.rank}
+          {t("traces.citation")} #{hit.rank}
         </button>
       ) : (
-        <strong>未装入 · {hit.reason === "top_k" ? "Top-K 限制" : "Token 预算不足"}</strong>
+        <strong>
+          {t("traces.excluded")} ·{" "}
+          {hit.reason === "top_k"
+            ? t("traces.limit")
+            : hit.reason === "max_tokens"
+              ? t("traces.insufficient")
+              : hit.reason}
+        </strong>
       )}
       <p>
-        {hit.chunk_ids.length > 1 && "重叠合并 " + hit.chunk_ids.length + " 块 · "}
-        {hit.truncated && "预算截断 · "}
-        {hit.tokens_used} tokens
+        {hit.chunk_ids.length > 1 && t("traces.merged", { total: hit.chunk_ids.length }) + " · "}
+        {hit.truncated && t("traces.truncated") + " · "}
+        {t("common.tokens", { total: hit.tokens_used })}
       </p>
       {hit.chunk_ids.map((id) => (
         <code key={id} title={id}>
-          {hit.omitted_chunk_ids?.includes(id) && "未装入 "}
+          {hit.omitted_chunk_ids?.includes(id) && t("traces.excluded") + " "}
           {id.slice(0, 10)}
         </code>
       ))}
