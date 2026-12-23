@@ -1,4 +1,4 @@
-import dashboard from "./dashboard.json"
+import dashboard from "./dashboard.json" with { type: "json" }
 import { sidebarLanguage } from "./language"
 import { visibility } from "./visibility"
 import { spawn } from "node:child_process"
