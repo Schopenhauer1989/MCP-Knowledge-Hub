@@ -454,34 +454,51 @@ for (const method of ["GET", "POST"]) {
   })
 }
 
-test("preview follows the latest repair with the same parent and requires fresh confirmation", async ({ page }) => {
-  let repaired = false
-  const writes: unknown[] = []
-  await page.route("**/api/v1/jobs/job1", (route) =>
-    route.fulfill({ json: { ...draft, superseded_by: repaired ? "job2" : null } }),
-  )
-  await page.route("**/api/v1/ingestions/job1/preview", (route) =>
-    route.fulfill({ status: 409, json: { code: "VERSION_CONFLICT" } }),
-  )
-  await page.route("**/api/v1/ingestions/job2/preview", (route) =>
-    route.fulfill({
-      json: { publish: ["guide.md", "old.txt"], retain: [], exclude: ["new.txt"], confirmation: "latest" },
-    }),
-  )
-  await page.route("**/api/v1/ingestions/job2/publish", (route) => {
-    writes.push(route.request().postDataJSON())
-    return route.fulfill({ status: 202, json: { job_id: "job3" } })
+for (const conflict of ["preview", "queued publication"]) {
+  test(`${conflict} conflict follows the latest repair and requires fresh confirmation`, async ({ page }) => {
+    let repaired = false
+    const writes: unknown[] = []
+    await page.route("**/api/v1/jobs/job1", (route) =>
+      route.fulfill({ json: { ...draft, superseded_by: repaired ? "job2" : null } }),
+    )
+    await page.route("**/api/v1/ingestions/job1/preview", (route) =>
+      conflict === "preview"
+        ? route.fulfill({ status: 409, json: { code: "VERSION_CONFLICT" } })
+        : route.fulfill({
+            json: { publish: ["guide.md"], retain: ["old.txt"], exclude: ["new.txt"], confirmation: "expired" },
+          }),
+    )
+    await page.route("**/api/v1/ingestions/job1/publish", (route) =>
+      route.fulfill({ status: 202, json: { job_id: "stale" } }),
+    )
+    await page.route("**/api/v1/jobs/stale", (route) =>
+      route.fulfill({ json: { ...draft, job_id: "stale", error_code: "VERSION_CONFLICT", superseded_by: "job2" } }),
+    )
+    await page.route("**/api/v1/ingestions/job2/preview", (route) =>
+      route.fulfill({
+        json: { publish: ["guide.md", "old.txt"], retain: [], exclude: ["new.txt"], confirmation: "latest" },
+      }),
+    )
+    await page.route("**/api/v1/ingestions/job2/publish", (route) => {
+      writes.push(route.request().postDataJSON())
+      return route.fulfill({ status: 202, json: { job_id: "job3" } })
+    })
+    await page.goto("/#/ingestion/job1")
+    const preview = page.getByRole("button", { name: "预览部分发布" })
+    await expect(preview).toBeVisible()
+    repaired = true
+    await preview.click()
+    const dialog = page.getByRole("dialog")
+    if (conflict === "queued publication") {
+      await dialog.getByRole("button", { name: "确认部分发布" }).click()
+      await expect(page).toHaveURL(/ingestion\/stale$/)
+      await expect(dialog).toContainText("冲突")
+    }
+    await expect(dialog).toContainText("guide.md、old.txt")
+    await expect(dialog).toContainText("job2")
+    expect(writes).toEqual([])
+    await dialog.getByRole("button", { name: "确认部分发布" }).click()
+    await expect(page).toHaveURL(/ingestion\/job3$/)
+    expect(writes).toEqual([{ confirmation: "latest" }])
   })
-  await page.goto("/#/ingestion/job1")
-  const preview = page.getByRole("button", { name: "预览部分发布" })
-  await expect(preview).toBeVisible()
-  repaired = true
-  await preview.click()
-  const dialog = page.getByRole("dialog")
-  await expect(dialog).toContainText("guide.md、old.txt")
-  await expect(dialog).toContainText("job2")
-  expect(writes).toEqual([])
-  await dialog.getByRole("button", { name: "确认部分发布" }).click()
-  await expect(page).toHaveURL(/ingestion\/job3$/)
-  expect(writes).toEqual([{ confirmation: "latest" }])
-})
+}

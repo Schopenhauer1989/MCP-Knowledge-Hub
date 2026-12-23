@@ -99,14 +99,16 @@ export function Ingestion() {
 }
 
 function Batch({ id }: { id: string }) {
-  const [preview, show] = useState(0)
   const resource = useResource<Job>("/jobs/" + id, 2000, finished)
   const { data: job } = resource
-  const { busy, error, submit } = useSubmit("ingestion", resource.retry, () => show((n) => n && n + 1))
   const batch = job?.ingestion
   const unpublished = batch && (job.status === "failed" || job.status === "cancelled")
   const stale = unpublished && batch.parent !== (job.active_generation ?? null)
   const latest = job?.superseded_by || id
+  const [requested, show] = useState<number>()
+  const conflict = job?.error_code === "VERSION_CONFLICT" && latest !== id
+  const preview = requested ?? (conflict ? 1 : 0)
+  const { busy, error, submit } = useSubmit("ingestion", resource.retry, () => show(preview && preview + 1))
   const draft = unpublished && !stale && latest === id
   const progress = job?.progress
   return (
@@ -194,7 +196,7 @@ function Batch({ id }: { id: string }) {
                 id={latest}
                 refresh={resource.retry}
                 busy={busy}
-                error={error}
+                error={error || (conflict ? "版本冲突，请核对修复后的影响范围" : "")}
                 cancel={() => show(0)}
                 publish={(confirmation) => submit("/ingestions/" + latest + "/publish", async () => ({ confirmation }))}
               />

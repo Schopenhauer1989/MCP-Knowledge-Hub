@@ -196,6 +196,7 @@ class Jobs:
                 run_id = draft.run_id
                 directory = manifest.job_source(run_id)
                 if manifest.job(run_id) != draft:
+                    job.ingestion = draft
                     raise JobError
                 if isinstance(batch, Publish):
                     result = service.publish(run_id, batch.confirmation)

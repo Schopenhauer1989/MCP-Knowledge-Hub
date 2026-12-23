@@ -873,9 +873,8 @@ def test_component_discovery_reports_declared_capabilities_without_inferred_vers
         assert components["vector_store"]["parameters"]["provider"] == "chroma"
 
 
-def test_repaired_draft_identifies_the_latest_attempt_before_publication(tmp_path):
-    configure(tmp_path)
-    with listening(tmp_path) as api:
+def test_queued_publication_conflict_identifies_the_latest_repair(tmp_path, monkeypatch):
+    with blocked_retrieval(tmp_path, monkeypatch) as (api, entered, release, _):
         broken = [
             {"name": name, "content_base64": "/w=="} for name in ("a.txt", "b.txt")
         ]
@@ -893,16 +892,32 @@ def test_repaired_draft_identifies_the_latest_attempt_before_publication(tmp_pat
         failed = next(
             d for d in original["ingestion"]["documents"] if d["source_key"] == "a.txt"
         )
-        current = completed(
-            api,
-            api.post(
-                f"jobs/{id}/retry",
-                json={
-                    "document_id": failed["document_id"],
-                    "file": upload("a.txt", "ok"),
-                },
-            ),
+        preview = api.get(f"ingestions/{id}/preview").json()
+        api.post(
+            "evaluations",
+            json={
+                "collection": "demo",
+                "dataset": '{"id":"sample","query":"hold","answerable":false}',
+            },
         )
+        assert entered.wait(5)
+        repair = api.post(
+            f"jobs/{id}/retry",
+            json={
+                "document_id": failed["document_id"],
+                "file": upload("a.txt", "ok"),
+            },
+        )
+        publish = api.post(
+            f"ingestions/{id}/publish",
+            json={"confirmation": preview["confirmation"]},
+        )
+        release.set()
+        current = completed(api, repair)
+        conflict = completed(api, publish)
+        assert conflict["error_code"] == "VERSION_CONFLICT"
+        assert conflict["superseded_by"] == current["job_id"]
+        assert conflict["active_generation"] == original["active_generation"]
         history = api.get(f"jobs/{id}").json()
         assert history["ingestion"] == original["ingestion"]
         assert history["superseded_by"] == current["job_id"]
