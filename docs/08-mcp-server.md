@@ -63,7 +63,7 @@
 
 ## 客户端验收
 
-两个客户端分别测试 Stdio 与 HTTP。每次列集合、查样例、回读命中区间、对照 Trace，再禁用 Agent 检查工具列表。另测超时、无命中和失效引用。各阶段范围见[客户端验收记录](../planning/acceptance-criteria.md#客户端验收记录)。客户端的独立安装说明见 [外部使用指南](15-external-skill.md)。
+按 [R30](../planning/decision-record.md#r30) 对每套配置分别测试 Stdio 与 HTTP。每次列集合、查样例、回读命中区间、对照 Trace，在禁用 Agent 时检查工具列表。另测超时、无命中和失效引用。各阶段范围见[客户端验收记录](../planning/acceptance-criteria.md#客户端验收记录)。客户端的独立安装说明见 [外部使用指南](15-external-skill.md)。
 
 ---
 

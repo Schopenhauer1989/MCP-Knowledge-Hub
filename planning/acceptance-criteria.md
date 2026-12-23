@@ -22,18 +22,18 @@
 | AC16 · 后台与管理 | 并发打开管理入口与客户端，接入陌生插件并移除，在文档页导入和重试 | 单写者，历史字段可读，危险文本不执行，刷新不重复提交任务 | [M6-01](tasks/M6-release.md#m6-01)、[M6-02](tasks/M6-release.md#m6-02)、[M6-03](tasks/M6-release.md#m6-03) |
 | AC17 · 界面复盘 | 在浏览器从退化案例进入 Trace，再打开原文。切入终态和后台页 | 七页均可访问，排名与原文相符，终态轮询停止，类型生成无漂移 | [M6-04](tasks/M6-release.md#m6-04)、[M6-05](tasks/M6-release.md#m6-05) |
 | AC18 · 发行物 | 仓库外安装 wheel，移除 Node，复测 Docker 持久卷和诊断导出 | 页面静态资源齐全，重建后数据在，导出不含哨兵且无自动上传 | [M6-06](tasks/M6-release.md#m6-06)、[M6-07](tasks/M6-release.md#m6-07) |
-| AC19 · 发行审核 | 有无独立指南各执行双客户端双传输场景，核对 Live 与 CI 报告 | 四格逐项有版本与结果，未测不标支持，维护者决定是否公开 | [M6-08](tasks/M6-release.md#m6-08)、[M6-09](tasks/M6-release.md#m6-09) |
+| AC19 · 发行审核 | 按 [R30](decision-record.md#r30) 对两套配置、两种传输分别验证有无指南，核对 Live 与 CI 报告 | 四格逐项有版本与结果，未测不标支持，维护者决定是否公开 | [M6-08](tasks/M6-release.md#m6-08)、[M6-09](tasks/M6-release.md#m6-09) |
 
 ## 客户端验收记录
 
 | 客户端 | 传输 | 最早验收 | 版本与日期 | 无指南 | 有指南 | 证据 |
 | --- | --- | --- | --- | --- | --- | --- |
-| Codex | Stdio | M2，M6 复测 | 0.179.0 · 2026-12-23 | 连接、查证通过 | 连接、查证通过 | [M6-08](../docs/verification/M6-08-clients.md#codex) |
-| Codex | Streamable HTTP | M6 | 0.179.0 · 2026-12-23 | 连接、查证通过 | 连接、查证通过 | [M6-08](../docs/verification/M6-08-clients.md#codex) |
-| Claude Code | Stdio | M6 | 2.1.301 · 2026-12-23 | 已连接，查证待测 | 已连接，查证待测 | [M6-08](../docs/verification/M6-08-clients.md#claude-code) |
-| Claude Code | Streamable HTTP | M6 | 2.1.301 · 2026-12-23 | 已连接，查证待测 | 已连接，查证待测 | [M6-08](../docs/verification/M6-08-clients.md#claude-code) |
+| Codex A | Stdio | M2，M6 复测 | 0.179.0 · 2026-12-23 | 连接、查证通过 | 连接、查证通过 | [M6-08](../docs/verification/M6-08-clients.md#codex) |
+| Codex A | Streamable HTTP | M6 | 0.179.0 · 2026-12-23 | 连接、查证通过 | 连接、查证通过 | [M6-08](../docs/verification/M6-08-clients.md#codex) |
+| Codex B | Stdio | M6 | 0.179.0 · 2026-12-23 | 连接、查证通过 | 连接、查证通过 | [M6-08](../docs/verification/M6-08-clients.md#codex) |
+| Codex B | Streamable HTTP | M6 | 0.179.0 · 2026-12-23 | 连接、查证通过 | 连接、查证通过 | [M6-08](../docs/verification/M6-08-clients.md#codex) |
 
-[M2 首测](../docs/verification/M2-07.md)仅作历史对照。M6 的 Claude Code 四轮均发现七个只读工具，因 OAuth 登录过期未能调用，暂不声明支持。
+A、B 是同一版本 Codex 的两套独立项目配置。[M2 首测](../docs/verification/M2-07.md)及 [Claude Code 登录失败记录](../docs/verification/M6-08-clients.md#claude-code)仅作历史对照。
 
 ## 模型验收记录
 

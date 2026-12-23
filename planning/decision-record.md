@@ -184,7 +184,9 @@
 
 ### R30
 
-**外部客户端**　优先 Codex 与 Claude Code，指南缺席不影响使用。首版不验收 Pi。
+**外部客户端**　指南缺席不影响使用。首版不验收 Pi。
+
+2026-12-23 因订阅受限，用户决定暂用 Codex 代替 Claude Code。为保留原有的验证轮次，M6-08 与 [M6-09](tasks/M6-release.md#m6-09) 的 [AC19](acceptance-criteria.md#客户端验收记录) 使用 Codex 两套独立项目配置（A、B），各测两种传输及有无指南，共八轮。仅对实测 Codex 版本声明结果。Claude Code 的历史尝试不计入验收，恢复计划时需另行实测。
 
 [15 · 独立使用指南与客户端接入](../docs/15-external-skill.md) · [M2-07](tasks/M2-hybrid-mcp.md#m2-07)、[M6-08](tasks/M6-release.md#m6-08)
 

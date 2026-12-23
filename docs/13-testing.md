@@ -7,7 +7,7 @@
 | Unit / Property | RRF 去重与稳定并列，覆盖率单调性，分块无死循环，令牌预算 | 固定输入与种子 |
 | Contract | 同一套契约套入多个 Provider，能力差异与不支持操作显式处理 | 替身、真实本地实现和远程冒烟分别记录 |
 | Integration | 导入、跳过、更新、删除、同步失败、发布、断点、降级 | 临时工作区与可控故障 |
-| E2E | Stdio 与 HTTP 检索和回读，Playwright 追溯到原文，Agent 关闭和补检 | 模拟协议客户端加实际双客户端清单 |
+| E2E | Stdio 与 HTTP 检索和回读，Playwright 追溯到原文，Agent 关闭和补检 | 模拟协议客户端加[真实客户端矩阵](../planning/acceptance-criteria.md#客户端验收记录) |
 | Smoke | 干净环境安装 wheel、启动 UI、跑样例、检查 CLI、容器和退出 | 使用构建产物，禁止源码路径掩盖缺失资源 |
 
 ## 公共契约回归
@@ -44,7 +44,7 @@ CI 和本地 `tools.progress … --all` 在准备依赖后通过 [ci-offline.sh]
 |---|---|---|
 | PR | Ruff、Pyright、ESLint、TS strict、格式检查、API 生成无漂移、架构约束、单元、契约与集成 | 覆盖率趋势 |
 | 主分支 | PR 检查、确定性回归样例、浏览器 E2E、MCP 协议测试、wheel 与镜像构建 | 真实模型检索指标差异 |
-| 发布候选 | 干净安装、可选依赖隔离、双客户端四组手测记录、真实 Provider 状态、静态资产与 Docker 冒烟 | 未验证项明确披露，不能标为通过 |
+| 发布候选 | 干净安装、可选依赖隔离、[R30](../planning/decision-record.md#r30) 四组手测记录、真实 Provider 状态、静态资产与 Docker 冒烟 | 未验证项明确披露，不能标为通过 |
 
 开发建议采用 uv、pytest、pytest-asyncio、pytest-cov、import-linter 或 AST 约束，前端采用 pnpm、Vitest、Playwright、ESLint、Prettier。锁文件跟随仓库。正式发布由人工触发。仅对确定性不变量设置阻断，真实模型质量阈值留到测试集稳定后。
 

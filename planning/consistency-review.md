@@ -4,7 +4,7 @@
 
 | 容易冲突的地方 | 实施口径 | 反例与检查 |
 |---|---|---|
-| 服务内 Agent 与外部 Skill | Python Agent 为可选运行逻辑。Skill 由用户另行放在 Codex 或 Claude Code 的客户端目录 | 服务器不含 Skill 注册表。删除指南和 Agent 可选组，CLI 与 MCP 检索仍可运行 |
+| 服务内 Agent 与外部 Skill | Python Agent 为可选运行逻辑。Skill 由用户另行放在 [Codex 项目目录](../docs/15-external-skill.md) | 服务器不含 Skill 注册表。删除指南和 Agent 可选组，CLI 与 MCP 检索仍可运行 |
 | Pi 与技术栈 | 参考精简工具循环和事件边界。后端与 Agent 共用 Python DTO，前端使用 TypeScript | 禁止引入第二个 Agent 进程作为纯检索依赖 |
 | 无密钥与无网络 | Demo 不需要生成模型密钥。本地模型和客户端各有安装条件，离线验收以备好权重后的本地核心为限 | 清空缓存再断网应展示缺失项，不能自动调用云端 |
 | 零外部服务与进程共享 | 一个工作区有一个核心所有者，CLI、两种 MCP 与管理接口可复用，本地存储随项目运行 | 并发启动两个客户端，只加载一套模型和写者 |
