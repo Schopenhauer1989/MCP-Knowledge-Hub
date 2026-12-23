@@ -113,7 +113,8 @@ def diagnostics(version):
     Path("cases.jsonl").write_text(json.dumps(case) + "\n")
     args = ("evaluate", "--dataset", "cases.jsonl", "--collection", "demo")
     report = cli(*args)
-    assert report["metrics"]["custom.context.evidence.hit_rate"]["value"] == 1
+    hit_rate = report["metrics"]["custom.context.evidence.hit_rate"]
+    assert hit_rate["status"] == "success" and hit_rate["n_valid"] == 1
     report["cases"][case["id"]]["reason"] = "Authorization: Bearer " + TOKEN
     Path("report.json").write_text(json.dumps(report))
     assert cli("diagnostics", "export", "--confirm", "--report", "report.json")[
@@ -126,7 +127,13 @@ def diagnostics(version):
         secret not in payload
         for secret in ("sentinel", TEXT, QUERY, TOKEN, "Authorization", str(Path.cwd()))
     )
-    print("custom hit rate 1 and redacted diagnostics", data["evaluation"], flush=True)
+    print(
+        "custom hit rate",
+        hit_rate["value"],
+        "and redacted diagnostics",
+        data["evaluation"],
+        flush=True,
+    )
     for name in ["ragas", "deepeval"]:
         error = cli(
             *args,

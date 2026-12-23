@@ -46,7 +46,20 @@ CI 和本地 `tools.progress … --all` 在准备依赖后通过 [ci-offline.sh]
 | 主分支 | PR 检查、确定性回归样例、浏览器 E2E、MCP 协议测试、wheel 与镜像构建 | 真实模型检索指标差异 |
 | 发布候选 | 干净安装、可选依赖隔离、[R30](../planning/decision-record.md#r30) 四组手测记录、真实 Provider 状态、静态资产与 Docker 冒烟 | 未验证项明确披露，不能标为通过 |
 
-开发建议采用 uv、pytest、pytest-asyncio、pytest-cov、import-linter 或 AST 约束，前端采用 pnpm、Vitest、Playwright、ESLint、Prettier。锁文件跟随仓库。正式发布由人工触发。仅对确定性不变量设置阻断，真实模型质量阈值留到测试集稳定后。
+`integration/**` 推送执行主分支检查，`integration/m6-release` 再追加候选检查。覆盖率仅比较 Provider 专项测试触达的主包行覆盖率。[本地 BGE 对照](../tools/model-quality.sh)只改变上下文预算，按共同有效题比较证据命中率。两者均单列到 Actions 摘要，无质量阈值。无法测量时查看相应步骤日志。
+
+候选按[审核说明](verification/M6-candidate.md)复核支持范围。[清单](../tools/candidate.sha256)固定已审核的产物与证据。变更后需复核受影响的记录，再更新相应摘要。检查只读当前构建和同一轮次的结果。失败后须完整重跑，不能拼接不同轮次的成功项。
+
+在 Actions 通过的提交上，从干净目录构建并核对。将 `run`、`attempt` 设为该次 Actions 运行编号和尝试序号。仅在成功后将两份 wheel、审核说明、校验清单和报告交给维护者。正式发布另行决定。
+
+```bash
+set -euo pipefail
+make wheel
+uv build --wheel agent --out-dir "$PWD/dist/optional"
+sha256sum --strict --check tools/candidate.sha256
+gh api "repos/{owner}/{repo}/actions/runs/$run/attempts/$attempt/jobs" |
+  python3 tools/candidate.py "$(git rev-parse HEAD)" "$run" "$attempt" > dist/CHECKS.md
+```
 
 ---
 

@@ -10,6 +10,7 @@
 
 | 现在要做什么 | 建议入口 |
 |---|---|
+| 试用候选包 | [安装、支持范围与自愿反馈](docs/verification/M6-candidate.md) · [候选检查](docs/13-testing.md#持续集成) |
 | 想先看开发边界 | [首批试用与完整首版](planning/mvp-scope.md) · [一致性审查](planning/consistency-review.md) |
 | 开始开发 | [本地检查](#本地检查) · [M0 工单](.scratch/m0-foundation/issues/) · [04 · 数据模型与证据坐标](docs/04-data-models.md) |
 | 尽快获得反馈 | [16 · 开发路线与首次试用](docs/16-development-roadmap.md) · [客户端验收记录](planning/acceptance-criteria.md#客户端验收记录) |
