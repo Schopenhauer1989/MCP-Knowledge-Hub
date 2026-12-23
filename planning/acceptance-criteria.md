@@ -28,10 +28,10 @@
 
 | 客户端 | 传输 | 最早验收 | 版本与日期 | 无指南 | 有指南 | 证据 |
 | --- | --- | --- | --- | --- | --- | --- |
-| Codex A | Stdio | M2，M6 复测 | 0.179.0 · 2026-12-23 | 连接、查证通过 | 连接、查证通过 | [M6-08](../docs/verification/M6-08-clients.md#codex) |
-| Codex A | Streamable HTTP | M6 | 0.179.0 · 2026-12-23 | 连接、查证通过 | 连接、查证通过 | [M6-08](../docs/verification/M6-08-clients.md#codex) |
-| Codex B | Stdio | M6 | 0.179.0 · 2026-12-23 | 连接、查证通过 | 连接、查证通过 | [M6-08](../docs/verification/M6-08-clients.md#codex) |
-| Codex B | Streamable HTTP | M6 | 0.179.0 · 2026-12-23 | 连接、查证通过 | 连接、查证通过 | [M6-08](../docs/verification/M6-08-clients.md#codex) |
+| Codex A | Stdio | M2，M6 复测 | 0.179.0 · 2026-12-23 | 连接、查证通过 | 连接、查证通过 | [M6-08](../docs/verification/M6-08-clients.md#审查修复后候选包复测) |
+| Codex A | Streamable HTTP | M6 | 0.179.0 · 2026-12-23 | 连接、查证通过 | 连接、查证通过 | [M6-08](../docs/verification/M6-08-clients.md#审查修复后候选包复测) |
+| Codex B | Stdio | M6 | 0.179.0 · 2026-12-23 | 连接、查证通过 | 连接、查证通过 | [M6-08](../docs/verification/M6-08-clients.md#审查修复后候选包复测) |
+| Codex B | Streamable HTTP | M6 | 0.179.0 · 2026-12-23 | 连接、查证通过 | 连接、查证通过 | [M6-08](../docs/verification/M6-08-clients.md#审查修复后候选包复测) |
 
 A、B 是同一版本 Codex 的两套独立项目配置。[M2 首测](../docs/verification/M2-07.md)及 [Claude Code 登录失败记录](../docs/verification/M6-08-clients.md#claude-code)仅作历史对照。
 

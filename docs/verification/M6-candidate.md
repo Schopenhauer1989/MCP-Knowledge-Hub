@@ -14,6 +14,6 @@
 
 ## 支持证据
 
-- **客户端**　按 [R30](../../planning/decision-record.md#r30) 逐格核对[八轮 Codex 记录](M6-08-clients.md#codex)与[客户端矩阵](../../planning/acceptance-criteria.md#客户端验收记录)。仅限所列版本、配置和传输，安装和缺席指南均已查证原文与根 Trace。Claude Code 的历史连接不计入，未声明对其支持。
+- **客户端**　按 [R30](../../planning/decision-record.md#r30) 逐格核对[八轮 Codex 记录](M6-08-clients.md#审查修复后候选包复测)与[客户端矩阵](../../planning/acceptance-criteria.md#客户端验收记录)。仅限所列版本、配置和传输，安装和缺席指南均已查证原文与根 Trace。Claude Code 的历史连接不计入，未声明对其支持。
 - **模型**　以[模型验收记录](../../planning/acceptance-criteria.md#模型验收记录)逐项区分 Fake、HTTP Fixture、真实本地与历史 Live。候选重跑断网契约、BGE、两种存储、两种召回与 Cross-Encoder。[M3 实测](M3-live.md)的 OpenAI、DeepSeek、Ollama 仅验证普通生成，保留 Ollama 首次预热超时。未验证 Live 流、工具与结构化输出。远端向量和 LLM 重排也仅有该历史版本实测。候选没有重发这些请求，缺配置、凭据或预算均记未验证。
 - **安装**　[AC18 复核](M6-review.md)与[安装记录](M6-07.md)保留原始版本、限制和重现步骤。候选按清单比对两份 wheel、依赖锁、独立指南与手测记录，容器内主 wheel 另与宿主比对。清单外的旧构建不得代替本次检查。
