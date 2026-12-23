@@ -1,3 +1,4 @@
+import dashboard from "./dashboard.json"
 import { sidebarLanguage } from "./language"
 import { visibility } from "./visibility"
 import { spawn } from "node:child_process"
@@ -395,35 +396,7 @@ test("each language supports navigation, import validation and search through to
   test.setTimeout(60_000)
   const [doc] = await upload(page, api, { "guide.txt": "hello" })
   const nav = page.getByRole("navigation")
-  for (const { locale, pages, target, upload, query, run, citation } of [
-    {
-      locale: "en",
-      pages: ["Overview", "Knowledge Base", "Ingestion", "Playground", "Traces", "Components", "Evaluation"],
-      target: "Target collection",
-      upload: "Upload and import",
-      query: "Query",
-      run: "Run search",
-      citation: "Context citation #1",
-    },
-    {
-      locale: "zh-CN",
-      pages: ["概览", "知识库", "导入", "检索实验室", "追踪记录", "组件", "评估"],
-      target: "目标集合",
-      upload: "上传并导入",
-      query: "查询内容",
-      run: "运行检索",
-      citation: "上下文引用 #1",
-    },
-    {
-      locale: "ja",
-      pages: ["概要", "ナレッジベース", "取り込み", "プレイグラウンド", "トレース", "コンポーネント", "評価"],
-      target: "取り込み先のコレクション",
-      upload: "アップロードして取り込む",
-      query: "検索語",
-      run: "検索を実行",
-      citation: "コンテキストの引用 #1",
-    },
-  ]) {
+  for (const { locale, pages, target, upload, query, run, citation } of dashboard) {
     await sidebarLanguage(page).selectOption(locale)
     await expect(nav.getByRole("link")).toHaveText(pages)
     for (const name of pages) {

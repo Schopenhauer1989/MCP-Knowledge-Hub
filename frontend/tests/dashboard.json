@@ -1,0 +1,38 @@
+[
+  {
+    "locale": "en",
+    "pages": ["Overview", "Knowledge Base", "Ingestion", "Playground", "Traces", "Components", "Evaluation"],
+    "target": "Target collection",
+    "upload": "Upload and import",
+    "query": "Query",
+    "run": "Run search",
+    "citation": "Context citation #1",
+    "searching": "Searching…",
+    "detail": "Trace details",
+    "missing": "Trace not found"
+  },
+  {
+    "locale": "zh-CN",
+    "pages": ["概览", "知识库", "导入", "检索实验室", "追踪记录", "组件", "评估"],
+    "target": "目标集合",
+    "upload": "上传并导入",
+    "query": "查询内容",
+    "run": "运行检索",
+    "citation": "上下文引用 #1",
+    "searching": "检索中…",
+    "detail": "Trace 详情",
+    "missing": "找不到追踪记录"
+  },
+  {
+    "locale": "ja",
+    "pages": ["概要", "ナレッジベース", "取り込み", "プレイグラウンド", "トレース", "コンポーネント", "評価"],
+    "target": "取り込み先のコレクション",
+    "upload": "アップロードして取り込む",
+    "query": "検索語",
+    "run": "検索を実行",
+    "citation": "コンテキストの引用 #1",
+    "searching": "検索中…",
+    "detail": "トレースの詳細",
+    "missing": "トレースが見つかりません"
+  }
+]
