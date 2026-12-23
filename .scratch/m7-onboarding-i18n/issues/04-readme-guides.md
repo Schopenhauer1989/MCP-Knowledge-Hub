@@ -2,7 +2,7 @@
 
 Status: ready-for-agent
 
-Progress: in-progress
+Progress: verifying
 
 **Blocked by:** M6-09
 
