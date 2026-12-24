@@ -22,9 +22,11 @@ def verify(matrix: Matrix, evidence: Path):
         ),
         (GUIDE, b.guide),
         (EVIDENCE, digest(evidence)),
-        (REPORT, digest(REPORT)),
     ):
         require(f"{expected}  {path}" in manifest, f"candidate mismatch for {path}")
+    require(
+        f"{digest(REPORT)}  {REPORT}" in manifest, f"candidate mismatch for {REPORT}"
+    )
     require(digest(GUIDE) == b.guide, "guide mismatch")
     require(
         REPORT.read_text().startswith(

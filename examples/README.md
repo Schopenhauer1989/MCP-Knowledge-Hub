@@ -9,7 +9,7 @@
 
 ## 四种 Profile 的静态样例
 
-每份 YAML 可单独加载。[demo 和 local 的向量模型](../docs/14-deployment.md#本地向量模型)使用固定修订，可准备后断网运行。test 使用确定性替身，cloud 的模型与远端地址仍为配置测试占位值。
+每份 YAML 可单独加载。demo 和 local 的向量模型使用固定修订，可准备后断网运行。test 使用确定性替身，cloud 的模型与远端地址仍为配置测试占位值。
 
 | 样例 | 启用的组件 | 所需凭据 |
 | --- | --- | --- |
@@ -19,5 +19,3 @@
 | [test](config/test.yaml) | 固定向量与检索替身、隔离内存存储，关闭外网 | 无 |
 
 `api_key_env` 只填写环境变量名。请勿在配置中写入密钥、鉴权头或带凭据的 URL。
-
-[评估协议](../docs/09-evaluation.md) · [配置约定](../docs/02-configuration.md)

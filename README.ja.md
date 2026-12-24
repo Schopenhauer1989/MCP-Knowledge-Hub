@@ -15,7 +15,7 @@
 
 文書の保存と検索は手元のマシンで行います。引用から文書の版と該当箇所を確認し、Trace で順位が決まった経緯を調べられます。モデルの変更やベクトル検索とキーワード検索の併用も可能です。
 
-各手順はこのリリース候補のソースツリーのルートで、`MKH__` の設定がない Bash から始めます。[インストールの検証](docs/verification/M6-07.md)は Linux x86_64（WSL2 上の Ubuntu）と Chromium で行いました。ネイティブの Windows、macOS、ARM、その他のブラウザーは未検証です。
+各手順はこのリリース候補のソースツリーのルートで、`MKH__` の設定がない Bash から始めます。インストールの検証は Linux x86_64（WSL2 上の Ubuntu）と Chromium で行いました。ネイティブの Windows、macOS、ARM、その他のブラウザーは未検証です。
 
 初回の依存関係の取得、ビルド、埋め込みモデルのダウンロードにはネット接続が必要です。準備後の検索はオフラインで実行でき、生成モデル、Agent、Codex、API キーは不要です。
 
@@ -75,7 +75,7 @@ echo "$volume $workspace"
 "${hub[@]}" -w "$workspace" -p 127.0.0.1:18008:18008 "$image" start --container --port 18008
 ```
 
-表示されたボリューム名とコンテナ内のパスを控えます。再開時はそれぞれを `volume` と `workspace` に設定し、同じマウントと起動コマンドを使います。[コンテナと永続ボリューム](docs/14-deployment.md#容器与持久卷)も参照してください。
+表示されたボリューム名とコンテナ内のパスを控えます。再開時はそれぞれを `volume` と `workspace` に設定し、同じマウントと起動コマンドを使います。
 
 ### Wheel
 
@@ -149,7 +149,7 @@ knowledge-hub read "$ref"
 knowledge-hub sync notes --dry-run
 ```
 
-`scan_complete` と `changes.missing` の各パスを確認します。スキャンが完了し、すべて削除してよい場合に限り `knowledge-hub sync notes` を実行します。同期時に[再スキャン](docs/05-ingestion.md#缓存失效与同步)が行われます。空のディレクトリを同期すると、その取り込み元の文書がすべて削除され、過去の引用もすべて無効になる場合があります。
+`scan_complete` と `changes.missing` の各パスを確認します。スキャンが完了し、すべて削除してよい場合に限り `knowledge-hub sync notes` を実行します。同期時に再スキャンが行われます。空のディレクトリを同期すると、その取り込み元の文書がすべて削除され、過去の引用もすべて無効になる場合があります。
 
 ## Codex に接続する
 
@@ -166,24 +166,20 @@ cwd = "/absolute/path/to/demo-workspace"
 
 > `demo` コレクションで `超时重试次数` と `触发告警的条件` を検索して、それぞれの原文を読み直してください。再試行の上限とアラート条件を、中国語の原文と各検索の `trace_id` を添えて教えてください。
 
-上の表と引用を照合し、その作業領域で各 ID を `knowledge-hub trace show ID` に渡します。自分のメモを調べる場合は `cwd` を `~/my-hub` の絶対パスに変更し、`default` を指定します。[一時的な接続方法](docs/15-external-skill.md#仅本次连接)と [Codex CLI 0.179.0 の検証済み設定](docs/verification/M6-08-clients.md)も参照してください。検証範囲は記載された候補ビルドと通信方式に限られます。
+上の表と引用を照合し、その作業領域で各 ID を `knowledge-hub trace show ID` に渡します。自分のメモを調べる場合は `cwd` を `~/my-hub` の絶対パスに変更し、`default` を指定します。
 
 ## オプション
 
-- 回答が必要なら[生成モデルを設定](docs/07-agent-runtime.md#basic-rag)し、追加検索には [Agent を有効化](docs/07-agent-runtime.md#启用有界问答)できます。原文を送る前にプロバイダーの設定を確認してください。
-- 正解を付けた JSONL の質問集で `knowledge-hub evaluate --dataset PATH` を実行し、[検索を評価](docs/09-evaluation.md#对照流程)します。根拠をどれだけ取得できたか、どれくらい時間がかかったかを比較できます。サンプルの採点スクリプトは開発時の検証専用です。
+- 回答が必要なら生成モデルを設定し、追加検索には Agent を有効化できます。原文を送る前にプロバイダーの設定を確認してください。
+- 正解を付けた JSONL の質問集で `knowledge-hub evaluate --dataset PATH` を実行し、検索を評価します。根拠をどれだけ取得できたか、どれくらい時間がかかったかを比較できます。サンプルの採点スクリプトは開発時の検証専用です。
 
 ## 困ったときは
 
-`config.yaml` がある場所で `knowledge-hub doctor` を実行します。詳しくは中国語の[導入と診断](docs/14-deployment.md)を参照してください。
+`config.yaml` がある場所で `knowledge-hub doctor` を実行します。
 
 | 症状 | 対処方法 |
 | --- | --- |
-| モデルが見つからない | 同じユーザーと CLI で `knowledge-hub prepare-model --download`、続けて `knowledge-hub prepare-model --check` を実行します。オフラインのマシンには[キャッシュをコピー](docs/14-deployment.md#本地向量模型)できます。 |
+| モデルが見つからない | 同じユーザーと CLI で `knowledge-hub prepare-model --download`、続けて `knowledge-hub prepare-model --check` を実行します。オフラインで使う場合は、モデルのリビジョンディレクトリ全体を `knowledge-hub prepare-model` が示す `cache` にコピーします。 |
 | `BUSY` | 取り込み前にサーバーを停止し、その作業領域を使っている MCP クライアントを切断します。 |
 | 画面が開かない | 表示されたポートを確認し、Docker か wheel のビルドをデモの作業領域から起動します。 |
 | 結果がない | 取り込み結果が `published` であることを確認し、マニュアルなら `demo`、メモなら `default` を選んで、例の検索語をもう一度試します。 |
-
----
-
-[開発者ガイド（中国語）](DEVELOPMENT.md) · 進捗状況、仕様、オフラインの開発マニュアル、サンプルの採点方法。

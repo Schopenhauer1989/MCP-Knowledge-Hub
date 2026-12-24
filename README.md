@@ -15,7 +15,7 @@ Turn your documents into a searchable knowledge base, connect it to AI assistant
 
 Store and search documents locally. Check the exact version and passage behind each citation, or inspect a Trace to see how it ranked. You can change models and combine vector and keyword search.
 
-Start each path at the root of this source checkout in Bash without `MKH__` overrides. This is a candidate build. [Installation tests](docs/verification/M6-07.md) covered Linux x86_64 (Ubuntu on WSL2) and Chromium. Native Windows, macOS, ARM and other browsers are untested.
+Start each path at the root of this source checkout in Bash without `MKH__` overrides. This is a candidate build. Installation tests covered Linux x86_64 (Ubuntu on WSL2) and Chromium. Native Windows, macOS, ARM and other browsers are untested.
 
 Allow network access for the initial dependencies, builds and local embedding model. Once prepared, search runs offline without a generative model, Agent, Codex or API key.
 
@@ -75,7 +75,7 @@ echo "$volume $workspace"
 "${hub[@]}" -w "$workspace" -p 127.0.0.1:18008:18008 "$image" start --container --port 18008
 ```
 
-Keep the printed volume name and container path. To reopen, reuse them as `volume` and `workspace` with the same mounts and start command. See [container storage](docs/14-deployment.md#容器与持久卷).
+Keep the printed volume name and container path. To reopen, reuse them as `volume` and `workspace` with the same mounts and start command.
 
 ### Wheel
 
@@ -149,7 +149,7 @@ Edit `notes/network.md` and rerun `knowledge-hub ingest notes` from `~/my-hub`. 
 knowledge-hub sync notes --dry-run
 ```
 
-Check `scan_complete` and every path in `changes.missing`. Only when the scan is complete and those deletions are intended, run `knowledge-hub sync notes`. It [scans again](docs/05-ingestion.md#缓存失效与同步). An empty folder can remove every document from this source and revoke all their past citations.
+Check `scan_complete` and every path in `changes.missing`. Only when the scan is complete and those deletions are intended, run `knowledge-hub sync notes`. It scans again. An empty folder can remove every document from this source and revoke all their past citations.
 
 ## Connect Codex
 
@@ -166,24 +166,20 @@ cwd = "/absolute/path/to/demo-workspace"
 
 > Search the `demo` collection for `超时重试次数` and `触发告警的条件`. Read back each source. Report the retry limit and alert condition with the original Chinese passages and each search's `trace_id`.
 
-Check the quotes against the table above. Run `knowledge-hub trace show ID` in that workspace with each returned ID. For your own notes, switch `cwd` to the absolute path of `~/my-hub` and ask for `default`. See [session-only setup](docs/15-external-skill.md#仅本次连接) and [tested Codex CLI 0.179.0 configurations](docs/verification/M6-08-clients.md). Those results apply only to the listed candidate builds and transports.
+Check the quotes against the table above. Run `knowledge-hub trace show ID` in that workspace with each returned ID. For your own notes, switch `cwd` to the absolute path of `~/my-hub` and ask for `default`.
 
 ## Optional features
 
-- [Configure a generative model](docs/07-agent-runtime.md#basic-rag) for answers and [enable the Agent](docs/07-agent-runtime.md#启用有界问答) for follow-up retrieval. Review provider settings before sending evidence.
-- [Evaluate retrieval](docs/09-evaluation.md#对照流程) on labeled JSONL questions using `knowledge-hub evaluate --dataset PATH`. Compare evidence coverage and latency across runs. The fixture scoring script is for development only.
+- Configure a generative model for answers and enable the Agent for follow-up retrieval. Review provider settings before sending evidence.
+- Evaluate retrieval on labeled JSONL questions using `knowledge-hub evaluate --dataset PATH`. Compare evidence coverage and latency across runs. The fixture scoring script is for development only.
 
 ## Troubleshooting
 
-Run `knowledge-hub doctor` in the directory containing `config.yaml`. More [deployment and diagnostics](docs/14-deployment.md) details are available in Chinese.
+Run `knowledge-hub doctor` in the directory containing `config.yaml`.
 
 | Symptom | Next step |
 | --- | --- |
-| Missing model | Run `knowledge-hub prepare-model --download` with the same CLI and user, then `knowledge-hub prepare-model --check`. For an offline machine, [copy the cache](docs/14-deployment.md#本地向量模型). |
+| Missing model | Run `knowledge-hub prepare-model --download` with the same CLI and user, then `knowledge-hub prepare-model --check`. For offline use, copy the entire model revision directory to the `cache` path shown by `knowledge-hub prepare-model`. |
 | `BUSY` | Stop the server and disconnect MCP clients using that workspace before importing. |
 | Dashboard won't open | Check the printed port, launch from the Demo workspace and use the Docker or wheel build. |
 | No hits | Verify the import says `published`, select `demo` for the manuals or `default` for your note, and retry the exact sample query. |
-
----
-
-[Developer guide (Chinese)](DEVELOPMENT.md) · Project status, specifications, offline handbook and sample scoring.

@@ -2,19 +2,24 @@ unexport VIRTUAL_ENV VIRTUAL_ENV_PROMPT
 
 junit = $(if $(JUNIT_XML),--junitxml="$(JUNIT_XML)")
 
-.PHONY: check docs check-docs check-base-install check-optional-install check-tokenizers check-embedding-offline
-check: check-docs
+.PHONY: check check-base-install check-optional-install check-tokenizers check-embedding-offline
+check:
 	uv run --locked ruff check .
 	uv run --locked ruff format --check .
 	uv run --locked pyright
 	uv run --locked python examples/check_fixture.py
 	uv run --locked pytest $(junit) -m "not live"
 
+ifneq ($(wildcard tools/handbook/__main__.py),)
+.PHONY: docs check-docs
+check: check-docs
+
 docs:
 	uv run --locked python -m tools.handbook
 
 check-docs:
 	uv run --locked python -m tools.handbook --check-sources
+endif
 
 check-base-install:
 	uv run --locked pytest $(junit) -q tests/test_cli.py::test_init_and_doctor_outside_checkout

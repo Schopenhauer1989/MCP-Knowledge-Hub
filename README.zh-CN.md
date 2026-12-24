@@ -15,7 +15,7 @@
 
 文档存储和检索都在本机完成。你可以按引用核实文档版本和原文区间，用 Trace 查看排序过程，也可以更换模型、组合向量检索与关键词检索。
 
-以下各条路径都从这份候选源码的仓库根目录开始，使用没有 `MKH__` 覆盖项的 Bash。[安装实测](docs/verification/M6-07.md)覆盖 Linux x86_64（WSL2 上的 Ubuntu）与 Chromium。原生 Windows、macOS、ARM 与其他浏览器尚未测试。
+以下各条路径都从这份候选源码的仓库根目录开始，使用没有 `MKH__` 覆盖项的 Bash。安装实测覆盖 Linux x86_64（WSL2 上的 Ubuntu）与 Chromium。原生 Windows、macOS、ARM 与其他浏览器尚未测试。
 
 首次安装依赖、构建和下载本地向量模型需要联网。准备好后可离线检索，无需生成模型、Agent、Codex 或 API 密钥。
 
@@ -75,7 +75,7 @@ echo "$volume $workspace"
 "${hub[@]}" -w "$workspace" -p 127.0.0.1:18008:18008 "$image" start --container --port 18008
 ```
 
-记下打印的卷名与容器内路径。重新打开时把它们赋给 `volume` 和 `workspace`，沿用原挂载和启动命令。详见[容器与持久卷](docs/14-deployment.md#容器与持久卷)。
+记下打印的卷名与容器内路径。重新打开时把它们赋给 `volume` 和 `workspace`，沿用原挂载和启动命令。
 
 ### Wheel
 
@@ -149,7 +149,7 @@ knowledge-hub read "$ref"
 knowledge-hub sync notes --dry-run
 ```
 
-核对 `scan_complete` 和 `changes.missing` 列出的每条路径。确认扫描完整、确实要删除这些文档后，再运行 `knowledge-hub sync notes`。正式同步会[重新扫描](docs/05-ingestion.md#缓存失效与同步)。空目录可能移除该来源的全部文档，撤销它们的所有历史引用。
+核对 `scan_complete` 和 `changes.missing` 列出的每条路径。确认扫描完整、确实要删除这些文档后，再运行 `knowledge-hub sync notes`。正式同步会重新扫描。空目录可能移除该来源的全部文档，撤销它们的所有历史引用。
 
 ## 接入 Codex
 
@@ -166,24 +166,20 @@ cwd = "/absolute/path/to/demo-workspace"
 
 > 在 `demo` 集合中检索 `超时重试次数` 和 `触发告警的条件`，分别回读原文。说明重试上限与告警条件，附上两段中文原文和各次检索的 `trace_id`。
 
-对照上表核实原文。在同一工作区把返回的标识分别代入 `knowledge-hub trace show ID`。查个人笔记时，把 `cwd` 改为 `~/my-hub` 的绝对路径，指定 `default` 集合。参见[仅本次连接](docs/15-external-skill.md#仅本次连接)与 [Codex CLI 0.179.0 实测配置](docs/verification/M6-08-clients.md)。结果仅覆盖所列候选构建和传输方式。
+对照上表核实原文。在同一工作区把返回的标识分别代入 `knowledge-hub trace show ID`。查个人笔记时，把 `cwd` 改为 `~/my-hub` 的绝对路径，指定 `default` 集合。
 
 ## 可选功能
 
-- [配置生成模型](docs/07-agent-runtime.md#basic-rag)用于回答问题，[启用 Agent](docs/07-agent-runtime.md#启用有界问答)进行补检。发送原文前先核对服务商配置。
-- 用有标注的 JSONL 题集运行 `knowledge-hub evaluate --dataset PATH`，[评估检索](docs/09-evaluation.md#对照流程)并比较多次运行的证据覆盖率和耗时。样例评分脚本仅供开发验证。
+- 配置生成模型用于回答问题，启用 Agent 进行补检。发送原文前先核对服务商配置。
+- 用有标注的 JSONL 题集运行 `knowledge-hub evaluate --dataset PATH`，评估检索并比较多次运行的证据覆盖率和耗时。样例评分脚本仅供开发验证。
 
 ## 常见问题
 
-在 `config.yaml` 所在目录运行 `knowledge-hub doctor`，详见[部署与诊断](docs/14-deployment.md)。
+在 `config.yaml` 所在目录运行 `knowledge-hub doctor`。
 
 | 现象 | 下一步 |
 | --- | --- |
-| 缺少模型 | 用同一用户和 CLI 执行 `knowledge-hub prepare-model --download` 后再执行 `knowledge-hub prepare-model --check`。离线机器可[复制缓存](docs/14-deployment.md#本地向量模型)。 |
+| 缺少模型 | 用同一用户和 CLI 执行 `knowledge-hub prepare-model --download` 后再执行 `knowledge-hub prepare-model --check`。离线使用时，将完整的模型修订目录复制到 `knowledge-hub prepare-model` 显示的 `cache` 路径。 |
 | `BUSY` | 先停止服务，断开占用该工作区的 MCP 客户端，再导入。 |
 | 界面打不开 | 核对终端打印的端口，使用 Docker 或 wheel 构建，在 Demo 工作区启动。 |
 | 没有命中 | 确认导入显示 `published`。手册选 `demo`，个人笔记选 `default`，再试一次示例中的查询。 |
-
----
-
-[开发总览](DEVELOPMENT.md) · 项目进度、模块规格、离线手册与样例评分。
