@@ -32,6 +32,7 @@ echo "Initial image $image"
 image=$("${build[@]}" "$@" .)
 echo "Rebuilt image $image"
 "${offline[@]}" --entrypoint cat "$image" /opt/hub/wheel.sha256 | sha256sum --check
+bash tools/check-package-data.sh "${offline[@]}" -i --entrypoint python "$image"
 "${offline[@]}" -i --entrypoint python "$image" -I - < tools/release_smoke.py
 serve --container
 node frontend/installed.mjs "http://127.0.0.1:$port"

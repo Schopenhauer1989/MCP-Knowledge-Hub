@@ -13,6 +13,7 @@ cd "$work"
 python=$work/venv/bin/python
 uv pip install --python "$python" --no-deps "$wheel"
 runtime=(env -i HOME="$work" PATH="$work/venv/bin" PLAYWRIGHT_BROWSERS_PATH="${PLAYWRIGHT_BROWSERS_PATH:-$HOME/.cache/ms-playwright}")
+bash "$root/tools/check-package-data.sh" "${runtime[@]}" python
 micro_demo=("${runtime[@]}" knowledge-hub demo --fixture micro)
 "${micro_demo[@]}" >demo.json
 "${runtime[@]}" python -I - "$(command -v node)" "$root/frontend/installed.mjs" < "$root/tools/release_smoke.py"
