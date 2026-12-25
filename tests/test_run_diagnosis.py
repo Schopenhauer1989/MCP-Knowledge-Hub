@@ -1,6 +1,8 @@
 import json
 from pathlib import Path
 
+import pytest
+
 from tests.test_evaluate_cli import ARGS, write_cases
 from tests.test_evaluate_cli import experiment as experiment
 from tests.test_search import cli as cli
@@ -401,8 +403,9 @@ def test_matching_trace_can_fill_gaps_but_conflicting_stage_does_not_explain_a_m
     assert conflict["diagnosis"]["status"] == "mismatch"
 
 
+@pytest.mark.parametrize("missing", ["reference", "rank"])
 def test_partial_history_cannot_supply_zero_coverage_for_missing_report_stages(
-    cli, experiment, tmp_path
+    cli, experiment, tmp_path, missing
 ):
     from datetime import UTC, datetime, timedelta
 
@@ -422,7 +425,7 @@ def test_partial_history_cannot_supply_zero_coverage_for_missing_report_stages(
             )
         if event.context:
             hits = tuple(
-                hit.model_copy(update={"reference": None}) for hit in event.context.hits
+                hit.model_copy(update={missing: None}) for hit in event.context.hits
             )
             event = event.model_copy(
                 update={"context": event.context.model_copy(update={"hits": hits})}

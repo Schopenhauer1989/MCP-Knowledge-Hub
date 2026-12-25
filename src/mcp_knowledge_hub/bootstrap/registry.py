@@ -483,6 +483,7 @@ class Registry(AbstractContextManager["Registry"]):
         pinned: Snapshot | None = None,
         debug: LocalDebug | None = None,
         rerank: bool = True,
+        authorize: Callable[[], None] | None = None,
     ):
         return self._retrieve(
             workspace,
@@ -498,6 +499,7 @@ class Registry(AbstractContextManager["Registry"]):
             debug=debug,
             finalize=None,
             rerank=rerank,
+            authorize=authorize,
         )
 
     def _retrieve[T = QueryResult](
@@ -517,6 +519,7 @@ class Registry(AbstractContextManager["Registry"]):
         pinned: Snapshot | None = None,
         debug: LocalDebug | None = None,
         rerank: bool = True,
+        authorize: Callable[[], None] | None = None,
     ):
         started = monotonic(), datetime.now(UTC)
         from ..application.retrieval import search
@@ -577,6 +580,7 @@ class Registry(AbstractContextManager["Registry"]):
                 run_id=pipeline.run_id if pipeline else None,
                 pinned=pinned,
                 finalize=finalize,
+                authorize=authorize,
             )
 
     def runner(self, *, input_fields: set[str]) -> StageRunner:

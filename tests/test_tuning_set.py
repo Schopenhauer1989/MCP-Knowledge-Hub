@@ -386,3 +386,29 @@ def test_withdrawal_after_later_merge_removes_only_the_joint_edit(tmp_path):
         assert kept["status"] == "pending" and kept["query"] == "independent"
         assert kept["sources"] == independent["sources"]
         assert api.get("tuning-set?collection=demo").json()["usable"] == []
+
+
+def test_delete_purges_no_answer_question_naming_the_source(tmp_path):
+    configure(tmp_path)
+    publish(tmp_path, confidential="hello")
+    with listening(tmp_path) as api:
+        private = approve(
+            api,
+            candidate(
+                api,
+                "no_answer",
+                query="private",
+                filters={"source_key": "confidential.txt"},
+            ),
+        )
+        independent = approve(api, candidate(api, "no_answer", query="general"))
+    (tmp_path / "demo/confidential.txt").unlink()
+    cli(tmp_path, "sync", "demo", "--collection", "demo")
+    with listening(tmp_path) as api:
+        assert api.get("candidates").json() == [independent]
+        assert api.get(f"candidates/{private['candidate_id']}").status_code == 404
+        tuning = api.get("tuning-set?collection=demo").json()
+        assert {e["candidate_id"]: e["reason"] for e in tuning["excluded"]} == {
+            private["candidate_id"]: "source_deleted",
+            independent["candidate_id"]: "scope_changed",
+        }

@@ -49,6 +49,7 @@ def benchmark(
     selection: Selection | None = None,
     opened: Workspace | None = None,
     progress: Callable[[int], None] | None = None,
+    authorized: Callable[[str], bool] | None = None,
 ):
     run = uuid4().hex
     policy = config.retrieval
@@ -87,13 +88,16 @@ def benchmark(
         versions = (
             (m.document.source_key, catalog.version(m)) for m in snapshot.members
         )
+
+        def authorize_copy():
+            if authorized is None or not authorized(collection):
+                raise PermissionError
+
         groups = None
         if isinstance(path, PersonalRun):
-            allowed = policy.allowed_collections
-            candidates = Candidates(
-                workspace,
-                path.authorized or (lambda c: allowed is None or c in allowed),
-            )
+            if authorized is None:
+                raise PermissionError
+            candidates = Candidates(workspace, authorized)
             dataset = path.load(candidates, snapshot)
         elif selection:
             if not isinstance(path, Path) or not isinstance(manifest, Path):
@@ -104,7 +108,9 @@ def benchmark(
                 path,
                 versions=versions,
                 manifest=manifest,
-                personal=partial(reload_personal, workspace, snapshot),
+                personal=partial(
+                    reload_personal, workspace, snapshot, authorize=authorize_copy
+                ),
                 chunk_sets=(m.chunk_set for m in snapshot.members),
             )
 
@@ -126,10 +132,10 @@ def benchmark(
             run,
             variant_id,
             retry,
-            lambda pipeline: partial(
+            lambda pipeline, authorize: partial(
                 ask
                 if config.features.agent and not dataset.personal
-                else registry.search,
+                else partial(registry.search, authorize=authorize),
                 workspace,
                 subscribers=subscribers,
                 pipeline=pipeline,

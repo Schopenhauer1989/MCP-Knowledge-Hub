@@ -103,22 +103,32 @@ def selected_ranges(args: argparse.Namespace):
     )
 
 
+def workspace_access(config: Config):
+    from .stdio import effective_collections
+
+    initial = config.model_copy(
+        update={"workspace": str(Path(config.workspace).resolve())}
+    )
+
+    def authorized(collection: str):
+        allowed = effective_collections(PROFILE, initial)
+        return allowed is None or collection in allowed
+
+    return authorized
+
+
 def run_workspace_command(args: argparse.Namespace, config: Config) -> int:
     from ..application.candidates import Candidates
     from ..application.catalog import Catalog, SearchUnavailable, Unavailable
     from ..application.feedback import LocalFeedback
     from . import candidates, documents, feedback
-    from .stdio import effective_collections
 
     if config.workspace == ":temporary:":
         print(json.dumps({"code": "SEARCH_SNAPSHOT_UNAVAILABLE"}))
         return 1
     config.workspace = str(Path(config.workspace).resolve())
 
-    def authorized(collection: str):
-        allowed = effective_collections(PROFILE, config)
-        return allowed is None or collection in allowed
-
+    authorized = workspace_access(config)
     try:
         with Registry(config) as registry, registry.workspace() as workspace:
             catalog = Catalog(
@@ -523,6 +533,7 @@ def main(*, subscribers: tuple[Subscriber, ...] = ()) -> int:
                         args.retry,
                         args.variable,
                         selection=selection,
+                        authorized=workspace_access(config),
                     )
                 except ConfigError:
                     raise

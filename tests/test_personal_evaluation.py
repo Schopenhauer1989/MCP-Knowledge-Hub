@@ -9,6 +9,13 @@ from tests.test_tuning_set import approve
 PERSONAL = ("evaluate", "--personal", "--collection", "demo")
 
 
+def withdraw_source(api, key):
+    path = f"candidates/{key}/withdraw"
+    remove = {"contribution_id": key}
+    token = api.post(path, json=remove).json()["confirmation"]
+    assert api.post(path, json=dict(remove, confirm=token)).is_success
+
+
 def test_personal_cases_use_only_retrieval_and_explain_exclusions(tmp_path, chat):
     calls, _, _ = chat
     publish(tmp_path, guide="hello world")
@@ -184,10 +191,7 @@ def test_export_confirmation_expires_on_withdrawal_and_download_is_private(
         preview = api.post(path, json=body)
         assert preview.is_success and preview.headers["cache-control"] == "no-store"
         assert "dataset" not in preview.json()
-        withdrawal = f"candidates/{key}/withdraw"
-        remove = {"contribution_id": key}
-        token = api.post(withdrawal, json=remove).json()["confirmation"]
-        assert api.post(withdrawal, json=dict(remove, confirm=token)).is_success
+        withdraw_source(api, key)
         stale = api.post(path, json=dict(body, confirm=preview.json()["confirmation"]))
         assert stale.status_code == 409 and "private" not in stale.text
         fresh = api.post(path, json=body)
@@ -289,13 +293,113 @@ def test_withdrawal_stops_pinned_question_before_retrieval(tmp_path, monkeypatch
             )
             try:
                 assert entered.wait(5)
-                path = f"candidates/{key}/withdraw"
-                remove = {"contribution_id": key}
-                token = api.post(path, json=remove).json()["confirmation"]
-                assert api.post(path, json=dict(remove, confirm=token)).is_success
+                withdraw_source(api, key)
                 approve(api, api.get(f"candidates/{key}").json()["candidate"])
             finally:
                 release.set()
             job = completed(api, request)
             assert inputs == ["hold"]
             assert job["status"] == "failed" and job["error_code"] == "VERSION_CONFLICT"
+
+
+def test_cli_rechecks_collection_before_each_personal_question(tmp_path, monkeypatch):
+    import yaml
+
+    from tests.test_local_api import embedding_service
+
+    inputs = []
+
+    def observe(text):
+        inputs.extend(text)
+        if "first" in text:
+            config["retrieval"]["allowed_collections"] = []
+            (tmp_path / "config.yaml").write_text(yaml.safe_dump(config))
+
+    with embedding_service(tmp_path, monkeypatch, observe) as config:
+        publish(tmp_path, guide="hello world")
+        with listening(tmp_path) as api:
+            first = approve(api, candidate(api, query="first"))["candidate_id"]
+            second = approve(api, candidate(api, query="private"))["candidate_id"]
+        inputs.clear()
+        result = cli(
+            tmp_path, *PERSONAL, "--case-id", first, "--case-id", second, code=2
+        )
+        assert inputs == ["first"]
+        assert "private" not in str(result)
+
+
+def test_withdrawal_during_embedding_stops_personal_rerank(tmp_path, monkeypatch, chat):
+    import yaml
+
+    from tests.test_local_api import completed, embedding_service
+
+    calls, handler, _ = chat
+    handler.respond = staticmethod(lambda prompt: list(prompt["candidates"]))
+    profile = tmp_path / "config.yaml"
+    endpoint = yaml.safe_load(profile.read_text())["providers"]["llm"]["chat"][
+        "endpoint"
+    ]
+
+    def withdraw(text):
+        if "withdrawn" in text:
+            withdraw_source(api, key)
+
+    with embedding_service(tmp_path, monkeypatch, withdraw) as config:
+        config["active"]["reranker"] = "judge"
+        config["providers"]["reranker"] = {
+            "judge": {
+                "provider": "llm",
+                "endpoint": endpoint,
+                "model_ref": "fixture",
+                "api_key_env": "HUB_EMBED_KEY",
+            }
+        }
+        config["retrieval"]["reranker"] = {"enabled": True, "on_error": "fallback"}
+        profile.write_text(yaml.safe_dump(config))
+        publish(tmp_path, guide="hello world")
+        with listening(tmp_path) as api:
+            key = approve(api, candidate(api, query="withdrawn"))["candidate_id"]
+            assert calls
+            calls.clear()
+            job = completed(
+                api, api.post("tuning-set/evaluate", json={"collection": "demo"})
+            )
+            assert not calls
+            assert job["status"] == "failed" and job["error_code"] == "VERSION_CONFLICT"
+
+
+def test_export_survives_withdrawal_but_cannot_retry_after_collection_revocation(
+    tmp_path, monkeypatch
+):
+    import time
+
+    import yaml
+
+    from tests.test_local_api import embedding_service
+
+    inputs = []
+    profile = tmp_path / "config.yaml"
+
+    def observe(text):
+        inputs.extend(text)
+        if "private" in text and len(inputs) == 1:
+            config["retrieval"]["allowed_collections"] = []
+            profile.write_text(yaml.safe_dump(config))
+            time.sleep(2)
+
+    with embedding_service(tmp_path, monkeypatch, observe) as config:
+        config["retrieval"]["routes"][0].update(timeout_ms=1000, required=True)
+        profile.write_text(yaml.safe_dump(config))
+        publish(tmp_path, guide="hello")
+        with listening(tmp_path) as api:
+            key = approve(api, candidate(api, query="private"))["candidate_id"]
+            body = {"collection": "demo"}
+            path = "tuning-set/export"
+            body["confirm"] = api.post(path, json=body).json()["confirmation"]
+            copy = tmp_path / "copy.jsonl"
+            copy.write_text(api.post(path, json=body).json()["dataset"])
+            withdraw_source(api, key)
+        inputs.clear()
+        args = ("evaluate", "--dataset", str(copy), "--collection", "demo", "--retry")
+        cli(tmp_path, *args, code=2)
+        assert inputs == ["private"]

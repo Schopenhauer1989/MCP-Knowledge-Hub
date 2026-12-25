@@ -9,7 +9,7 @@ from pydantic import (
 )
 
 from .base import Contract, FrozenJson, FrozenMap
-from .documents import DocumentVersion, Excerpt
+from .documents import Document, DocumentVersion, Excerpt
 
 QueryText = Annotated[str, Field(max_length=8192, pattern=r"\S")]
 
@@ -20,6 +20,13 @@ class SearchFilters(Contract):
     document_id: str | None = None
     document_version_id: str | None = None
     chunk_id: str | None = None
+
+    def matches_document(self, document: Document):
+        return (
+            self.source_key in (None, document.source_key)
+            and self.source_id in (None, document.source_id)
+            and self.document_id in (None, document.id)
+        )
 
     @field_validator("*", mode="before")
     @classmethod

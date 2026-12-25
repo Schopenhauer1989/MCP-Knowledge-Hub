@@ -810,7 +810,7 @@ class Manifest:
                 ((document_id,) for document_id in removed),
             )
             if feedback:
-                feedback.forget_documents(removed)
+                feedback.forget_documents({key: previous[key] for key in removed})
             if removed:
                 deleted_at = datetime.now(UTC).isoformat(timespec="microseconds")
                 self._db.executemany(

@@ -3,6 +3,15 @@ import { RequestError, useApi } from "./resource"
 
 export const StaleReview = createContext<((error: RequestError) => void) | null>(null)
 
+export function useStaleReview(refresh: () => void) {
+  const [stale, setStale] = useState<RequestError>()
+  function invalidate(error: RequestError) {
+    setStale(error)
+    refresh()
+  }
+  return { stale, invalidate, clear: () => setStale(undefined) }
+}
+
 export function useCandidateAction() {
   const api = useApi()
   const stale = useContext(StaleReview)

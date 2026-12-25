@@ -51,7 +51,8 @@ class AgentRetrieval:
 
 
 type Retrieval = Callable[
-    [PipelineLink], Retriever[QueryResult | AgentRetrieval | ContractError]
+    [PipelineLink, Callable[[], None] | None],
+    Retriever[QueryResult | AgentRetrieval | ContractError],
 ]
 
 
@@ -97,7 +98,9 @@ def _retrieve(
             variant_id=variant_id,
             attempt=attempt,
         )
-        result = case.retrieve(retriever(pipeline), collection)
+        result = case.retrieve(retriever(pipeline, case.authorize), collection)
+        if case.authorize:
+            case.authorize()
         reason = result.code if isinstance(result, ContractError) else None
         attempts.append(
             Attempt(attempt=attempt, trace_id=result.trace_id, reason=reason)

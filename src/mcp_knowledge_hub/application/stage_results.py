@@ -16,7 +16,7 @@ def missing_record(event: TraceEvent, refs: Mapping[str, EvidenceReference]) -> 
             item.chunk_id not in (event.references or {}) for item in event.route.hits
         )
     if event.context:
-        return any(item.rank and not item.reference for item in event.context.hits)
+        return any(item.retention == "missing_record" for item in event.context.hits)
     ranked = event.ranked_hits
     return ranked is None or any(item.chunk_id not in refs for item in ranked)
 
@@ -61,7 +61,7 @@ def retained_stages(
             hits = tuple(
                 _ranked(h.reference, h.visible_chunk_ids)
                 for h in event.context.hits
-                if h.reference
+                if h.retention == "retained" and h.reference
             )
         else:
             continue

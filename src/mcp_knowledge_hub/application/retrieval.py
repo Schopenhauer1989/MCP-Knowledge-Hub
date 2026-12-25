@@ -126,9 +126,7 @@ def searchable_chunks(snapshot: Snapshot, collection_id: str, filters: SearchFil
         chunk.id: (member, chunk)
         for member in snapshot.members
         if member.document.collection_id == collection_id
-        and filters.source_key in (None, member.document.source_key)
-        and filters.source_id in (None, member.document.source_id)
-        and filters.document_id in (None, member.document.id)
+        and filters.matches_document(member.document)
         for chunk in member.chunk_set.chunks
         if filters.document_version_id in (None, chunk.document_version_id)
         and filters.chunk_id in (None, chunk.id)
@@ -154,6 +152,7 @@ def search[T = QueryResult](
     pinned: Snapshot | None = None,
     *,
     finalize: Callable[[QueryResult, ExecutionContext, Span], T] | None = None,
+    authorize: Callable[[], None] | None = None,
 ) -> QueryResult | T | ContractError:
     trace_id = uuid4().hex
     snapshot = pin_snapshot(workspace, collection_id, allowed, trace_id, pinned)
@@ -194,7 +193,22 @@ def search[T = QueryResult](
                 safe_message="Search cancelled",
             )
 
+    def check_query():
+        if authorize:
+            try:
+                authorize()
+            except Exception:
+                return ContractError(
+                    code="ACCESS_DENIED",
+                    stage="access",
+                    retryable=False,
+                    trace_id=trace_id,
+                    safe_message="Cannot verify query access",
+                )
+
     def encode(deadline: Deadline):
+        if error := check_query():
+            return error
         return encoder.embed_query(
             normalized, deadline.context, expected_space=build.space
         )
@@ -236,6 +250,8 @@ def search[T = QueryResult](
         )
 
     def revoked(candidates: tuple[Candidate, ...]) -> ContractError | None:
+        if error := check_query():
+            return error
         try:
             deleted = workspace.manifest.any_revoked(
                 {chunks[hit.chunk_id][1].document_version_id for hit in candidates}
@@ -306,6 +322,8 @@ def search[T = QueryResult](
         failures = {}
         for route, outcome in zip(policy.routes, results, strict=True):
             if isinstance(outcome, ContractError):
+                if outcome.stage == "access":
+                    return outcome
                 failures[route.provider] = outcome
             else:
                 successful[route.provider] = outcome

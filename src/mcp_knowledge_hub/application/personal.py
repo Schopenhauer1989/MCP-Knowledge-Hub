@@ -107,7 +107,6 @@ def select(tuning: TuningSet, ids: tuple[str, ...] | None):
 class PersonalRun:
     ids: tuple[str, ...] | None = None
     expected: str | None = None
-    authorized: Callable[[str], bool] | None = None
 
     @classmethod
     def prepare(
@@ -115,7 +114,7 @@ class PersonalRun:
     ):
         with candidates.tuning_view(collection) as (_, tuning, snapshot):
             selected = select(tuning, ids)
-            return cls(ids, selected.version(snapshot), candidates.authorized)
+            return cls(ids, selected.version(snapshot))
 
     def load(self, candidates: Candidates, snapshot: Snapshot):
         selected = select(
@@ -187,7 +186,13 @@ def export(
         return ExportFile(dataset_hash=digest, dataset="\n".join(lines) + "\n")
 
 
-def reload_personal(workspace: Workspace, snapshot: Snapshot, rows: InputRows):
+def reload_personal(
+    workspace: Workspace,
+    snapshot: Snapshot,
+    rows: InputRows,
+    *,
+    authorize: Callable[[], None] | None = None,
+):
     with workspace.feedback() as store:
         key = store.export_key()
     counts = Counter(
@@ -221,7 +226,7 @@ def reload_personal(workspace: Workspace, snapshot: Snapshot, rows: InputRows):
             current = review_scope(snapshot, item.scope.filters, item.ranges)
             reason = scope_change(item.scope, current, item.ranges)
             if reason is None:
-                cases.append(item.case())
+                cases.append(item.case(authorize))
                 continue
         issues.append(DatasetIssue(number, case_id, reason, "stale"))
     return Dataset(

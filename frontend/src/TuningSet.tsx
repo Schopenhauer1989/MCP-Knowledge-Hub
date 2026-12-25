@@ -1,16 +1,16 @@
 import { Confirmation } from "./Confirmation"
-import { StaleReview, useCandidateAction } from "./candidateAction"
+import { StaleReview, useCandidateAction, useStaleReview } from "./candidateAction"
 import { Form } from "./Form"
 import { ListChecks, Play } from "lucide-react"
 import { useState } from "react"
 import { useDisplay } from "./display"
 import { useSubmit } from "./jobs"
-import { Notice, RequestError, RequestMessage, useResource, type Schema } from "./resource"
+import { Notice, RequestMessage, useResource, type Schema } from "./resource"
 
 export function TuningSet({ revision, onRefresh }: { revision: number; onRefresh: () => void }) {
   const { t } = useDisplay()
   const [open, toggle] = useState(false)
-  const [stale, setStale] = useState<RequestError>()
+  const { stale, invalidate, clear } = useStaleReview(onRefresh)
   return (
     <section aria-label={t("tuning.title")}>
       <button aria-expanded={open} onClick={() => toggle(!open)}>
@@ -18,12 +18,7 @@ export function TuningSet({ revision, onRefresh }: { revision: number; onRefresh
         {t("tuning.title")}
       </button>
       {open && (
-        <StaleReview
-          value={(error) => {
-            setStale(error)
-            onRefresh()
-          }}
-        >
+        <StaleReview value={invalidate}>
           <Collections revision={revision} />
         </StaleReview>
       )}
@@ -31,7 +26,7 @@ export function TuningSet({ revision, onRefresh }: { revision: number; onRefresh
         <Confirmation
           title={t("tuning.preview")}
           busy={false}
-          cancel={() => setStale(undefined)}
+          cancel={clear}
           action={<button disabled>{t("tuning.download")}</button>}
         >
           <div role="alert">

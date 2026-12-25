@@ -136,6 +136,7 @@ def run(
         False,
         None,
         opened=jobs.workspace,
+        authorized=jobs.authorized,
         progress=progress,
     )
     progress(job.evaluated)

@@ -69,6 +69,19 @@ class ContextHit(Contract):
     reason: Literal["top_k", "max_tokens"] | None = None
 
     @property
+    def retention(self) -> Literal["retained", "dropped", "missing_record"]:
+        if self.rank is not None and self.reference is not None:
+            return "retained"
+        if (
+            self.rank is None
+            and self.reference is None
+            and self.reason
+            and not self.truncated
+        ):
+            return "dropped"
+        return "missing_record"
+
+    @property
     def visible_chunk_ids(self) -> tuple[str, ...]:
         return tuple(
             chunk for chunk in self.chunk_ids if chunk not in self.omitted_chunk_ids

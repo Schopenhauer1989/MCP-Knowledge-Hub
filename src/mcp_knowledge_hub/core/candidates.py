@@ -1,9 +1,12 @@
+from collections.abc import Callable
+
 from ..contracts.candidates import (
     CandidateDraft,
     Contribution,
     JointEdit,
     ReviewCandidate,
 )
+from ..contracts.storage import SnapshotMember
 
 
 def incomplete(draft: CandidateDraft):
@@ -53,19 +56,40 @@ def merge_candidates(item: ReviewCandidate, other: ReviewCandidate):
     )
 
 
-def rebuild(item: ReviewCandidate, remaining: list[Contribution]):
-    if item.inseparable or not remaining:
-        return None
+def targets_document(part: CandidateDraft, member: SnapshotMember) -> bool:
+    filters = part.filters
+    if part.collection != member.document.collection_id or not filters:
+        return False
+    if not filters.matches_document(member.document):
+        return False
+    if filters.source_key is not None or filters.document_id is not None:
+        return True
+    if filters.document_version_id == member.chunk_set.document_version_id:
+        return True
+    return filters.chunk_id is not None and any(
+        chunk.id == filters.chunk_id for chunk in member.chunk_set.chunks
+    )
 
-    by_id = {part.candidate_id: part for part in remaining}
-    groups = {key: edit for edit in item.joint_edits for key in edit.member_ids}
+
+def withdraw_contributions(
+    item: ReviewCandidate, affected: Callable[[Contribution | JointEdit], bool]
+) -> tuple[tuple[str, ...], ReviewCandidate | None]:
+    parts = contributions(item)
+    removed = {part.candidate_id for part in parts if affected(part)}
+    groups = {}
+    for edit in joint_edits(item):
+        if affected(edit) or not removed.isdisjoint(edit.member_ids):
+            removed.update(edit.member_ids)
+        else:
+            groups.update(dict.fromkeys(edit.member_ids, edit))
+    if not removed:
+        return (), item
+    removed_ids = tuple(p.candidate_id for p in parts if p.candidate_id in removed)
+    by_id = {p.candidate_id: p for p in parts if p.candidate_id not in removed}
     pending = []
-    for part in remaining:
+    for part in by_id.values():
         edit = groups.get(part.candidate_id)
-        if edit and (
-            part.candidate_id != edit.member_ids[0]
-            or not by_id.keys() >= set(edit.member_ids)
-        ):
+        if edit and part.candidate_id != edit.member_ids[0]:
             continue
         draft = edit or part
         pending.append(
@@ -83,11 +107,11 @@ def rebuild(item: ReviewCandidate, remaining: list[Contribution]):
         )
 
     if not pending:
-        return None
+        return removed_ids, None
     result = pending[0]
     for part in pending[1:]:
         result = merge_candidates(result, part)
-    return result.model_copy(
+    return removed_ids, result.model_copy(
         update={
             "candidate_id": item.candidate_id,
             "revision": item.revision + 1,

@@ -1,11 +1,11 @@
 import { QuestionSources, MergeQuestions } from "./QuestionSources"
 import { useState } from "react"
 import { ClipboardCheck } from "lucide-react"
-import { StaleReview, useCandidateAction } from "./candidateAction"
+import { StaleReview, useCandidateAction, useStaleReview } from "./candidateAction"
 import { useDisplay } from "./display"
 import { Form } from "./Form"
 import { Filters, readFilters } from "./QuestionFields"
-import { Notice, RequestError, RequestMessage, useResource, type Schema } from "./resource"
+import { Notice, RequestMessage, useResource, type Schema } from "./resource"
 import { Document } from "./Selection"
 
 type Candidate = Schema["ReviewCandidate"]
@@ -14,7 +14,7 @@ type Review = Schema["Merge"] | Schema["Decision"] | Schema["Approval"] | Schema
 export function ReviewQuestions({ revision, onRefresh }: { revision: number; onRefresh: () => void }) {
   const { t } = useDisplay()
   const [open, toggle] = useState(false)
-  const [stale, setStale] = useState<RequestError>()
+  const { stale, invalidate, clear } = useStaleReview(onRefresh)
   const [id, select] = useState("")
   return (
     <section aria-label={t("review.title")}>
@@ -25,10 +25,10 @@ export function ReviewQuestions({ revision, onRefresh }: { revision: number; onR
         (stale ? (
           <div role="alert">
             <RequestMessage error={stale} />
-            <button onClick={() => setStale(undefined)}>{t("review.refresh")}</button>
+            <button onClick={clear}>{t("review.refresh")}</button>
           </div>
         ) : (
-          <StaleReview value={setStale}>
+          <StaleReview value={invalidate}>
             <Queue key={revision} id={id} select={select} refresh={onRefresh} />
           </StaleReview>
         ))}

@@ -7,7 +7,8 @@ from uuid import uuid4
 from ..contracts.candidates import CandidateDraft, FeedbackSource, ReviewCandidate
 from ..contracts.feedback import Feedback
 from ..contracts.questions import QuestionReport
-from ..core.candidates import contributions, rebuild
+from ..contracts.storage import SnapshotMember
+from ..core.candidates import targets_document, withdraw_contributions
 
 
 @contextmanager
@@ -78,7 +79,7 @@ class FeedbackStore:
         )
         return [key for (key,) in rows]
 
-    def forget_documents(self, removed: frozenset[str]):
+    def forget_documents(self, removed: dict[str, SnapshotMember]):
         blocked = {
             record.feedback_id
             for record in self.records()
@@ -93,29 +94,19 @@ class FeedbackStore:
         )
 
         def affected(part: CandidateDraft):
+            if any(targets_document(part, member) for member in removed.values()):
+                return True
             return any(span.document_id in removed for span in part.ranges) or any(
                 source.feedback_id in blocked
                 if isinstance(source, FeedbackSource)
-                else not removed.isdisjoint(source.document_ids)
+                else not removed.keys().isdisjoint(source.document_ids)
                 for source in part.sources
             )
 
         for item in self.candidates():
-            parts = contributions(item)
-            blocked_ids = {
-                key
-                for edit in item.joint_edits
-                if affected(edit)
-                for key in edit.member_ids
-            }
-            kept = [
-                part
-                for part in parts
-                if part.candidate_id not in blocked_ids and not affected(part)
-            ]
-            if len(kept) == len(parts) and not affected(item):
+            removed_ids, replacement = withdraw_contributions(item, affected)
+            if not removed_ids:
                 continue
-            replacement = rebuild(item, kept)
             self.revoke(item, replacement)
             if replacement is None and item.status == "approved":
                 self.db.execute(

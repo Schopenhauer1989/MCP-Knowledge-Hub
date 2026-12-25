@@ -10,6 +10,7 @@ from ..contracts.candidates import (
     CandidateDetail,
     CandidateDraft,
     CandidatePreview,
+    Contribution,
     Correction,
     EvaluationConsent,
     FeedbackSource,
@@ -28,11 +29,9 @@ from ..contracts.feedback import Feedback
 from ..contracts.query import SearchFilters
 from ..contracts.storage import JobError, Snapshot
 from ..core.candidates import (
-    contributions,
     incomplete,
-    joint_edits,
     merge_candidates,
-    rebuild,
+    withdraw_contributions,
 )
 from ..core.evaluation import evidence_coverage
 from ..infrastructure.workspace import Workspace
@@ -264,19 +263,15 @@ class Candidates:
 
     def withdraw(self, candidate_id: str, request: Withdrawal):
         with self._access(candidate_id) as (store, item):
-            parts = contributions(item)
-            removed = next(
-                (
-                    edit.member_ids
-                    for edit in joint_edits(item)
-                    if request.contribution_id in edit.member_ids
+            removed, replacement = withdraw_contributions(
+                item,
+                lambda part: (
+                    isinstance(part, Contribution)
+                    and part.candidate_id == request.contribution_id
                 ),
-                (request.contribution_id,),
             )
-            remaining = [p for p in parts if p.candidate_id not in removed]
-            if len(remaining) == len(parts):
+            if not removed:
                 raise FeedbackConflict("SOURCE_CHANGED")
-            replacement = rebuild(item, remaining)
             token = sha256(
                 f"{candidate_id}:{item.revision}:{request.contribution_id}".encode()
             ).hexdigest()
@@ -293,7 +288,7 @@ class Candidates:
                 reason="independent_sources"
                 if replacement
                 else "inseparable"
-                if len(parts) > 1
+                if len(removed) > 1
                 else "only_source",
                 confirmation=token,
                 confirmed=request.confirm is not None,

@@ -269,14 +269,32 @@ test("M9-12 · a withdrawal invalidates the open preview and refreshes the tunin
   await page.getByRole("button", { name: "Personal tuning set" }).click()
   await page.getByRole("button", { name: "Preview export" }).click()
   await expect(page.getByRole("dialog")).toContainText("Private question?")
-  const path = api + "candidates/" + item.id + "/withdraw"
-  const headers = { Origin: new URL(api).origin }
-  const data = { contribution_id: item.id }
-  const { confirmation } = await (await page.request.post(path, { headers, data })).json()
-  expect((await page.request.post(path, { headers, data: { ...data, confirm: confirmation } })).ok()).toBeTruthy()
+  await withdraw(page, api, item.id)
   await page.getByRole("button", { name: "Download JSONL" }).click()
   await expect(page.getByRole("alert")).toContainText("PREVIEW_CHANGED")
   await expect(page.getByText("Private question?")).toHaveCount(0)
   await page.getByRole("dialog").getByRole("button", { name: "Cancel" }).click()
+  await expect(page.getByText("Usable questions · 0")).toBeVisible()
+})
+
+async function withdraw(page: Page, api: string, id: string) {
+  const path = api + "candidates/" + id + "/withdraw"
+  const headers = { Origin: new URL(api).origin }
+  const data = { contribution_id: id }
+  const { confirmation } = await (await page.request.post(path, { headers, data })).json()
+  expect((await page.request.post(path, { headers, data: { ...data, confirm: confirmation } })).ok()).toBeTruthy()
+}
+
+test("M9-11 · a review conflict clears the withdrawn question from the open tuning set", async ({ page, api }) => {
+  await upload(page, api, { "guide.txt": "hello" })
+  const item = await candidate(page, api, "Private question?")
+  await page.getByRole("button", { name: "Review questions" }).click()
+  await approve(page, item.id)
+  await page.getByRole("button", { name: "Personal tuning set" }).click()
+  await expect(page.getByText("Usable questions · 1")).toBeVisible()
+  await withdraw(page, api, item.id)
+  await page.getByRole("button", { name: "Withdraw source" }).click()
+  await expect(page.getByRole("alert")).toContainText("CANDIDATE_NOT_FOUND")
+  await expect(page.getByText("Private question?")).toHaveCount(0)
   await expect(page.getByText("Usable questions · 0")).toBeVisible()
 })

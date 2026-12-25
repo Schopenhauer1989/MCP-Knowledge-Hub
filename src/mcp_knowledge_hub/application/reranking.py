@@ -136,9 +136,9 @@ class Reranker:
             borrow = self.borrow
 
             def rank():
-                if authorize and (error := authorize(candidates)):
-                    return error
                 if self.order:
+                    if authorize and (error := authorize(candidates)):
+                        return error
                     inputs = {c.chunk_id: c for c in candidates}
                     order = self.order.rank(
                         query, {key: texts[key] for key in inputs}, context, end
@@ -154,6 +154,8 @@ class Reranker:
                             raise CancelledError
                         if monotonic() >= end:
                             raise TimeoutError
+                        if authorize and (error := authorize(batch)):
+                            return error
                         scores = score(query, tuple(texts[c.chunk_id] for c in batch))
                         if len(scores) != len(batch) or not all(
                             isfinite(s) for s in scores

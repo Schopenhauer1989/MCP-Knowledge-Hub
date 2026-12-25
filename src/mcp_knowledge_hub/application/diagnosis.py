@@ -63,10 +63,12 @@ class Diagnosis(Contract):
 def positions(event: TraceEvent, refs: Mapping[str, EvidenceReference]):
     if event.context:
         for group in event.context.hits:
+            if group.retention == "missing_record":
+                continue
             yield CandidatePosition(
                 chunk_ids=group.chunk_ids,
                 rank=group.rank,
-                retained=group.rank is not None,
+                retained=group.retention == "retained",
                 reference=group.reference,
                 reason=group.reason,
                 truncated=group.truncated,
