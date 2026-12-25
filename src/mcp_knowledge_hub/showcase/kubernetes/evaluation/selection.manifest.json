@@ -1,0 +1,38 @@
+{
+  "en/controllers/daemonset.md": {
+    "normalized_sha256": "a37f8ec97c55d97e724d15020515a86b763320aaed0476abd36bb198536907c4",
+    "relative_path": "en/controllers/daemonset.md"
+  },
+  "en/controllers/replicaset.md": {
+    "normalized_sha256": "7ff3a8e85e92c138e525592ad2c00c4fd924767877b279284d3675783ed2ff46",
+    "relative_path": "en/controllers/replicaset.md"
+  },
+  "en/controllers/statefulset.md": {
+    "normalized_sha256": "30f257b65eacc030be50b975431c500b48d840632920285133d899a193b24e12",
+    "relative_path": "en/controllers/statefulset.md"
+  },
+  "ja/controllers/daemonset.md": {
+    "normalized_sha256": "ee34b679b8a96df4e85dd03eadd4c40f3baaf91655d18065c6db5aedaf48a1b8",
+    "relative_path": "ja/controllers/daemonset.md"
+  },
+  "ja/controllers/replicaset.md": {
+    "normalized_sha256": "b076ee31776888476cdc39b0e246370be74354ac0efe3e515d8cc5dc5b717203",
+    "relative_path": "ja/controllers/replicaset.md"
+  },
+  "ja/controllers/statefulset.md": {
+    "normalized_sha256": "edd8214de6a612ce1ad3b09e59f8628d6e8c06da57b2779847b46f80f5c7de29",
+    "relative_path": "ja/controllers/statefulset.md"
+  },
+  "zh-CN/controllers/daemonset.md": {
+    "normalized_sha256": "34fa0782014606460983a3ed36696490ed3da8e01dfc563e9c10ccb7fa462c20",
+    "relative_path": "zh-CN/controllers/daemonset.md"
+  },
+  "zh-CN/controllers/replicaset.md": {
+    "normalized_sha256": "40573f7ed2fd99bbfe35e3d0381dabfbdf37b16f3bce4af0f86df70b1bd5533a",
+    "relative_path": "zh-CN/controllers/replicaset.md"
+  },
+  "zh-CN/controllers/statefulset.md": {
+    "normalized_sha256": "5f4be40c5fce5d016c45412d06f18f9299bac7ea3834c14b4c541ca4249cda85",
+    "relative_path": "zh-CN/controllers/statefulset.md"
+  }
+}
