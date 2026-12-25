@@ -1,5 +1,5 @@
 from collections import Counter, defaultdict
-from collections.abc import Iterable, Iterator, Mapping
+from collections.abc import Callable, Iterable, Iterator, Mapping
 from dataclasses import dataclass
 from hashlib import sha256
 from pathlib import Path
@@ -75,6 +75,7 @@ class Dataset:
     cases: tuple[Case, ...]
     issues: tuple[DatasetIssue, ...]
     aliases: Mapping[str, str]
+    personal: bool = False
 
 
 class _Input(Contract):
@@ -127,6 +128,13 @@ def safe_issue_reason(reason: str) -> str:
         "unreviewed_equivalent",
         "ambiguous_equivalent",
         "needs_review",
+        "scope_changed",
+        "evidence_changed",
+        "collection_changed",
+        "source_deleted",
+        "pending",
+        "needs_info",
+        "rejected",
         "missing_target",
         "unexpected_target",
         "duplicate_candidate_label",
@@ -265,16 +273,25 @@ def _parse_case(row: dict[str, object], catalog: _Catalog) -> Case | None:
 
 
 def load_dataset(
-    path: Path,
+    path: Path | bytes,
     *,
     versions: Versions,
-    manifest: Path | None = None,
+    manifest: Path | bytes | None = None,
+    personal: Callable[[dict[int, dict[str, object] | None]], Dataset] | None = None,
     chunk_sets: Iterable[ChunkSet] = (),
 ) -> Dataset:
-    raw = path.read_bytes()
-    fingerprints = manifest.read_bytes() if manifest else b"{}"
-    dataset_hash = sha256(sha256(raw).digest() + fingerprints).hexdigest()
+    raw = path.read_bytes() if isinstance(path, Path) else path
     rows = dict(enumerate((read_row(line) for line in raw.splitlines()), 1))
+    if personal and any(
+        row and row.get("origin") == "personal" for row in rows.values()
+    ):
+        if manifest is not None:
+            raise ValueError("personal evaluation cannot use aliases")
+        return personal(rows)
+    fingerprints = (
+        manifest.read_bytes() if isinstance(manifest, Path) else manifest or b"{}"
+    )
+    dataset_hash = sha256(sha256(raw).digest() + fingerprints).hexdigest()
     return resolve_rows(
         dataset_hash, rows, versions, parse_manifest(fingerprints), chunk_sets
     )

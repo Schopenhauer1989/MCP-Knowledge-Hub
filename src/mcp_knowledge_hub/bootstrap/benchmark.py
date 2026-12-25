@@ -7,9 +7,11 @@ from pathlib import Path
 from uuid import uuid4
 
 from ..application.benchmark import AgentRetrieval, run_cases
+from ..application.candidates import Candidates
 from ..application.catalog import Catalog
 from ..application.comparison import Experiment
 from ..application.dataset import load_dataset
+from ..application.personal import PersonalRun, reload_personal
 from ..application.retrieval import pin_snapshot
 from ..contracts.execution import ContractError
 from ..infrastructure.workspace import Workspace
@@ -36,8 +38,8 @@ def _revision() -> str | None:
 def benchmark(
     registry: Registry,
     config: Config,
-    path: Path,
-    manifest: Path | None,
+    path: Path | bytes | PersonalRun,
+    manifest: Path | bytes | None,
     collection: str,
     subscribers: tuple[Subscriber, ...],
     variant_id: str,
@@ -86,8 +88,15 @@ def benchmark(
             (m.document.source_key, catalog.version(m)) for m in snapshot.members
         )
         groups = None
-        if selection:
-            if manifest is None:
+        if isinstance(path, PersonalRun):
+            allowed = policy.allowed_collections
+            candidates = Candidates(
+                workspace,
+                path.authorized or (lambda c: allowed is None or c in allowed),
+            )
+            dataset = path.load(candidates, snapshot)
+        elif selection:
+            if not isinstance(path, Path) or not isinstance(manifest, Path):
                 raise ValueError("missing showcase manifest")
             dataset, groups = selection.load(path, manifest, versions, snapshot)
         else:
@@ -95,6 +104,7 @@ def benchmark(
                 path,
                 versions=versions,
                 manifest=manifest,
+                personal=partial(reload_personal, workspace, snapshot),
                 chunk_sets=(m.chunk_set for m in snapshot.members),
             )
 
@@ -117,7 +127,9 @@ def benchmark(
             variant_id,
             retry,
             lambda pipeline: partial(
-                ask if config.features.agent else registry.search,
+                ask
+                if config.features.agent and not dataset.personal
+                else registry.search,
                 workspace,
                 subscribers=subscribers,
                 pipeline=pipeline,

@@ -163,11 +163,16 @@ class Candidates:
                 raise PermissionError
             return candidate
 
-    def tuning_set(self, collection: str):
+    def tuning_set(self, collection: str, snapshot: Snapshot | None = None):
+        with self.tuning_view(collection, snapshot) as (_, tuning, _):
+            return tuning
+
+    @contextmanager
+    def tuning_view(self, collection: str, snapshot: Snapshot | None = None):
         with self.workspace.feedback() as store:
             if not self.authorized(collection):
                 raise PermissionError
-            snapshot = self.workspace.manifest.active_snapshot(collection)
+            snapshot = snapshot or self.workspace.manifest.active_snapshot(collection)
             usable, excluded = [], []
             for item in self._visible(store.candidates()):
                 if item.collection != collection:
@@ -195,7 +200,13 @@ class Candidates:
                 TuningExclusion(candidate_id=key, reason="source_deleted")
                 for key in store.deleted_candidates(collection)
             )
-            return TuningSet(usable=tuple(usable), excluded=tuple(excluded))
+            yield (
+                store,
+                TuningSet(usable=tuple(usable), excluded=tuple(excluded)),
+                snapshot,
+            )
+            if not self.authorized(collection):
+                raise PermissionError
 
     def _detail(self, item: ReviewCandidate):
         unavailable = CandidateDetail(candidate=item)
