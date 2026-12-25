@@ -90,7 +90,16 @@ def main(*, subscribers: tuple[Subscriber, ...] = ()) -> int:
     parser = argparse.ArgumentParser(prog="knowledge-hub")
     commands = parser.add_subparsers(dest="command", required=True)
     commands.add_parser("init")
-    commands.add_parser("demo", allow_abbrev=False).add_argument(
+    demo_parser = commands.add_parser("demo", allow_abbrev=False)
+    demo_parser.add_argument(
+        "--dataset", choices=["git", "kubernetes"], help="Corpus (default: git)"
+    )
+    demo_parser.add_argument(
+        "--lang",
+        choices=["en", "zh-CN", "ja", "all"],
+        help="Language or a shared trilingual library (default: en)",
+    )
+    demo_parser.add_argument(
         "--fixture",
         choices=["micro"],
         help="Use the two Chinese manuals for development checks",
@@ -195,9 +204,15 @@ def main(*, subscribers: tuple[Subscriber, ...] = ()) -> int:
 
             return export_diagnostics(PROFILE, args.output, args.confirm, args.report)
         if args.command == "demo":
-            from .demo import demo
+            if args.fixture and (args.dataset or args.lang):
+                demo_parser.error(
+                    "--fixture cannot be combined with --dataset or --lang"
+                )
+            from .demo import Showcase, demo
 
-            return demo()
+            if args.fixture:
+                return demo(None)
+            return demo(Showcase(args.dataset or "git", args.lang or "en"))
         if args.command == "prepare-model":
             return prepare_model(MODELS[args.model], args.cache_dir, args.mode)
         if args.command == "init":

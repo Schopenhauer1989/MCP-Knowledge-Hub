@@ -28,8 +28,13 @@ uv sync --locked --no-dev
 source .venv/bin/activate
 knowledge-hub prepare-model --download
 knowledge-hub prepare-model --check
+```
+
+Run `knowledge-hub demo` for English Git pages. The staged changes query should lead to `git diff --staged` in `en/git-diff.md`. Try `knowledge-hub demo --dataset kubernetes --lang all` to search three languages in one collection. The walkthrough below selects the two Chinese manuals explicitly.
+
+```bash
 sample=$(mktemp)
-knowledge-hub demo | tee "$sample"
+knowledge-hub demo --fixture micro | tee "$sample"
 ```
 
 Look for `"required": []` in the model check and `published` in the Demo. Each run creates a new `workspace`. Keep this path for later. Check both entries in `answers` against the Chinese manuals.
@@ -69,7 +74,7 @@ docker run --rm -v "$mount" "$image" prepare-model --download
 volume=$(docker volume create)
 hub=(docker run --rm -v "$mount:ro" -v "$volume:/data")
 sample=$(mktemp)
-"${hub[@]}" "$image" demo | tee "$sample"
+"${hub[@]}" "$image" demo --fixture micro | tee "$sample"
 workspace=$(python3 -c 'import json,sys; print(json.load(open(sys.argv[1]))["workspace"])' "$sample")
 echo "$volume $workspace"
 "${hub[@]}" -w "$workspace" -p 127.0.0.1:18008:18008 "$image" start --container --port 18008
@@ -90,7 +95,7 @@ uv venv --python 3.13
 source .venv/bin/activate
 uv pip install mcp_knowledge_hub-*.whl
 knowledge-hub prepare-model --download
-knowledge-hub demo | tee demo.json
+knowledge-hub demo --fixture micro | tee demo.json
 workspace=$(python -c 'import json; print(json.load(open("demo.json"))["workspace"])')
 cd "$workspace"
 knowledge-hub start --port 18008

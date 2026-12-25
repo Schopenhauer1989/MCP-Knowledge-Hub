@@ -28,8 +28,13 @@ uv sync --locked --no-dev
 source .venv/bin/activate
 knowledge-hub prepare-model --download
 knowledge-hub prepare-model --check
+```
+
+默认 Demo 使用英文 Git 文档。运行 `knowledge-hub demo --lang zh-CN`，从 `zh-CN/git-diff.md` 核对查看已暂存更改的命令 `git diff --staged`。运行 `knowledge-hub demo --dataset kubernetes --lang all` 可在同一集合中检索三语文档。以下步骤显式选择两份中文样例手册。
+
+```bash
 sample=$(mktemp)
-knowledge-hub demo | tee "$sample"
+knowledge-hub demo --fixture micro | tee "$sample"
 ```
 
 模型检查应返回 `"required": []`，Demo 导入应显示 `published`。每次运行都会新建工作区，请记下 `workspace` 路径。对照两本手册核实 `answers` 中的两条结果。
@@ -69,7 +74,7 @@ docker run --rm -v "$mount" "$image" prepare-model --download
 volume=$(docker volume create)
 hub=(docker run --rm -v "$mount:ro" -v "$volume:/data")
 sample=$(mktemp)
-"${hub[@]}" "$image" demo | tee "$sample"
+"${hub[@]}" "$image" demo --fixture micro | tee "$sample"
 workspace=$(python3 -c 'import json,sys; print(json.load(open(sys.argv[1]))["workspace"])' "$sample")
 echo "$volume $workspace"
 "${hub[@]}" -w "$workspace" -p 127.0.0.1:18008:18008 "$image" start --container --port 18008
@@ -90,7 +95,7 @@ uv venv --python 3.13
 source .venv/bin/activate
 uv pip install mcp_knowledge_hub-*.whl
 knowledge-hub prepare-model --download
-knowledge-hub demo | tee demo.json
+knowledge-hub demo --fixture micro | tee demo.json
 workspace=$(python -c 'import json; print(json.load(open("demo.json"))["workspace"])')
 cd "$workspace"
 knowledge-hub start --port 18008

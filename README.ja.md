@@ -28,8 +28,13 @@ uv sync --locked --no-dev
 source .venv/bin/activate
 knowledge-hub prepare-model --download
 knowledge-hub prepare-model --check
+```
+
+デフォルトは英語の Git 文書です。`knowledge-hub demo --lang ja` で、ステージ済みの変更だけを表示するコマンド `git diff --staged` を `ja/git-diff.md` で確認できます。`knowledge-hub demo --dataset kubernetes --lang all` では、同じコレクションで 3 言語の文書を検索します。以下の手順では中国語のサンプルマニュアル 2 冊を指定します。
+
+```bash
 sample=$(mktemp)
-knowledge-hub demo | tee "$sample"
+knowledge-hub demo --fixture micro | tee "$sample"
 ```
 
 モデルの確認で `"required": []`、デモの取り込みで `published` が表示されます。実行のたびに新しい作業領域ができるので、`workspace` のパスを控えてください。`answers` の 2 件を中国語のマニュアルと照合します。
@@ -69,7 +74,7 @@ docker run --rm -v "$mount" "$image" prepare-model --download
 volume=$(docker volume create)
 hub=(docker run --rm -v "$mount:ro" -v "$volume:/data")
 sample=$(mktemp)
-"${hub[@]}" "$image" demo | tee "$sample"
+"${hub[@]}" "$image" demo --fixture micro | tee "$sample"
 workspace=$(python3 -c 'import json,sys; print(json.load(open(sys.argv[1]))["workspace"])' "$sample")
 echo "$volume $workspace"
 "${hub[@]}" -w "$workspace" -p 127.0.0.1:18008:18008 "$image" start --container --port 18008
@@ -90,7 +95,7 @@ uv venv --python 3.13
 source .venv/bin/activate
 uv pip install mcp_knowledge_hub-*.whl
 knowledge-hub prepare-model --download
-knowledge-hub demo | tee demo.json
+knowledge-hub demo --fixture micro | tee demo.json
 workspace=$(python -c 'import json; print(json.load(open("demo.json"))["workspace"])')
 cd "$workspace"
 knowledge-hub start --port 18008

@@ -7,12 +7,13 @@ from http.server import BaseHTTPRequestHandler, HTTPServer
 from pathlib import Path
 from threading import Thread
 
+import pytest
 import yaml
 
 from tests.redaction import assert_redacted
 
 
-def invoke(root: Path, *args, status=0, **env):
+def run_cli(root: Path, *args, status=0, **env):
     result = subprocess.run(
         [
             sys.executable,
@@ -44,7 +45,11 @@ sys.exit(main())
         assert_redacted(result.stderr, sentinels=("sentinel",))
     assert result.returncode == status, (result.stdout, result.stderr)
     assert "socket." not in result.stderr
-    return json.loads(result.stdout)
+    return result
+
+
+def invoke(root: Path, *args, **env):
+    return json.loads(run_cli(root, *args, **env).stdout)
 
 
 def test_demo_with_no_cache_offers_offline_preparation(tmp_path: Path):
@@ -57,6 +62,110 @@ def test_demo_with_no_cache_offers_offline_preparation(tmp_path: Path):
     assert all(name in message for name in plan["required"])
     assert "prepare-model --download" in message and "copy" in message
     assert not list(tmp_path.iterdir())
+
+
+def test_demo_rejects_invalid_selections_before_checking_cache(tmp_path: Path):
+    for options, expected in (
+        (["--lang", "fr"], "--lang"),
+        (["--dataset", "other"], "--dataset"),
+        (["--fixture", "micro", "--dataset", "git"], "--fixture"),
+        (["--lang", "en", "--fixture", "micro"], "--fixture"),
+    ):
+        result = run_cli(tmp_path, "demo", *options, status=2, HOME=str(tmp_path))
+        assert (
+            "usage:" in result.stderr and expected in result.stderr.split("error:")[-1]
+        )
+        assert not result.stdout
+
+
+@pytest.mark.parametrize("lang", ["en", "zh-CN", "ja", "all"])
+@pytest.mark.parametrize("dataset", ["git", "kubernetes"])
+def test_demo_replays_localized_sources(
+    tmp_path: Path, local_model: Path, dataset: str, lang: str
+):
+    if dataset == "git":
+        pages, page = 59, "git-diff.md"
+        expected = {
+            "en": ("Show only staged", "git diff --staged"),
+            "zh-CN": ("仅显示已暂存", "git diff --staged"),
+            "ja": (
+                "ステージ済み (追加済みだが未コミット) の変更のみを表示する",
+                "git diff --staged",
+            ),
+        }
+    else:
+        pages, page = 20, "controllers/statefulset.md"
+        expected = {
+            "en": (
+                "Stable, unique network identifiers.",
+                "Stable, persistent storage.",
+                "across Pod (re)scheduling",
+            ),
+            "zh-CN": (
+                "稳定的、唯一的网络标识符。",
+                "稳定的、持久的存储。",
+                "Pod 调度或重调度",
+            ),
+            "ja": (
+                "安定した一意のネットワーク識別子",
+                "安定した永続ストレージ",
+                "または再スケジュール",
+            ),
+        }
+    profile = tmp_path / "config.yaml"
+    profile.write_bytes(local_model.read_bytes())
+    environment = dict(
+        XDG_DATA_HOME=str(tmp_path), MKH__PROFILE="cloud", MKH__WORKSPACE=str(tmp_path)
+    )
+    runs = []
+    if dataset == "git" and lang == "en":
+        runs.append(invoke(tmp_path, "demo", **environment))
+    runs.append(
+        invoke(tmp_path, "demo", "--dataset", dataset, "--lang", lang, **environment)
+    )
+    assert len({run["workspace"] for run in runs}) == len(runs)
+    assert profile.read_bytes() == local_model.read_bytes()
+    languages = set(expected) if lang == "all" else {lang}
+    for run in runs:
+        assert run["ingest"]["status"] == "published"
+        assert run["ingest"]["loaded"] == pages * len(languages)
+        workspace = Path(run["workspace"])
+        assert workspace.is_relative_to(tmp_path)
+        assert len({answer["query"] for answer in run["answers"]}) == len(languages)
+        assert {answer["source_key"] for answer in run["answers"]} == {
+            f"{language}/{page}" for language in languages
+        }
+        for answer in run["answers"]:
+            language = answer["source_key"].split("/")[0]
+            evidence = answer["evidence"]
+            for text in expected[language]:
+                assert text in evidence["text"]
+            corpus = Path(__file__).parents[1] / "src/mcp_knowledge_hub/showcase"
+            source = (corpus / dataset / answer["source_key"]).read_text()
+            assert_replay(workspace, answer, source)
+
+
+def assert_replay(workspace: Path, answer: dict, source: str, *, first=False):
+    evidence = answer["evidence"]
+    assert evidence["text"] == "".join(
+        source[span["start"] : span["end"]] for span in evidence["source_ranges"]
+    )
+    assert invoke(workspace, "read", evidence["evidence_id"]) == evidence
+    trace = invoke(workspace, "trace", "show", answer["trace_id"])
+    assert trace["status"] == "success"
+    assert trace["trace_id"] == answer["trace_id"]
+    context = next(e["context"] for e in trace["events"] if "context" in e)
+    references = [hit["reference"] for hit in context["hits"] if "reference" in hit]
+    if first:
+        assert references[0]["evidence_id"] == evidence["evidence_id"]
+    assert {
+        "evidence_id": evidence["evidence_id"],
+        "document_version_id": evidence["document_version_id"],
+        "source_ranges": [
+            {key: value for key, value in span.items() if value is not None}
+            for span in evidence["source_ranges"]
+        ],
+    } in references
 
 
 def test_offline_micro_demo_replays_both_sources_and_preserves_user_collection(
@@ -97,18 +206,7 @@ def test_offline_micro_demo_replays_both_sources_and_preserves_user_collection(
             evidence = answer["evidence"]
             source = (corpus / name).read_text()
             assert expected in evidence["text"]
-            assert evidence["text"] == "".join(
-                source[span["start"] : span["end"]]
-                for span in evidence["source_ranges"]
-            )
-            assert invoke(workspace, "read", evidence["evidence_id"]) == evidence
-            trace = invoke(workspace, "trace", "show", answer["trace_id"])
-            assert trace["status"] == "success"
-            assert trace["trace_id"] == answer["trace_id"]
-            context = next(e["context"] for e in trace["events"] if "context" in e)
-            reference = context["hits"][0]["reference"]
-            assert reference["evidence_id"] == evidence["evidence_id"]
-            assert reference["document_version_id"] == evidence["document_version_id"]
+            assert_replay(workspace, answer, source, first=True)
         after = invoke(tmp_path, *search)
         assert before["context"] == after["context"]
         assert before["snapshot_id"] == after["snapshot_id"]
