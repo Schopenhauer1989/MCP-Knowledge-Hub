@@ -1,3 +1,4 @@
+import { SearchFeedback } from "./Feedback"
 import { useDisplay } from "./display"
 import "./traces.css"
 import { Form } from "./Form"
@@ -227,6 +228,7 @@ export function Playground() {
           )}
         </section>
       )}
+      {result && "context" in result && <SearchFeedback id={result.trace_id} results={result.context} />}
     </>
   )
 }

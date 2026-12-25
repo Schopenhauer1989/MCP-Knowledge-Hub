@@ -1,6 +1,6 @@
 import { useDisplay } from "./display"
-import { useState } from "react"
-import { useResource, type Schema } from "./resource"
+import { useState, useEffect, type ReactNode } from "react"
+import { useResource, type Schema, type RequestError } from "./resource"
 
 type Reference = Schema["EvidenceReference"]
 
@@ -22,10 +22,29 @@ function matches(item: Schema["ContextItem"], reference: Reference) {
   )
 }
 
-export function Evidence({ reference }: { reference: Reference }) {
+export type SourceAccess = { onUnavailable: (reason: RequestError) => void }
+
+export function useSource<T>(path: string, onUnavailable?: SourceAccess["onUnavailable"]) {
+  const resource = useResource<T>(path)
+  const { error } = resource
+  useEffect(() => {
+    if (error && (error.status === 403 || error.status === 404)) onUnavailable?.(error)
+  }, [error, onUnavailable])
+  return resource
+}
+
+export function Evidence({
+  reference,
+  children,
+  onUnavailable,
+}: Partial<SourceAccess> & {
+  reference: Reference
+  children?: (item: Schema["ContextItem"]) => ReactNode
+}) {
   const { t, describe } = useDisplay()
-  const { data, error, retry } = useResource<Schema["ContextItem"]>(
+  const { data, error, retry } = useSource<Schema["ContextItem"]>(
     "/evidence/" + encodeURIComponent(reference.evidence_id),
+    onUnavailable,
   )
   return (
     <div className="trace-read">
@@ -45,7 +64,7 @@ export function Evidence({ reference }: { reference: Reference }) {
               [{r.start}, {r.end})
             </code>
           ))}
-          <blockquote>{data.text}</blockquote>
+          {children ? children(data) : <blockquote>{data.text}</blockquote>}
         </>
       ) : (
         <p role="status">{t("common.loading")}</p>
