@@ -4,7 +4,7 @@ from hashlib import sha256
 from pathlib import Path
 
 from mcp_knowledge_hub.application.retrieval import read_evidence
-from mcp_knowledge_hub.bootstrap import Registry, resolve_config
+from mcp_knowledge_hub.bootstrap import Registry
 from mcp_knowledge_hub.contracts import QueryResult
 from mcp_knowledge_hub.plugins.loaders import Loader
 
@@ -72,7 +72,7 @@ def test_kubernetes_pages_keep_visible_content_and_localized_sections():
     )
 
 
-def test_kubernetes_ingest_reads_localized_commands_and_tables(tmp_path):
+def test_kubernetes_ingest_reads_localized_commands_and_tables(tmp_path, corpus_config):
     source = tmp_path / "workloads"
     samples = {
         "ja/controllers/deployment.md": (
@@ -95,17 +95,7 @@ def test_kubernetes_ingest_reads_localized_commands_and_tables(tmp_path):
         (source / path).parent.mkdir(parents=True, exist_ok=True)
         shutil.copyfile(CORPUS / path, source / path)
     loader = Loader(collection_id="demo", source_root=source)
-    config = resolve_config(
-        ROOT / "examples/config/test.yaml",
-        environ={},
-        cli={
-            "profile": "local",
-            "retrieval": {
-                "routes": [{"provider": "bm25", "top_k": 30, "timeout_ms": 3000}]
-            },
-        },
-    )
-    with Registry(config) as registry, registry.workspace() as workspace:
+    with Registry(corpus_config) as registry, registry.workspace() as workspace:
         report = registry.ingest(workspace, source, "demo")
         assert report.status == "published"
         assert report.loaded == len(samples)

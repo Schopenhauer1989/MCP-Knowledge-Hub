@@ -28,6 +28,22 @@ def embedding_profile(request: pytest.FixtureRequest) -> Path:
 
 
 @pytest.fixture
+def corpus_config():
+    from mcp_knowledge_hub.bootstrap import resolve_config
+
+    return resolve_config(
+        PROFILES / "test.yaml",
+        environ={},
+        cli={
+            "profile": "local",
+            "retrieval": {
+                "routes": [{"provider": "bm25", "top_k": 30, "timeout_ms": 3000}]
+            },
+        },
+    )
+
+
+@pytest.fixture
 def stub_cross_encoder(monkeypatch):
     from contextlib import nullcontext
 

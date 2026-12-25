@@ -6,7 +6,7 @@ from pathlib import Path
 import pytest
 
 from mcp_knowledge_hub.application.retrieval import read_evidence
-from mcp_knowledge_hub.bootstrap import Registry, resolve_config
+from mcp_knowledge_hub.bootstrap import Registry
 from mcp_knowledge_hub.contracts import QueryResult
 
 CORPUS = Path(__file__).parents[1] / "src/mcp_knowledge_hub/showcase/git"
@@ -70,23 +70,13 @@ STAGED = {
 
 @pytest.mark.parametrize("language", [*STAGED, "all"])
 def test_git_pages_publish_and_return_the_requested_language(
-    tmp_path: Path, language: str
+    tmp_path: Path, language: str, corpus_config
 ):
     languages = list(STAGED) if language == "all" else [language]
     source = tmp_path / "git"
     for lang in languages:
         shutil.copytree(CORPUS / lang, source / lang)
-    config = resolve_config(
-        Path(__file__).parents[1] / "examples/config/test.yaml",
-        environ={},
-        cli={
-            "profile": "local",
-            "retrieval": {
-                "routes": [{"provider": "bm25", "top_k": 30, "timeout_ms": 1000}]
-            },
-        },
-    )
-    with Registry(config) as registry, registry.workspace() as workspace:
+    with Registry(corpus_config) as registry, registry.workspace() as workspace:
         report = registry.ingest(workspace, source)
         assert report.status == "published"
         assert report.loaded == 59 * len(languages)
