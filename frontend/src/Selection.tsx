@@ -22,7 +22,8 @@ export function SnapshotBrowser({
         <select value={id} onChange={(e) => select(e.target.value)}>
           {scope.documents.map((d) => (
             <option key={d.document_id} value={d.document_id}>
-              {d.title} · {d.source_key} · {d.document_id}
+              {d.title && d.title !== d.source_key && d.title + " · "}
+              {d.source_key} · {d.document_id}
             </option>
           ))}
         </select>

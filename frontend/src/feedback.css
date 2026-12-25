@@ -72,3 +72,13 @@ main > .feedback {
   font: 13px/1.5 monospace;
   color: var(--accent);
 }
+
+@media (max-width: 960px) {
+  .diagnosis .rank-table th:first-child {
+    position: sticky;
+    left: 0;
+    min-width: 110px;
+    background: #f5f7fb;
+    box-shadow: 1px 0 var(--line);
+  }
+}

@@ -36,6 +36,10 @@ function Records({ search, onUnavailable }: { search?: Search } & SourceAccess) 
   )
   return (
     <>
+      <p>
+        {search && t("feedback.privacy") + " "}
+        {t("feedback.scope")}
+      </p>
       {search && <Editor {...search} refresh={records.retry} onUnavailable={onUnavailable} />}
       <Notice resource={records} />
       {!records.error && records.data?.length === 0 && <p>{t("feedback.empty")}</p>}
@@ -198,9 +202,6 @@ function Editor({ id, results, refresh, onUnavailable }: Search & { refresh: () 
   }
   return (
     <>
-      <p>
-        {t("feedback.privacy")} {t("feedback.scope")}
-      </p>
       <Notice resource={scope} />
       {scope.data && !scope.error && (
         <fieldset disabled={busy}>

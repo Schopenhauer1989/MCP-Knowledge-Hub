@@ -33,9 +33,9 @@ export function Diagnosis({ record }: { record: Schema["Feedback"] }) {
       <Notice resource={report} />
       {data && !report.error && (
         <>
-          <p>
-            {describe("status", data.status)} · {t("feedback.scope")}
-          </p>
+          <h4>
+            {t("feedback.diagnosis")} · {describe("status", data.status)}
+          </h4>
           {!data.source_readable && <p className="warning">{t("feedback.limited")}</p>}
           {!data.segments.length && (
             <>
@@ -74,7 +74,7 @@ function Stages({ stages, threshold }: Pick<Schema["Diagnosis"], "stages" | "thr
     return value > 0 && value < 1 && (rounded === percent(0) || rounded === percent(1)) ? rawPercent(value) : rounded
   }
   return (
-    <div className="rank-table">
+    <div className="rank-table" tabIndex={0}>
       <table>
         <thead>
           <tr>
