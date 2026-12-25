@@ -149,6 +149,12 @@ def test_cli_requires_explicit_confirmation_and_keeps_sensitive_input_local(tmp_
     assert cli(tmp_path, "candidate", "list") == []
     saved = invoke(request, "--confirm", token)
     assert cli(tmp_path, "candidate", "list") == [saved]
+    (tmp_path / "pending.jsonl").write_text(json.dumps(saved) + "\n")
+    report = cli(
+        tmp_path, "evaluate", "--dataset", "pending.jsonl", "--collection", "demo"
+    )
+    assert report["total"] == 1 and not report["cases"]
+    assert_redacted(report, sentinels=secrets)
     assert cli(tmp_path, "feedback", "delete", record["feedback_id"], code=1) == {
         "code": "FEEDBACK_ALREADY_LINKED"
     }

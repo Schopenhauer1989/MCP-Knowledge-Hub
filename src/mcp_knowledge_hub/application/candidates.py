@@ -10,8 +10,38 @@ from ..contracts.candidates import (
     FeedbackSource,
     ReviewCandidate,
 )
+from ..contracts.feedback import Feedback
 from ..infrastructure.workspace import Workspace
 from .feedback import FeedbackConflict, FeedbackMissing
+
+
+def draft_from_feedback(record: Feedback, consent: EvaluationConsent):
+    source = FeedbackSource(
+        feedback_id=record.feedback_id,
+        trace_id=record.trace_id,
+        snapshot_id=record.snapshot_id,
+        evidence_id=record.evidence_id,
+        entry=consent.entry,
+    )
+    return CandidateDraft(
+        collection=record.collection,
+        query=consent.query,
+        filters=consent.filters,
+        ranges=record.ranges,
+        answerable=record.kind != "no_answer" if record.kind != "irrelevant" else None,
+        sources=(source,),
+    )
+
+
+def make_candidate(draft: CandidateDraft):
+    incomplete = (
+        draft.query is None or draft.filters is None or draft.answerable is None
+    )
+    return ReviewCandidate(
+        status="needs_info" if incomplete else "pending",
+        candidate_id=uuid4().hex,
+        **draft.model_dump(exclude_none=True),
+    )
 
 
 @dataclass(frozen=True)
@@ -32,21 +62,7 @@ class Candidates:
                 raise FeedbackMissing
             if not self.authorized(record.collection):
                 raise PermissionError
-            source = FeedbackSource(
-                feedback_id=record.feedback_id,
-                trace_id=record.trace_id,
-                snapshot_id=record.snapshot_id,
-                evidence_id=record.evidence_id,
-                entry=consent.entry,
-            )
-            draft = CandidateDraft(
-                collection=record.collection,
-                query=consent.query,
-                filters=consent.filters,
-                ranges=record.ranges,
-                answerable=bool(record.ranges) if record.kind != "irrelevant" else None,
-                sources=(source,),
-            )
+            draft = draft_from_feedback(record, consent)
             token = sha256(
                 draft.model_dump_json(exclude_none=True).encode()
             ).hexdigest()
@@ -54,25 +70,14 @@ class Candidates:
                 return CandidatePreview(draft=draft, confirmation=token)
             if consent.confirm != token:
                 raise FeedbackConflict("PREVIEW_CHANGED")
-            existing = store.linked_candidate(feedback_id)
-            if existing is None:
-                incomplete = (
-                    draft.query is None
-                    or draft.filters is None
-                    or draft.answerable is None
-                )
-                candidate = ReviewCandidate(
-                    status="needs_info" if incomplete else "pending",
-                    candidate_id=uuid4().hex,
-                    **draft.model_dump(exclude_none=True),
-                )
+            candidate = store.linked_candidate(feedback_id)
+            if candidate is None:
+                candidate = make_candidate(draft)
                 store.add_candidate(candidate)
             elif (
-                existing.model_dump(exclude={"candidate_id", "status"})
-                == draft.model_dump()
+                candidate.model_dump(include=set(CandidateDraft.model_fields))
+                != draft.model_dump()
             ):
-                candidate = existing
-            else:
                 raise FeedbackConflict("FEEDBACK_ALREADY_LINKED")
             if not self.authorized(record.collection):
                 raise PermissionError
