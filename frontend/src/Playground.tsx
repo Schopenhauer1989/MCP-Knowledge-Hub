@@ -5,14 +5,7 @@ import { Form } from "./Form"
 import { useState, type SubmitEvent } from "react"
 import { Search } from "lucide-react"
 import { RequestError, RequestMessage, useApi, Notice, useResource, type Schema } from "./resource"
-
-const filters = {
-  source_key: "playground.sourceKey",
-  source_id: "playground.sourceId",
-  document_id: "playground.documentId",
-  document_version_id: "playground.versionId",
-  chunk_id: "common.chunkId",
-} satisfies Record<keyof Schema["SearchFilters"], string>
+import { Filters, readFilters } from "./QuestionFields"
 
 function Hits({ result }: { result: Schema["QueryResult"] }) {
   const { t, label, describe, number } = useDisplay()
@@ -96,6 +89,7 @@ export function Playground() {
       : t("playground.runSearch")
   const [result, setResult] = useState<Schema["QueryResult"] | Schema["Answer"] | Schema["RequestFailure"]>()
 
+  const [input, setInput] = useState<Schema["SearchRequest"]>()
   const [updated, setUpdated] = useState<Date>()
   const [error, setError] = useState<RequestError>()
   function clearResult() {
@@ -114,11 +108,7 @@ export function Playground() {
     const value = (name: string) => String(form.get(name) ?? "")
     const options = {
       collection: value("collection"),
-      filters: Object.fromEntries(
-        Object.keys(filters)
-          .filter(value)
-          .map((key) => [key, value(key)]),
-      ),
+      filters: readFilters(form),
     }
     const request: Schema["SearchRequest"] | Schema["Ask"] = asking
       ? { ...options, question: value("query"), policy: "partial" }
@@ -131,6 +121,7 @@ export function Playground() {
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify(request),
       })
+      setInput("query" in request ? request : undefined)
       setResult(await response.json())
       setUpdated(new Date())
     } catch (reason) {
@@ -183,17 +174,7 @@ export function Playground() {
                 </>
               )}
             </div>
-            <details>
-              <summary>{t("playground.filters")}</summary>
-              <div className="query-options">
-                {Object.entries(filters).map(([key, label]) => (
-                  <label key={key}>
-                    {t(label)}
-                    <input name={key} />
-                  </label>
-                ))}
-              </div>
-            </details>
+            <Filters />
           </fieldset>
           <div className="row">
             <span>{features.data && !features.data.agent && t("playground.disabled")}</span>
@@ -228,7 +209,9 @@ export function Playground() {
           )}
         </section>
       )}
-      {result && "context" in result && <SearchFeedback id={result.trace_id} results={result.context} />}
+      {result && "context" in result && (
+        <SearchFeedback key={result.trace_id} input={input} id={result.trace_id} results={result.context} />
+      )}
     </>
   )
 }
