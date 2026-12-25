@@ -11,6 +11,7 @@ import yaml
 from ..application.catalog import Catalog
 from ..application.retrieval import read_evidence
 from ..bootstrap import Registry, resolve_config
+from ..bootstrap.showcase import stage_evaluation
 from ..contracts import ContractError
 from ..infrastructure.model_files import BGE_FILES
 
@@ -110,10 +111,14 @@ def demo(showcase: Showcase | None) -> int:
     config_file = workspace / "config.yaml"
     config_file.write_text(yaml.safe_dump(profile))
     config = resolve_config(config_file, environ={})
+    details = {}
     if showcase is None:
         corpus, examples = samples / "corpus", MICRO
     else:
         corpus, examples = showcase.stage(workspace)
+        details["evaluation"] = stage_evaluation(
+            workspace, showcase.dataset, showcase.lang
+        )
     with Registry(config) as registry, registry.workspace() as store:
         ingest = registry.ingest(store, corpus, "demo")
         answers = []
@@ -165,6 +170,7 @@ def demo(showcase: Showcase | None) -> int:
                 "workspace": str(workspace),
                 "ingest": ingest.model_dump(mode="json"),
                 "answers": answers,
+                **details,
             },
             ensure_ascii=False,
         )

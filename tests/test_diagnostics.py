@@ -3,6 +3,7 @@ import os
 import socket
 import subprocess
 import sys
+from collections import Counter
 from http.server import BaseHTTPRequestHandler, HTTPServer
 from pathlib import Path
 from threading import Thread
@@ -131,6 +132,29 @@ def test_demo_replays_localized_sources(
         assert run["ingest"]["loaded"] == pages * len(languages)
         workspace = Path(run["workspace"])
         assert workspace.is_relative_to(tmp_path)
+        entry = run["evaluation"]
+        assert entry["command"] == "knowledge-hub evaluate --showcase tuning"
+        assert entry["dataset"] == dataset and entry["lang"] == lang
+        questions, manifest = Path(entry["questions"]), Path(entry["manifest"])
+        assert questions.parent == manifest.parent == workspace
+        rows = [json.loads(line) for line in questions.read_text().splitlines()]
+        assert len(rows) == len({row["id"] for row in rows}) == 90
+        tags = [dict(t.split(":", 1) for t in row["tags"]) for row in rows]
+        assert {t["dataset"] for t in tags} == {dataset}
+        assert Counter((t["lang"], t["split"], t["type"]) for t in tags) == {
+            (language, split, kind): quota
+            for language in expected
+            for split, quota in (("tuning", 4), ("acceptance", 2))
+            for kind in ("exact", "natural", "contrast", "multi", "unanswerable")
+        }
+        assert len({(t["topic"], t["split"]) for t in tags}) == len(
+            {t["topic"] for t in tags}
+        )
+        aliases = json.loads(manifest.read_text())
+        assert set(aliases) == {
+            span["document_version_id"] for row in rows for span in row["evidence"]
+        }
+        assert all(key == value["relative_path"] for key, value in aliases.items())
         assert len({answer["query"] for answer in run["answers"]}) == len(languages)
         assert {answer["source_key"] for answer in run["answers"]} == {
             f"{language}/{page}" for language in languages
