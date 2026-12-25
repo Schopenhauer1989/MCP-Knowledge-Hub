@@ -217,6 +217,111 @@ knowledge-hub read EVIDENCE_ID
 
 实测环境为 Wheel 0.1.0，WSL2 上的 Ubuntu 22.04，i7-14650HX，工作区位于内存盘，Python 3.13.14，Chroma 1.5.9，Xenova/bge-small-zh-v1.5 修订 `75c43b069aac4d136ba6bc1122f995fedcfd2781`。向量和 BM25 各取前 30，融合取 20，上下文最多 5 组。无查询缓存、无预热、并发 1。20 次请求的 P99 就是最大值。排名和耗时会波动，小样本不足以证明普遍收益。
 
+## 把漏查变成可复测的问题
+
+在上面任一对照实验的工作区执行 `knowledge-hub diagnose trial.json`，找出未完整命中的问题。在 Kubernetes 工作区加 `--case-id updates-07-zh-CN` 查看回滚说明，与 `knowledge-hub diagnose base.json --case-id updates-07-zh-CN` 对照。即使排名相同，也要核实可见区间。
+
+用简体中文 Git Demo 的调优题 `history-08-zh-CN` 试一次。**准备写发布说明，怎样列出已经合并到 HEAD 的本地分支，并统计从标签 v2.0 到 HEAD 新增了多少次提交？** 将 Top-K 设为 1，只保留一条结果。核对 `git-for-each-ref.md`（A）中的 `git for-each-ref --merged HEAD refs/heads/` 和 `git-rev-list.md`（B）中的 `git rev-list {{标签名}}..HEAD --count`。下文假设漏掉 A，若排名不同，请按实际遗漏标记。
+
+任选一条路径。两端共享本地工作区，在同一目录使用 CLI 前先停止服务。全程无需生成模型或 Agent。**保存反馈时不保存问句。** 如果只想查清这次漏查，到查看诊断即可。
+
+### Dashboard
+
+1. 在「检索实验室」选 `demo`，输入上面的问题，设置 Top-K 为 1，执行检索。打开「检索反馈」并选择「遗漏原文」。从搜索快照中选择 A，只选中命令，点击「添加选段」「保存反馈」，再点「查看诊断」。
+2. 要复测，选择「用于评估」「预览授权内容」。核对问句、筛选条件和区间，再点「授权保存并提交审核」。也可从「追踪记录」的「已保存的反馈」手动补录历史问题。筛选条件不明时勾选「不记得原始筛选条件」。
+3. 打开「评估」的「审核题目」，选择候选题。点「编辑题目」，补选 B 中必需的命令，再点「提交审核」。逐段阅读并勾选「已核实此选段」，确认两段足以回答问题后再点「通过」。
+4. 打开「个人调优集」，在 `demo` 下选中该题，Top-K 设为 1，点「运行调优集评估」。在「运行诊断」按失败阶段筛选并点开题号，对照新轨迹中 A 和 B 的覆盖率。若需另存副本，先点「预览导出」，确认后点「下载 JSONL」。
+
+### CLI
+
+在 Git Demo 目录中激活 CLI 所在环境，用检索返回的 `trace_id` 替换 `TRACE`。
+
+```bash
+query='准备写发布说明，怎样列出已经合并到 HEAD 的本地分支，并统计从标签 v2.0 到 HEAD 新增了多少次提交？'
+MKH__RETRIEVAL__CONTEXT__TOP_K=1 knowledge-hub search "$query" --collection demo
+knowledge-hub trace documents TRACE
+```
+
+分别用两篇文档的 `document_id`、`document_version_id` 替换 `DOC_A VER_A`、`DOC_B VER_B`。区间按 Unicode 码点从 0 计数，左闭右开。先核实两条命令再标记。用返回的 `feedback_id` 替换 `MARK`。
+
+```bash
+knowledge-hub trace select TRACE --range DOC_A VER_A 249 291 --range DOC_B VER_B 370 404
+knowledge-hub feedback missing TRACE --range DOC_A VER_A 249 291
+knowledge-hub feedback list --trace-id TRACE
+knowledge-hub feedback diagnose MARK
+```
+
+先预览将要保存的公开问题。此处 `{}` 表示无筛选，条件未知时省略 `filters`。
+
+```bash
+printf -v draft '{"query":"%s","filters":{}}' "$query"
+knowledge-hub candidate from-feedback MARK <<< "$draft"
+```
+
+同意保存后，用预览的 `confirmation` 替换 `TOKEN`，再用返回的 `candidate_id` 替换 `ID`。标记只涉及 A，审核前还需给题目补上 B，保留两段的原版本。
+
+```bash
+knowledge-hub candidate from-feedback MARK --confirm TOKEN <<< "$draft"
+knowledge-hub candidate show ID
+knowledge-hub candidate review ID <<JSON
+{"revision":1,"action":"edit","query":"$query","filters":{},"answerable":true,
+ "ranges":[{"document_id":"DOC_A","document_version_id":"VER_A","start":249,"end":291},
+           {"document_id":"DOC_B","document_version_id":"VER_B","start":370,"end":404}]}
+JSON
+knowledge-hub candidate show ID
+```
+
+按顺序核对 `originals`，检查 `candidate.revision` 后再通过。以下假设新题只改过一次。确认它出现在 `usable` 中。
+
+```bash
+knowledge-hub candidate review ID <<'JSON'
+{"revision":2,"action":"approve","originals":["git for-each-ref --merged HEAD refs/heads/","git rev-list {{标签名}}..HEAD --count"]}
+JSON
+knowledge-hub candidate tuning-set --collection demo
+MKH__RETRIEVAL__CONTEXT__TOP_K=1 knowledge-hub evaluate --personal --collection demo --case-id ID > personal.json
+knowledge-hub diagnose personal.json
+knowledge-hub diagnose personal.json --case-id ID
+```
+
+预计有一道正例未完整命中。汇总综合各路召回，每题只计入最早可确定的失败阶段。核对 `counts`、`incomplete`、`n_valid` 和各段原文。一条结果不相关不能证明库中无答案。记录缺失会限制诊断。阶段提示仅供排查，不能断定根因，也不会自动改配置。
+
+### 管理本地留存和外发
+
+- 反馈留在本地直到删除，Trace 过期后复盘受限。证据变版可能使已通过的题目失效。检索范围内的资料发生变化后需重审无答案题。
+- 用 `knowledge-hub candidate export tuning.jsonl --collection demo --case-id ID` 预览包含问句、筛选条件和证据位置的个人副本。决定保存时，在原命令后加 `--confirm TOKEN`，使用本次预览的确认值。请保护终端历史、报告和下载文件，自行删除副本。
+- 删除已转题的反馈前，先在审核页点「撤回来源授权」，或对本例的单来源题运行 `knowledge-hub candidate withdraw ID ID`。查看影响后再点「确认撤回」，或在原命令后加本次的 `--confirm TOKEN`。本例将删除该题，合并题可能重新待审。原标记需另点「删除反馈」或运行 `knowledge-hub feedback delete MARK`。
+
+### 可选的模型出题
+
+若同一回环环境下的 Ollama 已缓存模型，在 `config.yaml` 中按下例更新对应的键，保留 `active` 和 `providers` 中原有的嵌入模型和向量库设置。按实际模型填写标签、版本、上下文长度及支持的能力。重启服务后界面才会使用新配置。
+
+```yaml
+features: {generation: true, agent: false}
+active: {llm: questions}
+models:
+  local: {name: "MODEL_TAG", revision: "REVISION"}
+providers:
+  llm:
+    questions:
+      provider: ollama
+      model_ref: local
+      endpoint: http://127.0.0.1:11434/v1
+      capabilities: {structured_output: true}
+      context_tokens: 4096
+question_generation: {output_tokens: 512}
+```
+
+在「评估」的「模型出题」中选择一小段公开资料、问题语言、题型和题数，再点「预览出题计划」。也可在 CLI 预览用 A 出一道关键词题。
+
+```bash
+knowledge-hub candidate generate <<'JSON'
+{"collection":"demo","selections":[{"document_id":"DOC_A","document_version_id":"VER_A","span":{"start":249,"end":291}}],
+ "language":"zh-CN","kind":"keyword","count":1}
+JSON
+```
+
+每次核对模型、端点、选段、批次和待发送的消息后再点「确认出题」，或向 `knowledge-hub candidate generate --confirm TOKEN` 提供相同输入。远程模型还需另行授权外发（CLI 加 `--allow-remote`），可能产生费用。已发送的资料无法收回。到「审核题目」或用 `knowledge-hub candidate list` 和 `knowledge-hub candidate show ID` 查看新候选题，核实原文后再通过。
+
 ## 建立个人库
 
 完成快速上手后，另开 Bash 回到仓库根目录，在新目录中创建一份 UTF-8 笔记。若 `~/my-hub` 已存在，请停下，统一改用新目录名。[本地配置](examples/config/local.yaml)将 Chroma 索引保存在配置目录下的 `data/local` 工作区中，与原始资料目录 `notes` 分开。`init` 的内存索引只在当前进程有效。

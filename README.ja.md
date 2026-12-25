@@ -217,6 +217,111 @@ knowledge-hub read EVIDENCE_ID
 
 Wheel 0.1.0、WSL2 上の Ubuntu 22.04、i7-14650HX、RAM ディスク上の作業領域、Python 3.13.14、Chroma 1.5.9、Xenova/bge-small-zh-v1.5 リビジョン `75c43b069aac4d136ba6bc1122f995fedcfd2781` を使用しました。ベクトル検索と BM25 は各 30 件、統合後は 20 件、コンテキストは 5 グループまでです。クエリキャッシュとウォームアップなし、同時実行数 1。20 件の P99 は最大値です。順位や時間は変動するため、少数の質問から普遍的な効果は判断できません。
 
+## 検索漏れを再テストする
+
+上の比較実験のワークスペースで `knowledge-hub diagnose trial.json` を実行し、完全にヒットしなかった設問を確認します。Kubernetes では `--case-id selection-05-ja` を追加してノード選択の説明を開き、`knowledge-hub diagnose base.json --case-id selection-05-ja` と比べます。順位が同じ場合も、表示された範囲を確かめます。
+
+日本語の Git デモで調整用の設問 `history-08-ja` を試します。**リリースノートを書くため、HEAD にマージ済みのローカルブランチを一覧表示し、タグ v2.0 から HEAD までのコミット数を数えるには？** Top-K を 1 にして、結果を 1 件に絞ります。`git-for-each-ref.md`（A）の `git for-each-ref --merged HEAD refs/heads/` と `git-rev-list.md`（B）の `git rev-list {{タグ名}}..HEAD --count` を探します。以下では A が見つからなかった場合を扱います。順位が異なるときは、実際に漏れた箇所を記録してください。
+
+画面と CLI のどちらでも進められます。同じローカルワークスペースを使うため、CLI を使う前にサーバーを停止します。生成モデルも Agent も不要です。**フィードバックの保存時に検索文は保存されません。** 今回の検索結果を調べるだけなら、診断までで十分です。
+
+### ダッシュボード
+
+1. 「プレイグラウンド」で `demo` を選び、上の質問を入力し、Top-K を 1 にして検索します。「検索フィードバック」で「見落とした原文」を選びます。検索時の文書 A でコマンドだけを選択し、「選択範囲を追加」「フィードバックを保存」「診断を表示」の順に進みます。
+2. 再テストするには「評価に使用」から「許可内容を確認」を開きます。質問、絞り込み条件、範囲を確認し、「保存を許可して審査へ」を選びます。「トレース」の「保存済みのフィードバック」から過去の質問を手入力することもできます。条件が不明なら「元の絞り込み条件は不明」を選びます。
+3. 「評価」の「質問の審査」で候補を選びます。「質問を編集」で B のコマンドも根拠に追加し、「審査に提出」を押します。原文を読み、それぞれ「この箇所を確認済み」にチェックを入れます。両方の根拠で質問に答えられることを確かめてから「承認」を押します。
+4. 「個人用チューニングセット」で `demo` のこの設問を選び、Top-K を 1 にして「チューニングセットを評価」を押します。「実行診断」で失敗したステージに絞り込み、設問 ID を開いて新しいトレースで A と B のカバー率を比べます。別途保存するには「エクスポート内容を確認」から「JSONL をダウンロード」を選びます。
+
+### CLI
+
+CLI の仮想環境を有効にして Git デモのディレクトリで実行します。`TRACE` は検索結果の `trace_id` に置き換えます。
+
+```bash
+query='リリースノートを書くため、HEAD にマージ済みのローカルブランチを一覧表示し、タグ v2.0 から HEAD までのコミット数を数えるには？'
+MKH__RETRIEVAL__CONTEXT__TOP_K=1 knowledge-hub search "$query" --collection demo
+knowledge-hub trace documents TRACE
+```
+
+`DOC_A VER_A` と `DOC_B VER_B` は、それぞれの文書の `document_id` と `document_version_id` に置き換えます。範囲は Unicode コードポイントを 0 から数え、終端は含めません。コマンドを両方確認してから、漏れを記録します。`MARK` は返された `feedback_id` に置き換えます。
+
+```bash
+knowledge-hub trace select TRACE --range DOC_A VER_A 293 335 --range DOC_B VER_B 455 489
+knowledge-hub feedback missing TRACE --range DOC_A VER_A 293 335
+knowledge-hub feedback list --trace-id TRACE
+knowledge-hub feedback diagnose MARK
+```
+
+公開の質問を保存する前に内容を確認します。ここで `{}` は絞り込みなしを表します。条件が不明なら `filters` を省略します。
+
+```bash
+printf -v draft '{"query":"%s","filters":{}}' "$query"
+knowledge-hub candidate from-feedback MARK <<< "$draft"
+```
+
+保存に同意する場合だけ、`TOKEN` をプレビューの `confirmation` に置き換えます。返された `candidate_id` が `ID` です。フィードバックは A のみを対象にしているので、設問には B も追加します。両方とも元の版を使います。
+
+```bash
+knowledge-hub candidate from-feedback MARK --confirm TOKEN <<< "$draft"
+knowledge-hub candidate show ID
+knowledge-hub candidate review ID <<JSON
+{"revision":1,"action":"edit","query":"$query","filters":{},"answerable":true,
+ "ranges":[{"document_id":"DOC_A","document_version_id":"VER_A","start":293,"end":335},
+           {"document_id":"DOC_B","document_version_id":"VER_B","start":455,"end":489}]}
+JSON
+knowledge-hub candidate show ID
+```
+
+`originals` を順に照合し、`candidate.revision` を確認してから承認します。以下は新しい設問を 1 回編集した例です。`usable` に含まれることを確認します。
+
+```bash
+knowledge-hub candidate review ID <<'JSON'
+{"revision":2,"action":"approve","originals":["git for-each-ref --merged HEAD refs/heads/","git rev-list {{タグ名}}..HEAD --count"]}
+JSON
+knowledge-hub candidate tuning-set --collection demo
+MKH__RETRIEVAL__CONTEXT__TOP_K=1 knowledge-hub evaluate --personal --collection demo --case-id ID > personal.json
+knowledge-hub diagnose personal.json
+knowledge-hub diagnose personal.json --case-id ID
+```
+
+完全にヒットしなかった正例が 1 件あるはずです。すべての検索経路を考慮し、失敗を確認できた最初のステージに各設問を 1 回だけ計上します。`counts`、`incomplete`、`n_valid` と各箇所の原文を確認します。無関係な結果が 1 件あっても、コレクションに答えがないとは判断できません。記録が欠けると診断には限界があります。表示されたステージは調査の手がかりです。原因の断定や設定の自動変更は行いません。
+
+### 保存と外部送信の管理
+
+- フィードバックは削除するまでローカルに残ります。トレースの期限が切れると確認できる内容が限られます。根拠の版が変わると承認済みの設問が使えなくなることがあります。回答なしの設問は対象範囲の資料が変わったら再審査します。
+- `knowledge-hub candidate export tuning.jsonl --collection demo --case-id ID` で、質問、絞り込み条件、根拠の位置を含むコピーの内容を確認します。保存する場合は、そのプレビューの確認値を使って `--confirm TOKEN` を付けて再実行します。シェルの履歴、レポート、ダウンロードしたファイルは保護し、コピーは自分で削除してください。
+- 設問に使ったフィードバックを削除するには、審査画面で「提供元の許可を取り消す」を選びます。提供元が 1 つのこの例では `knowledge-hub candidate withdraw ID ID` でも操作できます。影響を確認してから「取り消しを確定」を押すか、今回の `--confirm TOKEN` を付けて再実行します。この設問は削除されます。統合した設問は再審査になる場合があります。元の記録は別途「フィードバックを削除」または `knowledge-hub feedback delete MARK` で削除します。
+
+### モデルによる質問の生成（任意）
+
+同じループバックで Ollama が動作し、モデルをキャッシュ済みなら、以下の例に合わせて `config.yaml` の該当項目を更新します。`active` と `providers` の埋め込みモデルとベクトルストアの設定は残してください。モデルのタグ、版、コンテキスト長、対応機能は実際の値に合わせます。画面に反映するにはサーバーを再起動します。
+
+```yaml
+features: {generation: true, agent: false}
+active: {llm: questions}
+models:
+  local: {name: "MODEL_TAG", revision: "REVISION"}
+providers:
+  llm:
+    questions:
+      provider: ollama
+      model_ref: local
+      endpoint: http://127.0.0.1:11434/v1
+      capabilities: {structured_output: true}
+      context_tokens: 4096
+question_generation: {output_tokens: 512}
+```
+
+「評価」の「質問を生成」で、短い公開の文章、質問の言語、種類、数を選び、「生成計画を確認」を押します。CLI では次のように A からキーワードの設問を 1 件生成する計画を確認できます。
+
+```bash
+knowledge-hub candidate generate <<'JSON'
+{"collection":"demo","selections":[{"document_id":"DOC_A","document_version_id":"VER_A","span":{"start":293,"end":335}}],
+ "language":"ja","kind":"keyword","count":1}
+JSON
+```
+
+毎回、モデル、接続先、選択範囲、バッチ数、送信メッセージを確認します。同意する場合だけ「生成を開始」を押すか、`knowledge-hub candidate generate --confirm TOKEN` に同じ入力を渡します。外部モデルへの送信には別途許可が必要です（CLI では `--allow-remote`）。料金が発生することがあります。送信済みの資料は取り戻せません。「質問の審査」または `knowledge-hub candidate list` と `knowledge-hub candidate show ID` で新しい候補を開き、根拠を確認してから承認します。
+
 ## 自分の文書を検索する
 
 クイックスタートの後、新しい Bash でリポジトリのルートに戻り、専用ディレクトリに UTF-8 のメモを 1 件作成します。`~/my-hub` が既にある場合はここで止め、以下のパスをすべて新しい名前に変更してください。[ローカル設定](examples/config/local.yaml)では設定ファイルと同じ階層の `data/local` が作業領域です。Chroma の索引はここに保存され、元の文書を置く `notes` と分かれています。`init` のメモリ内の索引はプロセス終了時に消えます。

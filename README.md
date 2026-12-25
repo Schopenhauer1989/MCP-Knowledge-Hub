@@ -217,6 +217,111 @@ The table shows one offline run per setting. A repeat in fresh workspaces reprod
 
 We used wheel 0.1.0, Ubuntu 22.04 on WSL2, i7-14650HX, RAM-backed workspace, Python 3.13.14, Chroma 1.5.9, Xenova/bge-small-zh-v1.5 revision `75c43b069aac4d136ba6bc1122f995fedcfd2781`. Dense and BM25 each return up to 30 chunks, fusion 20, context five groups. No query cache or warmup, concurrency one. At 20 requests P99 is the slowest request. Rankings and timing can vary. This small sample cannot establish a general gain.
 
+## Turn a miss into a regression check
+
+In either comparison workspace above, run `knowledge-hub diagnose trial.json` to find incomplete cases. Add `--case-id updates-07-en` in Kubernetes to inspect the rollback passage. Compare with `knowledge-hub diagnose base.json --case-id updates-07-en`. Check visible ranges even when ranks agree.
+
+Use the English Git Demo and the tuning question `history-08-en`. **For my release notes, how can I list local branches merged into HEAD and count commits since tag v2.0?** Set Top-K to 1 to leave room for just one result. Look for `git for-each-ref --merged HEAD refs/heads/` in `git-for-each-ref.md` (A) and `git rev-list {{tag_name}}..HEAD --count` in `git-rev-list.md` (B). The steps below assume A is missing. If your ranking differs, mark the actual omission.
+
+Choose either route. Both use the same local workspace. Stop the server before using the CLI there. No generation or Agent is needed. **Saving feedback leaves out the query.** You can stop after diagnosing the original search.
+
+### Dashboard
+
+1. In **Playground**, select `demo`, enter the question above, set Top-K to 1 and **Run search**. Open **Search feedback** → **Missing evidence**. Choose A from the search snapshot, highlight just the command, click **Add selection**, then **Save feedback** → **Diagnose**.
+2. To retest, choose **Use for evaluation** → **Preview consent**. Check the question, filters and ranges before **Save for review**. From **Traces** → **Saved feedback** you can also supply a historical question manually. Leave unknown filters marked as unknown.
+3. Under **Evaluation** → **Review questions**, select the candidate. Use **Edit question** to add the required command from B, then **Submit for review**. Read both passages, check **Verified this passage** for each and **Approve** only if they answer the question.
+4. Open **Personal tuning set**, select this question in `demo`, set Top-K to 1 and **Evaluate tuning set**. In **Run diagnosis**, filter by the reported stage and click the question ID. Compare coverage of A and B in this new Trace. To save a separate copy, use **Preview export** → **Download JSONL**.
+
+### CLI
+
+In the Git Demo directory with the CLI active, replace `TRACE` with the returned `trace_id`.
+
+```bash
+query='For my release notes, how can I list local branches merged into HEAD and count commits since tag v2.0?'
+MKH__RETRIEVAL__CONTEXT__TOP_K=1 knowledge-hub search "$query" --collection demo
+knowledge-hub trace documents TRACE
+```
+
+Use each file’s `document_id` and `document_version_id` for `DOC_A VER_A` and `DOC_B VER_B`. Verify both commands before marking. Ranges count Unicode code points from zero and exclude the end. Use the returned `feedback_id` for `MARK`.
+
+```bash
+knowledge-hub trace select TRACE --range DOC_A VER_A 365 407 --range DOC_B VER_B 638 677
+knowledge-hub feedback missing TRACE --range DOC_A VER_A 365 407
+knowledge-hub feedback list --trace-id TRACE
+knowledge-hub feedback diagnose MARK
+```
+
+Preview saving this public question. Here `{}` means no filters. Omit `filters` if unknown.
+
+```bash
+printf -v draft '{"query":"%s","filters":{}}' "$query"
+knowledge-hub candidate from-feedback MARK <<< "$draft"
+```
+
+Only if you agree, use the preview’s `confirmation` for `TOKEN`. Take `ID` from `candidate_id`. The mark covers A alone. Add B to the question, keeping both versions.
+
+```bash
+knowledge-hub candidate from-feedback MARK --confirm TOKEN <<< "$draft"
+knowledge-hub candidate show ID
+knowledge-hub candidate review ID <<JSON
+{"revision":1,"action":"edit","query":"$query","filters":{},"answerable":true,
+ "ranges":[{"document_id":"DOC_A","document_version_id":"VER_A","start":365,"end":407},
+           {"document_id":"DOC_B","document_version_id":"VER_B","start":638,"end":677}]}
+JSON
+knowledge-hub candidate show ID
+```
+
+Compare `originals` in order and check `candidate.revision` before approval. These commands assume a new question edited once. Look for it under `usable`.
+
+```bash
+knowledge-hub candidate review ID <<'JSON'
+{"revision":2,"action":"approve","originals":["git for-each-ref --merged HEAD refs/heads/","git rev-list {{tag_name}}..HEAD --count"]}
+JSON
+knowledge-hub candidate tuning-set --collection demo
+MKH__RETRIEVAL__CONTEXT__TOP_K=1 knowledge-hub evaluate --personal --collection demo --case-id ID > personal.json
+knowledge-hub diagnose personal.json
+knowledge-hub diagnose personal.json --case-id ID
+```
+
+Expect one incomplete positive case. The summary counts each once at the earliest confirmed failure across routes. Check `counts`, `incomplete`, `n_valid` and each passage. An irrelevant result alone cannot establish that the collection has no answer. Missing records limit diagnosis. A stage suggests what to inspect, without proving the cause or changing settings.
+
+### Control what you keep and send
+
+- Feedback stays local until deleted. Trace expiry limits replay. Approved questions can become unusable when evidence changes. Recheck no-answer cases when the searched scope changes.
+- `knowledge-hub candidate export tuning.jsonl --collection demo --case-id ID` previews a private copy including the question, filters and evidence locations. To create it, repeat with `--confirm TOKEN` from that preview. Protect shell history, reports and downloads. Remove copies yourself.
+- Before deleting a linked mark, choose **Withdraw source** in review or run `knowledge-hub candidate withdraw ID ID` for this single source. Check the impact before **Confirm withdrawal** or repeating with its own `--confirm TOKEN`. This deletes the question. A merged question may return to review. Separately use **Delete feedback** or `knowledge-hub feedback delete MARK`.
+
+### Optional model-generated questions
+
+For cached Ollama on the same loopback interface, update the matching keys in `config.yaml`. Keep the Demo’s existing embedding and vector store entries under `active` and `providers`. Use the actual model tag, revision, context size and supported capabilities. Restart the server for Dashboard changes.
+
+```yaml
+features: {generation: true, agent: false}
+active: {llm: questions}
+models:
+  local: {name: "MODEL_TAG", revision: "REVISION"}
+providers:
+  llm:
+    questions:
+      provider: ollama
+      model_ref: local
+      endpoint: http://127.0.0.1:11434/v1
+      capabilities: {structured_output: true}
+      context_tokens: 4096
+question_generation: {output_tokens: 512}
+```
+
+Under **Evaluation** → **Generate questions**, select a short public passage, language, question type and count. Choose **Preview generation**, or preview one keyword question from A in the CLI.
+
+```bash
+knowledge-hub candidate generate <<'JSON'
+{"collection":"demo","selections":[{"document_id":"DOC_A","document_version_id":"VER_A","span":{"start":365,"end":407}}],
+ "language":"en","kind":"keyword","count":1}
+JSON
+```
+
+Check the model, endpoint, selections, batch count and outgoing messages each time. Only then choose **Start generation** or repeat the same input with `knowledge-hub candidate generate --confirm TOKEN`. Remote models require separate permission to send data (CLI `--allow-remote`) and may cost money. You cannot recall sent material. Inspect new candidates via **Review questions** or `knowledge-hub candidate list` and `knowledge-hub candidate show ID`. Verify evidence before approval.
+
 ## Your own library
 
 Use the source checkout after Quick Start. In a fresh Bash at the repository root, create a new directory for a single UTF-8 note. If `~/my-hub` already exists, stop and choose a new name throughout. The [local configuration](examples/config/local.yaml) keeps the Chroma index in `data/local` under the configuration directory. Keep that workspace separate from the source folder `notes`. The in-memory index from `init` lasts only one process.
