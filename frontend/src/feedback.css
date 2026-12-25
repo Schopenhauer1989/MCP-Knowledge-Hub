@@ -1,0 +1,64 @@
+main > .feedback {
+  margin-block: var(--gap);
+}
+.feedback > button:first-child {
+  color: var(--accent);
+  font-weight: 600;
+}
+.feedback fieldset {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 12px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  padding: 16px;
+  margin: 14px 0;
+  min-width: 0;
+}
+.feedback fieldset button {
+  justify-self: start;
+}
+.feedback fieldset select {
+  display: block;
+  margin-top: 6px;
+  width: 100%;
+}
+.feedback textarea {
+  resize: vertical;
+  line-height: 1.7;
+}
+.feedback article {
+  padding-top: 16px;
+  margin-top: 16px;
+  border-top: 1px solid var(--line);
+}
+.feedback h3 {
+  margin: 0;
+  color: inherit;
+  font-size: 16px;
+}
+.feedback blockquote {
+  white-space: pre-wrap;
+  margin: 8px 0;
+  padding: 12px;
+  background: #f4f9fb;
+  border-left: 3px solid #30a395;
+}
+.diagnosis .warning {
+  color: #a13928;
+}
+.diagnosis .rank-table tbody tr {
+  cursor: default;
+}
+.diagnosis .rank-table :is(th, td) {
+  white-space: normal;
+  min-width: 100px;
+  vertical-align: top;
+}
+.diagnosis .rank-table :is(th, td:nth-child(4), td:nth-child(5)) {
+  min-width: 165px;
+}
+.diagnosis summary {
+  font: 13px/1.5 monospace;
+  color: var(--accent);
+}

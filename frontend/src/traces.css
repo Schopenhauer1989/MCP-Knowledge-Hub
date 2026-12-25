@@ -215,3 +215,12 @@
     grid-template-columns: 1fr;
   }
 }
+.trace-lookup {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 12px;
+}
+.trace-lookup input {
+  width: 36ch;
+}

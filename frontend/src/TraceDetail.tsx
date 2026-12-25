@@ -1,3 +1,4 @@
+import { SearchFeedback } from "./Feedback"
 import { useDisplay, retrievalStages } from "./display"
 import { useState } from "react"
 import { Context, Evidence } from "./Evidence"
@@ -240,6 +241,14 @@ export function TraceDetail({ id }: { id: string }) {
         <code>{data.trace_id}</code>
       </header>
       <div className="trace-detail">
+        {data.events.some((e) => e.context) && !data.events.some((e) => e.answer || e.run_id) && (
+          <SearchFeedback
+            id={data.trace_id}
+            results={data.events.flatMap(
+              (e) => e.context?.hits.flatMap((hit) => (hit.rank && hit.reference ? [hit.reference] : [])) ?? [],
+            )}
+          />
+        )}
         <Waterfall events={data.events} />
         <Attempts trace={data} />
         <h2>{t("traces.history")}</h2>

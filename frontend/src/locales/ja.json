@@ -200,7 +200,9 @@
     "limit": "Top-K 上限",
     "insufficient": "トークン数の上限超過",
     "merged": "重複する {{total}} 件のチャンクを統合",
-    "truncated": "トークン上限で切り詰め"
+    "truncated": "トークン上限で切り詰め",
+    "id": "トレース ID",
+    "open": "トレースを開く"
   },
   "evaluation": {
     "running": "評価中",
@@ -384,7 +386,12 @@
       "ROUND_LIMIT": "ラウンド数の上限に達しました",
       "TOKEN_LIMIT": "トークン数の上限に達しました",
       "TOOL_FAILED": "ツール呼び出しに失敗しました",
-      "MODEL_FAILED": "モデル呼び出しに失敗しました"
+      "MODEL_FAILED": "モデル呼び出しに失敗しました",
+      "SEARCH_SNAPSHOT_UNAVAILABLE": "検索時のスナップショットを利用できません。現行版を使うには再検索してください。",
+      "FEEDBACK_NOT_FOUND": "フィードバックが見つかりません",
+      "FEEDBACK_ALREADY_LINKED": "先に評価への同意を取り消してください。",
+      "NO_ANSWER_CONFLICT": "回答なしと正しい根拠や見落としは両立しません。保存済みの記録を確認してください。",
+      "RESULT_FEEDBACK_CONFLICT": "この結果には別の記録があります。保存済みのフィードバックを確認してください。"
     },
     "status": {
       "start": "開始",
@@ -405,7 +412,10 @@
       "error": "エラー",
       "invalid": "無効",
       "stale": "参照が古くなっています",
-      "pending": "確認待ち"
+      "pending": "確認待ち",
+      "not_executed": "未実行",
+      "missing_record": "記録不足",
+      "not_found": "トレースが見つかりません"
     },
     "requestMetric": {
       "total": "総リクエスト数",
@@ -530,6 +540,54 @@
       "provider": "プロバイダー",
       "requires": "必要なフィールド",
       "produces": "出力フィールド"
+    },
+    "check": {
+      "filters": "絞り込み条件を確認",
+      "recall_limit": "取得件数の上限を確認",
+      "index": "インデックスを確認",
+      "route_contributions": "経路ごとの寄与を確認",
+      "fusion_limit": "統合時の上限を確認",
+      "rerank_order": "再ランキング前後の順位を比較",
+      "context_budget": "コンテキストの上限を確認",
+      "merged_ranges": "結合された範囲を確認"
     }
+  },
+  "feedback": {
+    "title": "検索フィードバック",
+    "privacy": "このワークスペースにのみ保存します。検索文は保存しません。",
+    "type": "フィードバックの種類",
+    "choose": "種類を選択",
+    "correct": "正しい根拠",
+    "save": "フィードバックを保存",
+    "saved": "フィードバックを保存しました",
+    "missing": "見落とした原文",
+    "scope": "サーバー側の検索のみを示します。MCP のコンパクトモードでクライアントが表示した内容は再現できません。",
+    "document": "検索時の文書",
+    "original": "原文",
+    "add": "選択範囲を追加",
+    "remove": "選択範囲を削除",
+    "select": "原文を選択して追加してください。複数の文書から追加できます。",
+    "invalid": "文字の途中を避け、空でない範囲を選択してください。",
+    "snapshot": "検索時のスナップショット",
+    "diagnose": "診断を表示",
+    "diagnosis": "検索の診断",
+    "read": "原文を確認",
+    "coverage": "カバー率",
+    "stage": "ステージ",
+    "rank": "{{threshold}} に達した最初の順位",
+    "candidates": "候補の順位",
+    "checks": "確認項目",
+    "limited": "原文を確認できません。記録が残っているステージのみ表示します。",
+    "negative": "対象の原文がないため、ステージの記録のみ表示します。",
+    "no_answer": "このコレクションには回答なし",
+    "history": "保存済みのフィードバック",
+    "empty": "保存済みのフィードバックはありません",
+    "delete": "フィードバックを削除",
+    "confirm": "このローカルの記録を完全に削除しますか。トレースは残ります。",
+    "irrelevant": "無関係な結果",
+    "whole": "表示された結果全体が対象です。一部だけを記録するには、原文を選択して追加してください。",
+    "entire": "この結果だけを対象にします。",
+    "chooseSearch": "検索を選んで見落とした原文を記録",
+    "historical": "トレースで「検索フィードバック」を開き、検索時の文書から範囲を選択してください。現行版と異なる場合があります。"
   }
 }

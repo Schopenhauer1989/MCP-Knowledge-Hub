@@ -200,7 +200,9 @@
     "limit": "Top-K limit",
     "insufficient": "Insufficient token budget",
     "merged": "Merged {{total}} overlapping chunks",
-    "truncated": "Truncated to fit the token budget"
+    "truncated": "Truncated to fit the token budget",
+    "id": "Trace ID",
+    "open": "Open trace"
   },
   "evaluation": {
     "running": "Evaluating",
@@ -384,7 +386,12 @@
       "ROUND_LIMIT": "Round limit reached",
       "TOKEN_LIMIT": "Token limit reached",
       "TOOL_FAILED": "Tool call failed",
-      "MODEL_FAILED": "Model call failed"
+      "MODEL_FAILED": "Model call failed",
+      "SEARCH_SNAPSHOT_UNAVAILABLE": "The original search snapshot is unavailable. Run a new search to use the current version.",
+      "FEEDBACK_NOT_FOUND": "Feedback not found",
+      "FEEDBACK_ALREADY_LINKED": "Withdraw evaluation consent before deleting this mark.",
+      "NO_ANSWER_CONFLICT": "A no-answer mark conflicts with correct or missing evidence. Review the saved marks.",
+      "RESULT_FEEDBACK_CONFLICT": "This result already has a different mark. Review the saved feedback."
     },
     "status": {
       "start": "Started",
@@ -405,7 +412,10 @@
       "error": "Error",
       "invalid": "Invalid",
       "stale": "Outdated",
-      "pending": "Awaiting review"
+      "pending": "Awaiting review",
+      "not_executed": "Not executed",
+      "missing_record": "Insufficient records",
+      "not_found": "Trace not found"
     },
     "requestMetric": {
       "total": "Total requests",
@@ -530,6 +540,54 @@
       "provider": "Provider",
       "requires": "Required fields",
       "produces": "Output fields"
+    },
+    "check": {
+      "filters": "Check filters",
+      "recall_limit": "Check retrieval limits",
+      "index": "Check the index",
+      "route_contributions": "Check route contributions",
+      "fusion_limit": "Check fusion limits",
+      "rerank_order": "Compare ranks before and after reranking",
+      "context_budget": "Check the context budget",
+      "merged_ranges": "Check merged ranges"
     }
+  },
+  "feedback": {
+    "title": "Search feedback",
+    "privacy": "Saved in this workspace without the query.",
+    "type": "Feedback type",
+    "choose": "Choose a mark",
+    "correct": "Correct evidence",
+    "save": "Save feedback",
+    "saved": "Feedback saved",
+    "missing": "Missing evidence",
+    "scope": "Server retrieval only. The trace cannot reconstruct what an MCP compact client displayed.",
+    "document": "Snapshot document",
+    "original": "Original text",
+    "add": "Add selection",
+    "remove": "Remove selection",
+    "select": "Highlight a passage, then add it. You can add passages from several documents.",
+    "invalid": "Select a non-empty passage with complete characters.",
+    "snapshot": "Search snapshot",
+    "diagnose": "Diagnose",
+    "diagnosis": "Search diagnosis",
+    "read": "Read original",
+    "coverage": "Coverage",
+    "stage": "Stage",
+    "rank": "First rank at {{threshold}}",
+    "candidates": "Candidate ranks",
+    "checks": "What to check",
+    "limited": "Original unavailable. Only recorded stages can be reviewed.",
+    "negative": "No target passage. Only the recorded stages are shown.",
+    "no_answer": "No answer in this collection",
+    "history": "Saved feedback",
+    "empty": "No saved feedback",
+    "delete": "Delete feedback",
+    "confirm": "Permanently delete this local mark? The trace will remain.",
+    "irrelevant": "Irrelevant result",
+    "whole": "The entire visible result is selected. To narrow it, highlight a passage and add the selection.",
+    "entire": "This mark applies to this result only.",
+    "chooseSearch": "Choose a search to mark missing evidence",
+    "historical": "Open Search feedback in its trace and select passages from the search snapshot. The current version may differ."
   }
 }

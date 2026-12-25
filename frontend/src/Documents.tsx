@@ -182,6 +182,9 @@ function Reader({ item, refresh }: { item: Document; refresh: (result: Feedback)
             {t("documents.normalized")}
           </h2>
           <Source text={data.text} ranges={chunk?.source_ranges ?? []} />
+          <p>
+            <a href="#/traces">{t("feedback.chooseSearch")}</a> {t("feedback.historical")}
+          </p>
           <button className="danger" onClick={() => show(true)}>
             {t("documents.delete")}
           </button>

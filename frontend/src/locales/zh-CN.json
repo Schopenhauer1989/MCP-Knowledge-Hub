@@ -200,7 +200,9 @@
     "limit": "Top-K 限制",
     "insufficient": "Token 预算不足",
     "merged": "重叠合并 {{total}} 块",
-    "truncated": "预算截断"
+    "truncated": "预算截断",
+    "id": "轨迹 ID",
+    "open": "打开轨迹"
   },
   "evaluation": {
     "running": "评估中",
@@ -384,7 +386,12 @@
       "ROUND_LIMIT": "已达到轮次上限",
       "TOKEN_LIMIT": "已达到令牌上限",
       "TOOL_FAILED": "工具调用失败",
-      "MODEL_FAILED": "模型调用失败"
+      "MODEL_FAILED": "模型调用失败",
+      "SEARCH_SNAPSHOT_UNAVAILABLE": "原搜索快照不可用。请重新检索以使用当前版本。",
+      "FEEDBACK_NOT_FOUND": "未找到反馈",
+      "FEEDBACK_ALREADY_LINKED": "请先撤回评估授权，再删除标记。",
+      "NO_ANSWER_CONFLICT": "无答案与正确证据或遗漏原文冲突。请复查已保存的标记。",
+      "RESULT_FEEDBACK_CONFLICT": "这条结果已有不同标记。请复查已保存的反馈。"
     },
     "status": {
       "start": "开始",
@@ -405,7 +412,10 @@
       "error": "错误",
       "invalid": "无效",
       "stale": "已过期",
-      "pending": "待复核"
+      "pending": "待复核",
+      "not_executed": "未执行",
+      "missing_record": "记录不足",
+      "not_found": "未找到轨迹"
     },
     "requestMetric": {
       "total": "请求总数",
@@ -530,6 +540,54 @@
       "provider": "提供方",
       "requires": "输入字段",
       "produces": "输出字段"
+    },
+    "check": {
+      "filters": "检查过滤条件",
+      "recall_limit": "检查召回数量",
+      "index": "检查索引",
+      "route_contributions": "检查各路贡献",
+      "fusion_limit": "检查融合上限",
+      "rerank_order": "对比重排前后的名次",
+      "context_budget": "检查上下文预算",
+      "merged_ranges": "检查合并区间"
     }
+  },
+  "feedback": {
+    "title": "检索反馈",
+    "privacy": "仅保存在此工作区，不保存问句。",
+    "type": "标记类型",
+    "choose": "选择标记",
+    "correct": "正确证据",
+    "save": "保存反馈",
+    "saved": "反馈已保存",
+    "missing": "遗漏原文",
+    "scope": "仅复盘服务端检索，无法还原 MCP 紧凑模式下客户端展示的内容。",
+    "document": "搜索快照中的文档",
+    "original": "原文",
+    "add": "添加选段",
+    "remove": "移除选段",
+    "select": "选中一段原文后添加，可跨文档添加多段。",
+    "invalid": "请选取包含完整字符的非空片段。",
+    "snapshot": "搜索快照",
+    "diagnose": "查看诊断",
+    "diagnosis": "检索诊断",
+    "read": "回读原文",
+    "coverage": "覆盖率",
+    "stage": "阶段",
+    "rank": "首次达到 {{threshold}} 的名次",
+    "candidates": "候选名次",
+    "checks": "排查方向",
+    "limited": "无法核验原文，仅可查看留存的阶段记录。",
+    "negative": "没有目标原文，仅显示阶段记录。",
+    "no_answer": "库中无答案",
+    "history": "已保存的反馈",
+    "empty": "暂无已保存的反馈",
+    "delete": "删除反馈",
+    "confirm": "永久删除这条本地标记吗？轨迹将保留。",
+    "irrelevant": "不相关结果",
+    "whole": "默认标记整条可见结果。若只标记一部分，请选中原文后添加选段。",
+    "entire": "此标记仅针对这条结果。",
+    "chooseSearch": "选择一次搜索并标记遗漏原文",
+    "historical": "在轨迹中打开「检索反馈」，从搜索快照选段。当前版本可能与当时不同。"
   }
 }

@@ -1,3 +1,4 @@
+import { SearchFeedback } from "./Feedback"
 import { useDisplay } from "./display"
 import { Activity, ArrowUpRight } from "lucide-react"
 import { Notice, useResource, type Schema } from "./resource"
@@ -13,7 +14,21 @@ export function Traces() {
           <Activity /> {t("traces.interval")}
         </span>
       </header>
+      <form
+        className="trace-lookup"
+        onSubmit={(event) => {
+          event.preventDefault()
+          const id = String(new FormData(event.currentTarget).get("trace") ?? "").trim()
+          if (id) location.hash = "/traces/" + encodeURIComponent(id)
+        }}
+      >
+        <label>
+          {t("traces.id")} <input name="trace" required />
+        </label>
+        <button>{t("traces.open")}</button>
+      </form>
       <Notice resource={resource} />
+      <SearchFeedback />
       {resource.data && (
         <section className="card">
           {!resource.data.length && <p>{t("traces.empty")}</p>}

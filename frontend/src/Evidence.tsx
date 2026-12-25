@@ -1,5 +1,5 @@
 import { useDisplay } from "./display"
-import { useState } from "react"
+import { useState, type ReactNode } from "react"
 import { useResource, type Schema } from "./resource"
 
 type Reference = Schema["EvidenceReference"]
@@ -22,7 +22,13 @@ function matches(item: Schema["ContextItem"], reference: Reference) {
   )
 }
 
-export function Evidence({ reference }: { reference: Reference }) {
+export function Evidence({
+  reference,
+  children,
+}: {
+  reference: Reference
+  children?: (item: Schema["ContextItem"]) => ReactNode
+}) {
   const { t, describe } = useDisplay()
   const { data, error, retry } = useResource<Schema["ContextItem"]>(
     "/evidence/" + encodeURIComponent(reference.evidence_id),
@@ -45,7 +51,7 @@ export function Evidence({ reference }: { reference: Reference }) {
               [{r.start}, {r.end})
             </code>
           ))}
-          <blockquote>{data.text}</blockquote>
+          {children ? children(data) : <blockquote>{data.text}</blockquote>}
         </>
       ) : (
         <p role="status">{t("common.loading")}</p>
