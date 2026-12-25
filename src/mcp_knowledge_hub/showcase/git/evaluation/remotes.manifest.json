@@ -1,0 +1,74 @@
+{
+  "en/git-fetch.md": {
+    "normalized_sha256": "1e9d44d11e62ade345a20dfb810b7de20a4d5d5267f3dede18c77f9230ab065a",
+    "relative_path": "en/git-fetch.md"
+  },
+  "en/git-push.md": {
+    "normalized_sha256": "17cc3e47633fbaf8fbe222beaf031fa4cf2b875d3d0f2980ce888be5103f7b68",
+    "relative_path": "en/git-push.md"
+  },
+  "en/git-remote.md": {
+    "normalized_sha256": "b9a332c359bb4f5951360b1fdd6b7d6a39ae1de080262489f36faa0a69e47061",
+    "relative_path": "en/git-remote.md"
+  },
+  "en/git-reset.md": {
+    "normalized_sha256": "bc8fe608d82705a66a0a2bab798418cc73c37f94c8ebb9bb6c484092b238c069",
+    "relative_path": "en/git-reset.md"
+  },
+  "en/git-restore.md": {
+    "normalized_sha256": "3849a21d162571f923e1ab517a11bbe074de1655adc788837c8612707cff9331",
+    "relative_path": "en/git-restore.md"
+  },
+  "en/git-stash.md": {
+    "normalized_sha256": "9e32051721be5a79a97efd2fe9e6cfdd98181bb3744eb883dd54797b246368d2",
+    "relative_path": "en/git-stash.md"
+  },
+  "ja/git-fetch.md": {
+    "normalized_sha256": "29af528f2c348bfef95dab5e9270b09042e743ccdbf1a90c5f2f01682941d249",
+    "relative_path": "ja/git-fetch.md"
+  },
+  "ja/git-push.md": {
+    "normalized_sha256": "ff5d314b8f311320df60295589035fd3db26d71f6aea02f4cdc5888b32d98e83",
+    "relative_path": "ja/git-push.md"
+  },
+  "ja/git-remote.md": {
+    "normalized_sha256": "7d720daadd9592a5373991dddaf209e7d4e1b8ca55f6a1dd6953ebe1cb607693",
+    "relative_path": "ja/git-remote.md"
+  },
+  "ja/git-reset.md": {
+    "normalized_sha256": "a6c03787d2f09180e08060aaa52572331a1ba6cf786aa76e24a0b30cff157f7c",
+    "relative_path": "ja/git-reset.md"
+  },
+  "ja/git-restore.md": {
+    "normalized_sha256": "d0ce390e812ad03ed2d1d3fa1b72a2c1efabbe188533308a1c61ac517511f595",
+    "relative_path": "ja/git-restore.md"
+  },
+  "ja/git-stash.md": {
+    "normalized_sha256": "17b3974cc30f13694114282411c3a06a0a6a350926440ea3bef8b49fe1a43db7",
+    "relative_path": "ja/git-stash.md"
+  },
+  "zh-CN/git-fetch.md": {
+    "normalized_sha256": "3c8a0aa863c0b951bc84ab4e8bf89929eefe54776a43c21f94122c917d06241f",
+    "relative_path": "zh-CN/git-fetch.md"
+  },
+  "zh-CN/git-push.md": {
+    "normalized_sha256": "1c5ec2ca90bdd89f4725b6490e9cf0c80d395e3ada48342d3b76c57b5dd47e58",
+    "relative_path": "zh-CN/git-push.md"
+  },
+  "zh-CN/git-remote.md": {
+    "normalized_sha256": "abd2325a1452349c01bb726dd4c3cf2c33e8f867bf91ceab474b476063057bcb",
+    "relative_path": "zh-CN/git-remote.md"
+  },
+  "zh-CN/git-reset.md": {
+    "normalized_sha256": "bc9d726a725e0184ed0ea71410a8bb5393bf2f4960b6c56a7f342a8a88a44202",
+    "relative_path": "zh-CN/git-reset.md"
+  },
+  "zh-CN/git-restore.md": {
+    "normalized_sha256": "19e5d2de912a7986951470a0e7a27b6da784f62858b453545d34a725d3789aa0",
+    "relative_path": "zh-CN/git-restore.md"
+  },
+  "zh-CN/git-stash.md": {
+    "normalized_sha256": "91fb3dc9fb61be69fb18502bb697242295fda7fbb17813108b56c9409cd8a4f0",
+    "relative_path": "zh-CN/git-stash.md"
+  }
+}
