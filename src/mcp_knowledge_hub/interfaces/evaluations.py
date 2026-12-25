@@ -8,7 +8,6 @@ from ..application.candidates import Candidates
 from ..application.catalog import PublishedSnapshot, Unavailable
 from ..application.comparison import Report, compare
 from ..application.dataset import load_dataset
-from ..application.feedback import FeedbackConflict
 from ..application.personal import (
     ExportFile,
     ExportPreview,
@@ -177,15 +176,12 @@ def routes(app: Management):
         request: PersonalExport, response: Response
     ) -> ExportPreview | ExportFile:
         response.headers["Cache-Control"] = "no-store"
-        try:
-            return export(
-                Candidates(app.jobs.workspace, app.jobs.authorized),
-                request.collection,
-                request.selection,
-                request.confirm,
-            )
-        except FeedbackConflict as exc:
-            raise HTTPException(409, str(exc)) from None
+        return export(
+            Candidates(app.jobs.workspace, app.jobs.authorized),
+            request.collection,
+            request.selection,
+            request.confirm,
+        )
 
     @app.get("/api/v1/evaluations/{id}")
     def report(id: str) -> Report:

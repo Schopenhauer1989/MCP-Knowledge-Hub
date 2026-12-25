@@ -52,6 +52,7 @@ class Case:
     query: str
     user_filters: SearchFilters
     annotation: Annotation
+    authorize: Callable[[], None] | None = None
 
     def retrieve[T](
         self,
@@ -61,6 +62,8 @@ class Case:
         top_k: int | None = None,
         max_tokens: int | None = None,
     ) -> T:
+        if self.authorize:
+            self.authorize()
         return search(
             self.query,
             collection_id,

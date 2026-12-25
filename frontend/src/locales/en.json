@@ -644,6 +644,7 @@
     "batch": "Batch",
     "withdraw": "Withdraw source",
     "confirmWithdrawal": "Confirm withdrawal",
+    "joint": "Withdrawal removes the sources listed below because they were edited together. The remaining question will return to review.",
     "independent_sources": "Remove this source and its content. The remaining question will return to review.",
     "only_source": "This is the only source. Withdrawal will delete the question.",
     "inseparable": "The contributions cannot be separated. Withdrawal will delete the question.",

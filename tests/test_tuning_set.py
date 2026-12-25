@@ -43,6 +43,8 @@ def test_tuning_set_tracks_the_approved_scope_per_question(tmp_path):
     with listening(tmp_path) as api:
         after = api.get(path).json()
         assert after["usable"] == [positive, filtered]
+        detail = api.get(f"candidates/{negative['candidate_id']}").json()
+        assert detail["invalid_reason"] == "scope_changed"
         assert after["excluded"][0] == {
             "candidate_id": negative["candidate_id"],
             "reason": "scope_changed",
@@ -348,3 +350,39 @@ def test_delete_purges_uncited_model_inputs_and_keeps_independent_positive(
         assert api.get("candidates").json() == [independent]
         assert api.get("tuning-set?collection=demo").json()["usable"] == [independent]
     assert cli(tmp_path, "candidate", "list") == [independent]
+
+
+def test_withdrawal_after_later_merge_removes_only_the_joint_edit(tmp_path):
+    configure(tmp_path)
+    publish(tmp_path, guide="hello world")
+    with listening(tmp_path) as api:
+        first = candidate(api, query="private first")
+        second = candidate(api, query="private second")
+        combined = merge(api, first, second)
+        edit = submit(
+            api,
+            combined,
+            "edit",
+            query="private joint",
+            ranges=first["ranges"],
+            filters={},
+            answerable=True,
+        ).json()
+        independent = candidate(api, query="independent")
+        approved = approve(api, merge(api, edit, independent))
+        key = approved["candidate_id"]
+        path = f"candidates/{key}/withdraw"
+        request = {"contribution_id": second["candidate_id"]}
+        preview = api.post(path, json=request).json()
+        assert preview["effect"] == "review"
+        assert preview["removed_ids"] == [first["candidate_id"], second["candidate_id"]]
+        assert api.post(
+            path, json=dict(request, confirm=preview["confirmation"])
+        ).is_success
+    with listening(tmp_path) as api:
+        records = api.get("candidates")
+        assert "private" not in records.text
+        [kept] = records.json()
+        assert kept["status"] == "pending" and kept["query"] == "independent"
+        assert kept["sources"] == independent["sources"]
+        assert api.get("tuning-set?collection=demo").json()["usable"] == []

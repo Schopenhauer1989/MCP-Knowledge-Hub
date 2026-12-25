@@ -1,7 +1,9 @@
 from collections.abc import Callable
+from contextlib import contextmanager
 from dataclasses import dataclass
 from uuid import uuid4
 
+from ..contracts.candidates import ReviewCandidate
 from ..contracts.documents import Read, TextRange
 from ..contracts.execution import EvidenceReference
 from ..contracts.feedback import (
@@ -25,6 +27,28 @@ class FeedbackConflict(Exception):
 
 class FeedbackMissing(Exception):
     pass
+
+
+def authorized_records[T: (Feedback, ReviewCandidate)](
+    records: list[T], authorized: Callable[[str], bool]
+):
+    allowed = {c for c in {r.collection for r in records} if authorized(c)}
+    return [r for r in records if r.collection in allowed]
+
+
+@contextmanager
+def access_feedback(
+    workspace: Workspace, feedback_id: str, authorized: Callable[[str], bool]
+):
+    with workspace.feedback() as store:
+        record = store.get(feedback_id)
+        if record is None:
+            raise FeedbackMissing
+        if not authorized(record.collection):
+            raise PermissionError
+        yield store, record
+        if not authorized(record.collection):
+            raise PermissionError
 
 
 def visible(snapshot: SearchSnapshot, evidence_id: str) -> EvidenceReference:
@@ -123,27 +147,24 @@ class LocalFeedback:
     def records(self, trace_id: str | None = None):
         with self.workspace.feedback() as store:
             records = store.records(trace_id)
-        allowed = {c for c in {r.collection for r in records} if self.authorized(c)}
-        return [r for r in records if r.collection in allowed]
+        return authorized_records(records, self.authorized)
 
     def delete(self, feedback_id: str):
-        with self.workspace.feedback() as store:
-            record = store.get(feedback_id)
-            if record is None:
-                raise FeedbackMissing
+        with access_feedback(self.workspace, feedback_id, self.authorized) as (
+            store,
+            record,
+        ):
             self.catalog.authorize(record.collection)
             if store.linked_candidate(feedback_id):
                 raise FeedbackConflict("FEEDBACK_ALREADY_LINKED")
             store.delete(feedback_id)
-            if not self.authorized(record.collection):
-                raise PermissionError
             return record
 
     def diagnose(self, feedback_id: str, threshold: float):
-        with self.workspace.feedback() as store:
-            record = store.get(feedback_id)
-            if record is None:
-                raise FeedbackMissing
+        with access_feedback(self.workspace, feedback_id, self.authorized) as (
+            _,
+            record,
+        ):
             self.catalog.authorize(record.collection)
             trace = read_trace(self.root, record.trace_id)
             try:
@@ -152,7 +173,4 @@ class LocalFeedback:
                 readable = True
             except Unavailable:
                 readable = False
-            report = diagnose(trace, record.ranges, threshold, readable)
-            if not self.authorized(record.collection):
-                raise PermissionError
-            return report
+            return diagnose(trace, record.ranges, threshold, readable)

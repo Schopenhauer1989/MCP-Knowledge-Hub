@@ -46,9 +46,9 @@ function EvaluationPage() {
       </header>
       <section className="card feedback question-bank">
         <h2>{t("review.bank")}</h2>
-        <ReviewQuestions onRefresh={() => refresh((n) => n + 1)} />
+        <ReviewQuestions revision={revision} onRefresh={() => refresh((n) => n + 1)} />
         <GenerateQuestions />
-        <TuningSet revision={revision} />
+        <TuningSet revision={revision} onRefresh={() => refresh((n) => n + 1)} />
       </section>
       <Form
         className="card query"

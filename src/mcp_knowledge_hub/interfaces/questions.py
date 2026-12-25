@@ -2,15 +2,21 @@ import argparse
 import json
 import sys
 from threading import Event
+from uuid import uuid4
 
 from fastapi import HTTPException, Response
 
 from ..application.catalog import Catalog
-from ..application.questions import GenerationFailure, QuestionSession, batch, materials
+from ..application.questions import (
+    GenerationFailure,
+    Material,
+    QuestionSession,
+    batch,
+    materials,
+)
 from ..bootstrap import ConfigError, build_llm
 from ..bootstrap.schema import Config
 from ..contracts import ExecutionContext
-from ..contracts.documents import Read
 from ..contracts.generation import GenerationPrompt
 from ..contracts.questions import (
     QuestionPlan,
@@ -35,9 +41,13 @@ def routes(app: Management):
             if saved is None:
                 raise HTTPException(404, "GENERATION_NOT_FOUND")
             app.jobs.authorize(saved[1].collection)
-            if cancel and job_id in active:
-                active[job_id].cancellation.set()
-            return saved[1]
+            report = saved[1]
+            if cancel:
+                report = report.model_copy(update={"resume": uuid4().hex})
+                store.update_generation(report)
+                if job_id in active:
+                    active[job_id].cancellation.set()
+            return report
 
     @app.get("/api/v1/candidate-generations/{id}")
     def progress(id: str, response: Response) -> QuestionReport:
@@ -105,13 +115,13 @@ def run(
         )
         return materials(catalog, task), current.fingerprint
 
-    (ranges, data), policy = read()
+    data, policy = read()
 
-    plan = make_plan(config, task, ranges, data)
+    plan = make_plan(config, task, data)
     session = QuestionSession(workspace, task, plan, config.active.llm, llm, data)
 
     def recheck():
-        if read() != ((ranges, data), policy):
+        if read() != (data, policy):
             raise GenerationFailure("PREVIEW_CHANGED")
 
     try:
@@ -123,8 +133,7 @@ def run(
 def make_plan(
     config: Config,
     task: QuestionRequest,
-    ranges: tuple[Read, ...],
-    data: list[dict[str, str]],
+    data: tuple[Material, ...],
 ):
     assert config.active.llm
     backend = config.providers.llm[config.active.llm]
@@ -134,7 +143,7 @@ def make_plan(
     count = task.count or budget.default_count
     if count > budget.max_count:
         raise HTTPException(422, "SPLIT_TASK")
-    material_bytes = sum(len(item["text"].encode()) for item in data)
+    material_bytes = sum(len(item.text.encode()) for item in data)
     if material_bytes > budget.input_tokens:
         raise HTTPException(422, "SPLIT_MATERIALS")
     batches = tuple(
@@ -145,7 +154,7 @@ def make_plan(
     if backend.capabilities.structured_output:
         spec = Questions.model_json_schema()
         spec["$defs"]["Citation"]["properties"]["source"]["enum"] = [
-            item["source"] for item in data
+            item.source for item in data
         ]
     prompt_bytes = max(
         GenerationPrompt(messages=b.messages, output_schema=spec).prompt_bytes
@@ -172,5 +181,5 @@ def make_plan(
         remote=backend.remote,
         calls=len(batches),
         batches=batches,
-        ranges=ranges,
+        ranges=tuple(item.span for item in data),
     )

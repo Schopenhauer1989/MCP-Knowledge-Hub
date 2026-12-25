@@ -11,11 +11,10 @@ import { Document } from "./Selection"
 type Candidate = Schema["ReviewCandidate"]
 type Review = Schema["Merge"] | Schema["Decision"] | Schema["Approval"] | Schema["Correction"]
 
-export function ReviewQuestions({ onRefresh }: { onRefresh: () => void }) {
+export function ReviewQuestions({ revision, onRefresh }: { revision: number; onRefresh: () => void }) {
   const { t } = useDisplay()
   const [open, toggle] = useState(false)
   const [stale, setStale] = useState<RequestError>()
-  const [version, refresh] = useState(0)
   const [id, select] = useState("")
   return (
     <section aria-label={t("review.title")}>
@@ -30,15 +29,7 @@ export function ReviewQuestions({ onRefresh }: { onRefresh: () => void }) {
           </div>
         ) : (
           <StaleReview value={setStale}>
-            <Queue
-              key={version}
-              id={id}
-              select={select}
-              refresh={() => {
-                refresh((n) => n + 1)
-                onRefresh()
-              }}
-            />
+            <Queue key={revision} id={id} select={select} refresh={onRefresh} />
           </StaleReview>
         ))}
     </section>
@@ -101,12 +92,7 @@ function Decision({
   const { post, busy, error } = useCandidateAction()
   const [edit, setEdit] = useState(false)
   const [absent, confirm] = useState(false)
-  const versions = item.verified_scope?.versions
-  const changed =
-    versions &&
-    scope &&
-    (Object.keys(versions).length !== Object.keys(scope.versions).length ||
-      Object.entries(versions).some(([key, version]) => scope.versions[key] !== version))
+  const changed = detail.invalid_reason
   const [verified, check] = useState<number[]>([])
   function submit(body: Review) {
     void post(path + "/review", body, refresh)
@@ -115,8 +101,8 @@ function Decision({
     <>
       <div className="row">
         <strong dir="auto">{item.query || t("review.incomplete")}</strong>
-        <span className="badge" role="status" data-enabled={item.status === "approved" && !!scope && !changed}>
-          {item.status === "approved" && (!scope || changed) ? t("review.invalid") : t("review." + item.status)}
+        <span className="badge" role="status" data-enabled={item.status === "approved" && !changed}>
+          {changed ? t("review.invalid") : t("review." + item.status)}
         </span>
       </div>
       <code>

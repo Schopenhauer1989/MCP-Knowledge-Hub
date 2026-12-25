@@ -733,6 +733,7 @@ export interface components {
         };
         CandidateDetail: {
             candidate: components["schemas"]["ReviewCandidate"];
+            invalid_reason?: ("evidence_changed" | "scope_changed") | null;
             originals: string[];
             scope?: components["schemas"]["ReviewScope"] | null;
             similar: string[];
@@ -1102,6 +1103,15 @@ export interface components {
             trace_id: string;
             version_id: string | null;
         };
+        JointEdit: {
+            answerable?: boolean | null;
+            collection: string;
+            filters?: components["schemas"]["SearchFilters"] | null;
+            member_ids: string[];
+            query?: string | null;
+            ranges: components["schemas"]["Read"][];
+            sources: (components["schemas"]["FeedbackSource"] | components["schemas"]["ModelSource"])[];
+        };
         LatencyConditions: {
             cache: string;
             concurrency?: number | null;
@@ -1250,6 +1260,7 @@ export interface components {
             completed: number;
             job_id: string;
             rejected: components["schemas"]["Rejection"][];
+            resume?: string | null;
         };
         QuestionRequest: {
             allow_remote: boolean;
@@ -1258,6 +1269,7 @@ export interface components {
             count?: number | null;
             kind: "keyword" | "paraphrase" | "distinguish" | "multi_evidence";
             language: "zh-CN" | "en" | "ja";
+            resume?: string | null;
             selections: components["schemas"]["QuestionSelection"][];
         };
         QuestionSelection: {
@@ -1341,9 +1353,11 @@ export interface components {
             candidate_id: string;
             collection: string;
             conflicts: ("filters" | "answerable" | "ranges")[];
+            consent_revision: number;
             contributions: components["schemas"]["Contribution"][];
             filters?: components["schemas"]["SearchFilters"] | null;
             inseparable: boolean;
+            joint_edits: components["schemas"]["JointEdit"][];
             query?: string | null;
             ranges: components["schemas"]["Read"][];
             revision: number;
@@ -1557,6 +1571,7 @@ export interface components {
             effect: "delete" | "review";
             manage_exported_copies: true;
             reason: "only_source" | "inseparable" | "independent_sources";
+            removed_ids: string[];
             revision: number;
         };
     };

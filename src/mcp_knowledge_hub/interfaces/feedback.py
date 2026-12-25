@@ -41,8 +41,6 @@ def routes(app: Management):
             raise HTTPException(404, "SEARCH_SNAPSHOT_UNAVAILABLE") from None
         except ValueError:
             raise HTTPException(422, "INVALID_ARGUMENT") from None
-        except FeedbackConflict as exc:
-            raise HTTPException(409, str(exc)) from None
 
     @app.get("/api/v1/feedback/{id}/diagnosis")
     def diagnose_feedback(
@@ -59,8 +57,6 @@ def routes(app: Management):
             return service().delete(id)
         except FeedbackMissing:
             raise HTTPException(404, "FEEDBACK_NOT_FOUND") from None
-        except FeedbackConflict as exc:
-            raise HTTPException(409, str(exc)) from None
 
 
 def command(args: argparse.Namespace, service: LocalFeedback):

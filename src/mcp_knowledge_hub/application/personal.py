@@ -2,6 +2,7 @@ import hmac
 from collections import Counter
 from collections.abc import Callable, Iterable
 from dataclasses import dataclass
+from functools import partial
 from typing import Literal
 
 from ..contracts.base import Contract
@@ -11,7 +12,7 @@ from ..contracts.documents import Read
 from ..contracts.query import QueryText
 from ..contracts.storage import JobError, Snapshot
 from ..infrastructure.workspace import Workspace
-from .candidates import Candidates, review_scope
+from .candidates import Candidates, review_scope, scope_change
 from .comparison import fingerprint
 from .dataset import Case, Dataset, InputRows
 from .feedback import FeedbackConflict
@@ -24,7 +25,7 @@ class PersonalQuestion(Contract):
     scope: ReviewScope
     ranges: tuple[Read, ...]
 
-    def case(self):
+    def case(self, authorize: Callable[[], None] | None = None):
         evidence = tuple(
             Evidence(
                 document_version_id=span.document_version_id,
@@ -38,6 +39,7 @@ class PersonalQuestion(Contract):
             self.query,
             self.scope.filters,
             Annotation(answerable=bool(evidence), evidence=evidence),
+            authorize,
         )
 
 
@@ -54,10 +56,13 @@ class PersonalSet(Contract):
         generation = snapshot.build.generation if snapshot else None
         return fingerprint([generation, self.model_dump(mode="json")])
 
-    def dataset(self):
+    def dataset(self, candidates: Candidates):
         return Dataset(
             dataset_hash(self.questions),
-            tuple(q.case() for q in self.questions),
+            tuple(
+                q.case(partial(candidates.check_consent, q.id, q.revision))
+                for q in self.questions
+            ),
             self.issues,
             {},
             personal=True,
@@ -118,7 +123,7 @@ class PersonalRun:
         )
         if self.expected and selected.version(snapshot) != self.expected:
             raise JobError
-        return selected.dataset()
+        return selected.dataset(candidates)
 
 
 class ExportPreview(PersonalSet):
@@ -212,11 +217,12 @@ def reload_personal(workspace: Workspace, snapshot: Snapshot, rows: InputRows):
         questions.append(item)
         if snapshot.build.collection_id != item.scope.collection:
             reason = "collection_changed"
-        elif review_scope(snapshot, item.scope.filters, item.ranges) != item.scope:
-            reason = "evidence_changed" if item.ranges else "scope_changed"
         else:
-            cases.append(item.case())
-            continue
+            current = review_scope(snapshot, item.scope.filters, item.ranges)
+            reason = scope_change(item.scope, current, item.ranges)
+            if reason is None:
+                cases.append(item.case())
+                continue
         issues.append(DatasetIssue(number, case_id, reason, "stale"))
     return Dataset(
         dataset_hash(questions), tuple(cases), tuple(issues), {}, personal=True

@@ -17,6 +17,7 @@ class QuestionSelection(Contract):
 class QuestionRequest(Contract):
     allow_remote: StrictBool = False
     confirm: str | None = None
+    resume: str | None = None
     collection: str
     selections: tuple[QuestionSelection, ...] = Field(min_length=1)
     language: Literal["zh-CN", "en", "ja"]
@@ -65,6 +66,7 @@ class QuestionReport(Contract):
     job_id: str
     accepted: int = 0
     completed: int = 0
+    resume: str | None = None
 
 
 class Citation(Contract):

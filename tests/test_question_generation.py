@@ -424,6 +424,10 @@ def test_cancel_pending_batch_and_resume_without_repeating_successes(
         finally:
             release.set()
     with listening(tmp_path) as api:
+        assert api.post("candidate-generations", json=approved).json() == {
+            "code": "CANCELLED"
+        }
+        approved["resume"] = api.get(path).json()["resume"]
         result = api.post("candidate-generations", json=approved).json()
         assert result["accepted"] == 6 and result["completed"] == 2
         assert [json.loads(c["messages"][-1]["content"])["count"] for c in calls] == [
@@ -566,3 +570,22 @@ def test_reported_context_overrun_stops_further_batches(tmp_path, endpoint):
             }
         assert len(calls) == 2
         assert api.get("candidates").json() == []
+
+
+def test_cancel_before_confirmation_survives_restart_and_requires_new_attempt(
+    tmp_path, endpoint
+):
+    calls, handler = endpoint
+    handler.respond = staticmethod(answer)
+    publish(tmp_path, guide="Tokyo")
+    with listening(tmp_path) as api:
+        approved, job = confirm(api, task(api, count=1))
+        cancelled = api.delete(f"candidate-generations/{job}")
+        assert cancelled.is_success
+    with listening(tmp_path) as api:
+        late = api.post("candidate-generations", json=approved)
+        assert calls == []
+        assert late.status_code == 409 and late.json() == {"code": "CANCELLED"}
+        resumed = approved | {"resume": cancelled.json()["resume"]}
+        assert api.post("candidate-generations", json=resumed).json()["accepted"] == 1
+        assert len(calls) == 1

@@ -31,11 +31,17 @@ from .candidates import make_candidate
 from .catalog import Catalog, Unavailable
 
 
+@dataclass(frozen=True)
+class Material:
+    source: str
+    span: Read
+    text: str
+
+
 def materials(catalog: Catalog, task: QuestionRequest):
     documents = {m.document.id: m for m in catalog.members(task.collection)}
-    ranges = []
     materials = []
-    for selection in task.selections:
+    for index, selection in enumerate(task.selections, 1):
         member = documents.get(selection.document_id)
         if (
             member is None
@@ -52,14 +58,15 @@ def materials(catalog: Catalog, task: QuestionRequest):
             start=span.start,
             end=span.end,
         )
-        ranges.append(selected)
-        source = f"{len(ranges)}-{sha256(selected.model_dump_json().encode()).hexdigest()[:6]}"
-        materials.append({"source": source, "text": span.read(text)})
-    return tuple(ranges), materials
+        source = (
+            f"{index}-{sha256(selected.model_dump_json().encode()).hexdigest()[:6]}"
+        )
+        materials.append(Material(source, selected, span.read(text)))
+    return tuple(materials)
 
 
 def batch(
-    task: QuestionRequest, materials: list[dict[str, str]], count: int, offset: int
+    task: QuestionRequest, materials: tuple[Material, ...], count: int, offset: int
 ):
     language = {"zh-CN": "Simplified Chinese", "ja": "Japanese", "en": "English"}[
         task.language
@@ -76,7 +83,7 @@ def batch(
             kind=task.kind,
             count=count,
             offset=offset,
-            materials=materials,
+            materials=[{"source": m.source, "text": m.text} for m in materials],
         ),
         ensure_ascii=False,
     )
@@ -103,7 +110,7 @@ class GenerationFailure(Exception):
 def checked_questions(
     task: QuestionRequest,
     plan: QuestionPlan,
-    data: list[dict[str, str]],
+    data: tuple[Material, ...],
     text: str,
     job_id: str,
     index: int,
@@ -121,15 +128,12 @@ def checked_questions(
     rows = output["questions"]
     if len(rows) != plan.batches[index].count:
         raise GenerationFailure("COUNT_MISMATCH")
-    sources = {
-        item["source"]: (span, item["text"])
-        for span, item in zip(plan.ranges, data, strict=True)
-    }
+    sources = {m.source: m for m in data}
     source = ModelSource(
         job_id=job_id,
         batch=index + 1,
         model_id=plan.model,
-        document_ids=tuple(dict.fromkeys(r.document_id for r in plan.ranges)),
+        document_ids=tuple(dict.fromkeys(m.span.document_id for m in data)),
     )
     accepted = []
     rejected = []
@@ -160,12 +164,13 @@ def checked_questions(
     return accepted, tuple(rejected)
 
 
-def verify_citations(question: Question, sources: dict[str, tuple[Read, str]]):
+def verify_citations(question: Question, sources: dict[str, Material]):
     ranges: list[Read] = []
     for citation in question.evidence:
         if citation.source not in sources:
             raise GenerationFailure("UNKNOWN_SOURCE")
-        selection, text = sources[citation.source]
+        material = sources[citation.source]
+        selection, text = material.span, material.text
         pos = text.find(citation.quote)
         if pos < 0:
             raise GenerationFailure("QUOTE_MISMATCH")
@@ -196,7 +201,7 @@ class QuestionSession:
     plan: QuestionPlan
     alias: str
     llm: BaseLLM
-    data: list[dict[str, str]]
+    data: tuple[Material, ...]
 
     def run(
         self,
@@ -211,7 +216,7 @@ class QuestionSession:
             (
                 plan.model_dump_json()
                 + policy
-                + task.model_dump_json(exclude={"confirm", "allow_remote"})
+                + task.model_dump_json(exclude={"confirm", "allow_remote", "resume"})
             ).encode()
         ).hexdigest()
         with workspace.feedback() as store:
@@ -228,6 +233,8 @@ class QuestionSession:
             if plan.remote and not task.allow_remote:
                 raise GenerationFailure("REMOTE_CONSENT_REQUIRED")
             report = saved[1]
+            if task.resume != report.resume:
+                raise GenerationFailure("CANCELLED")
             if job_id in active:
                 raise GenerationFailure("GENERATION_RUNNING")
             context = ExecutionContext(trace_id=job_id)
@@ -235,6 +242,8 @@ class QuestionSession:
         try:
             for index in range(report.completed, plan.calls):
                 recheck()
+                if context.cancellation.is_set():
+                    raise GenerationFailure("CANCELLED")
                 text = self.generate(index, context)
                 accepted, rejected = checked_questions(
                     task, plan, self.data, text, job_id, index
@@ -248,6 +257,7 @@ class QuestionSession:
                     report = QuestionReport(
                         collection=task.collection,
                         job_id=job_id,
+                        resume=report.resume,
                         accepted=report.accepted + len(accepted),
                         completed=index + 1,
                         rejected=report.rejected + rejected,

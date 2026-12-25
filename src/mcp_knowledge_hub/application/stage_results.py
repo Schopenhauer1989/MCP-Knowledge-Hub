@@ -1,7 +1,24 @@
+from collections.abc import Mapping
+
 from ..contracts.dataset import ChunkTarget
 from ..contracts.evaluation import RankedHit, StageResult
-from ..contracts.execution import EvidenceReference, Trace
+from ..contracts.execution import EvidenceReference, Trace, TraceEvent
 from ..core.evidence import EvidenceId
+
+
+def missing_record(event: TraceEvent, refs: Mapping[str, EvidenceReference]) -> bool:
+    if event.kind == "start":
+        return True
+    if event.kind != "success":
+        return False
+    if event.route:
+        return event.route.candidate_count != len(event.route.hits) or any(
+            item.chunk_id not in (event.references or {}) for item in event.route.hits
+        )
+    if event.context:
+        return any(item.rank and not item.reference for item in event.context.hits)
+    ranked = event.ranked_hits
+    return ranked is None or any(item.chunk_id not in refs for item in ranked)
 
 
 def _ranked(
@@ -31,14 +48,12 @@ def retained_stages(
     for event in trace.events:
         if event.kind != "success" or (attempt and event.attempt != attempt):
             continue
+        if missing_record(event, refs):
+            continue
         if route := event.route:
             route_refs = event.references or {}
-            if any(h.chunk_id not in route_refs for h in route.hits):
-                raise ValueError("missing route reference")
             hits = tuple(_ranked(route_refs[h.chunk_id]) for h in route.hits)
         elif (ranked := event.ranked_hits) is not None:
-            if any(h.chunk_id not in refs for h in ranked if h.drop_reason is None):
-                raise ValueError("missing candidate reference")
             hits = tuple(
                 _ranked(refs[h.chunk_id]) for h in ranked if h.drop_reason is None
             )

@@ -36,9 +36,9 @@ def test_ac32_distinct_failures_and_cross_chunk_coverage(
     cli, tmp_path, monkeypatch, stub_cross_encoder
 ):
     import yaml
-    from chromadb import Collection
 
     from mcp_knowledge_hub.bootstrap import Registry, resolve_config
+    from tests.test_feedback_diagnosis import known_ranking
     from tests.test_hybrid import routes
     from tests.test_search import EXAMPLES
 
@@ -65,13 +65,7 @@ def test_ac32_distinct_failures_and_cross_chunk_coverage(
         snapshot = workspace.manifest.active_snapshot("default")
         assert snapshot
         [doc] = snapshot.members
-        a, b, c, d = (chunk.id for chunk in doc.chunk_set.chunks)
-
-    def query(self, **kwargs):
-        return {"ids": [[a, c, d, b]], "distances": [[0.1, 0.2, 0.3, 0.4]]}
-
-    monkeypatch.setattr(Collection, "query", query)
-    stub_cross_encoder(lambda query, batch: [1.0, 2.0, 3.0])
+        known_ranking(doc, monkeypatch, stub_cross_encoder)
     selections = {
         "multiple": [(10, 14), (0, 4)],
         "cross": [(0, 14)],
@@ -405,3 +399,39 @@ def test_matching_trace_can_fill_gaps_but_conflicting_stage_does_not_explain_a_m
     conflict = diagnose(cli, report)["cases"]["better"]
     assert conflict["failure"] == "insufficient"
     assert conflict["diagnosis"]["status"] == "mismatch"
+
+
+def test_partial_history_cannot_supply_zero_coverage_for_missing_report_stages(
+    cli, experiment, tmp_path
+):
+    from datetime import UTC, datetime, timedelta
+
+    from mcp_knowledge_hub.observability import TraceHistory
+
+    _, rows = experiment
+    write_cases(rows[:1])
+    report = cli(*ARGS)
+    row = report["cases"]["better"]
+    history = TraceHistory(tmp_path / "data")
+    [trace] = history.query(trace_id=row["trace_id"])
+    history.cleanup(retention_days=1, now=datetime.now(UTC) + timedelta(days=2))
+    for event in trace.events:
+        if event.dense:
+            event = event.model_copy(
+                update={"dense": event.dense.model_copy(update={"hits": ()})}
+            )
+        if event.context:
+            hits = tuple(
+                hit.model_copy(update={"reference": None}) for hit in event.context.hits
+            )
+            event = event.model_copy(
+                update={"context": event.context.model_copy(update={"hits": hits})}
+            )
+        history(event)
+    del row["stages"]["dense"], row["stages"]["context"]
+    case = diagnose(cli, report)["cases"]["better"]
+    assert case["failure"] == "insufficient"
+    stages = case["diagnosis"]["segments"][0]["stages"]
+    for name in ("dense", "context"):
+        assert stages[name]["status"] == "missing_record"
+        assert stages[name]["coverage"] is None

@@ -102,7 +102,17 @@ class FeedbackStore:
 
         for item in self.candidates():
             parts = contributions(item)
-            kept = [part for part in parts if not affected(part)]
+            blocked_ids = {
+                key
+                for edit in item.joint_edits
+                if affected(edit)
+                for key in edit.member_ids
+            }
+            kept = [
+                part
+                for part in parts
+                if part.candidate_id not in blocked_ids and not affected(part)
+            ]
             if len(kept) == len(parts) and not affected(item):
                 continue
             replacement = rebuild(item, kept)
