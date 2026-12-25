@@ -1,0 +1,367 @@
+{
+  "repository": "https://github.com/kubernetes/website",
+  "commit": "6328c9c8f33fb88f1aad816bc9e4911da9f3678b",
+  "license": "CC BY 4.0",
+  "files": [
+    {
+      "path": "en/_index.md",
+      "source": "content/en/docs/concepts/workloads/_index.md",
+      "source_sha256": "31521a11cd603107e01a30dc5351500fc53434599b82d70029e4b486d85017c1",
+      "sha256": "bf16a61022ef511f2f80145e70fc8c25ce1f500e626a2d388c55e3241f506fc4"
+    },
+    {
+      "path": "en/autoscaling.md",
+      "source": "content/en/docs/concepts/workloads/autoscaling.md",
+      "source_sha256": "4d48243fb0881ae7226c3bd13f1d4327c3881b26b719d0563a4d11d87853469e",
+      "sha256": "5ac5f811f76226825a90efb4d9660298237bc815e0484b9e81ab3d570be5eb45"
+    },
+    {
+      "path": "en/controllers/_index.md",
+      "source": "content/en/docs/concepts/workloads/controllers/_index.md",
+      "source_sha256": "58b0afb101283ceb6b1c2979780d36efa06dee2df1ec140df6000731188008f8",
+      "sha256": "cb0ab22f2a378caeb4832220e68cf5b7af7e13c5c7e5ec128c45d79ecf768300"
+    },
+    {
+      "path": "en/controllers/cron-jobs.md",
+      "source": "content/en/docs/concepts/workloads/controllers/cron-jobs.md",
+      "source_sha256": "ad4041ca07f8497ba71cea1edc92ce9d1370d7898bc530917daa04e0cd44d7e0",
+      "sha256": "dd10e770356840683f8d74787dd9d0eddcf02ea89f6eabb485f4e2dbf075efb7"
+    },
+    {
+      "path": "en/controllers/daemonset.md",
+      "source": "content/en/docs/concepts/workloads/controllers/daemonset.md",
+      "source_sha256": "cbc36d3260c95427aa8e17c6d3eda7748699fdc51ed6fd76a479cc0a22ea16d1",
+      "sha256": "a37f8ec97c55d97e724d15020515a86b763320aaed0476abd36bb198536907c4"
+    },
+    {
+      "path": "en/controllers/deployment.md",
+      "source": "content/en/docs/concepts/workloads/controllers/deployment.md",
+      "source_sha256": "36e78c3425e4adcf55d9af4c01782e84ae2e46517c7262c2863fcb84d88cddc2",
+      "sha256": "ba4aba4bb13f65b6241a0c48f85d7a04ae77e4ccd48a4017f6f9cdda93365bb7"
+    },
+    {
+      "path": "en/controllers/job.md",
+      "source": "content/en/docs/concepts/workloads/controllers/job.md",
+      "source_sha256": "5504eb7aaec3732bc7eab3953fdaed7ac0cd550bf530d3bc56f0bfb495ca3c75",
+      "sha256": "607ab17f91fba297f3d6d525e352a44bd84a1a0c2c892d1e656e0d04847a0e05"
+    },
+    {
+      "path": "en/controllers/replicaset.md",
+      "source": "content/en/docs/concepts/workloads/controllers/replicaset.md",
+      "source_sha256": "a65a21df75853976d9bd939f09923191a2d29321439ceb8de096f7120109339f",
+      "sha256": "7ff3a8e85e92c138e525592ad2c00c4fd924767877b279284d3675783ed2ff46"
+    },
+    {
+      "path": "en/controllers/statefulset.md",
+      "source": "content/en/docs/concepts/workloads/controllers/statefulset.md",
+      "source_sha256": "70919e51d8e75343956467b76997a31b653fe35cf0b9bb23df2b80d4fd32e5cf",
+      "sha256": "30f257b65eacc030be50b975431c500b48d840632920285133d899a193b24e12"
+    },
+    {
+      "path": "en/controllers/ttlafterfinished.md",
+      "source": "content/en/docs/concepts/workloads/controllers/ttlafterfinished.md",
+      "source_sha256": "ce1f476bd9bc596535efed8e57b292ae475931baa14d2496112dee1717b19c41",
+      "sha256": "7275ec971333997812cbf84d3e923dd93d199052b1cabfa0d09cc86a25882209"
+    },
+    {
+      "path": "en/management.md",
+      "source": "content/en/docs/concepts/workloads/management.md",
+      "source_sha256": "a6ed3ddd4b28eb81587671ba833e4143124d48ec5fee48119ae5fba9110b8be2",
+      "sha256": "625b8a932e13b02844084e0645bb1208db60617e84c1f73dc0f560ad3157aae2"
+    },
+    {
+      "path": "en/pods/_index.md",
+      "source": "content/en/docs/concepts/workloads/pods/_index.md",
+      "source_sha256": "72c2c60cae5022cbc78b9e1caba16c7d4938d65c631fe36e3d3160850cddf1c7",
+      "sha256": "22bdb667b19c6a941c0d43e0a851fa9f431765b7e7481812637fb8b39563f444"
+    },
+    {
+      "path": "en/pods/disruptions.md",
+      "source": "content/en/docs/concepts/workloads/pods/disruptions.md",
+      "source_sha256": "1e271a28d6a8adf51b19b123d7a0642646c08f0a4103e18a7869cccc888ca320",
+      "sha256": "360e53e6bffa560672f8146ef7adfc518837a9f7f35c920e50623999a56f96e4"
+    },
+    {
+      "path": "en/pods/downward-api.md",
+      "source": "content/en/docs/concepts/workloads/pods/downward-api.md",
+      "source_sha256": "4fb4227381d477a859ad0402bc7f71e16409f5ba5a2b75b53479f3f20810953b",
+      "sha256": "314dff6254fc23efdca547ecfa2a1d6ae03a11a1e0ee51da73a37299d0a3a021"
+    },
+    {
+      "path": "en/pods/ephemeral-containers.md",
+      "source": "content/en/docs/concepts/workloads/pods/ephemeral-containers.md",
+      "source_sha256": "9f9756d77fdad8ee352216d98c81b6569d2de50e12104078224e86b3c40a09b3",
+      "sha256": "ebe55b11f6b24be35995036d717458d3fc2e8dcb60e429b1aa63fbc2960b61da"
+    },
+    {
+      "path": "en/pods/init-containers.md",
+      "source": "content/en/docs/concepts/workloads/pods/init-containers.md",
+      "source_sha256": "770728807f4f2d66ef63a5cbd2e8f94df60dd1286136190c5317c2c00dfda417",
+      "sha256": "6d58db5bff7020a8a3718bab3cde0325ecf6e7936b7890f96c82daeb14632295"
+    },
+    {
+      "path": "en/pods/pod-hostname.md",
+      "source": "content/en/docs/concepts/workloads/pods/pod-hostname.md",
+      "source_sha256": "681d2d0c81ccc032d1c31ed190e4cbb068ba3ac23c8f161dd420f4aed2d7cdd7",
+      "sha256": "8fbf9f592514607d9765d49468da4e4f26e0b6f321af9c0d4821893c25fe98b8"
+    },
+    {
+      "path": "en/pods/pod-lifecycle.md",
+      "source": "content/en/docs/concepts/workloads/pods/pod-lifecycle.md",
+      "source_sha256": "ff26050eae537006aac2ba526efac3a392950bfa2922e153385868e88e4201b1",
+      "sha256": "75774ad507daefd37236802af67c4a12ab5a4f36ff9dff7198e8a34eba36fa19"
+    },
+    {
+      "path": "en/pods/sidecar-containers.md",
+      "source": "content/en/docs/concepts/workloads/pods/sidecar-containers.md",
+      "source_sha256": "28e0f2ce648c15fa764390488dc2f84142215ca5e8ff8d5ba06c01665efd23b5",
+      "sha256": "2c9c2690cd3acb6b23bf1bf8c233bc61b9fc675f64a27dfaf0764d097df299ba"
+    },
+    {
+      "path": "en/pods/user-namespaces.md",
+      "source": "content/en/docs/concepts/workloads/pods/user-namespaces.md",
+      "source_sha256": "2be0ff5e974a8a4ed31db975f4cec1934829f17ffe255d68b68e87956c8016a7",
+      "sha256": "59f87e207f38820c6a27c4f93e56ba45dcc915ff53d38eeb47d6ed59e020563a"
+    },
+    {
+      "path": "zh-CN/_index.md",
+      "source": "content/zh-cn/docs/concepts/workloads/_index.md",
+      "source_sha256": "026722886afcbab31da04caf6e9d967af7a691bfadadec96f969ff501755ec1d",
+      "sha256": "b7dd32a3171c19e96b84c215f1b567594690114b5f006d1b82de2d2171e35df2"
+    },
+    {
+      "path": "zh-CN/autoscaling.md",
+      "source": "content/zh-cn/docs/concepts/workloads/autoscaling.md",
+      "source_sha256": "b52ea2716ac278a26b619d994c486fec043e55cd925586afccdbde3131db77b1",
+      "sha256": "a0cae63f81ad43a40723b96d9833d72dba3bc084af2e511163d81d73f985d78c"
+    },
+    {
+      "path": "zh-CN/controllers/_index.md",
+      "source": "content/zh-cn/docs/concepts/workloads/controllers/_index.md",
+      "source_sha256": "5f521e5fc2981455b8be9c829481a9639bbb1111dd7b3e9e5343e6d745eadf4b",
+      "sha256": "321ec43d50bacf8d8b48776ab80a96170b675cb6bab30bf198bf456bf107a301"
+    },
+    {
+      "path": "zh-CN/controllers/cron-jobs.md",
+      "source": "content/zh-cn/docs/concepts/workloads/controllers/cron-jobs.md",
+      "source_sha256": "dd7d6b48ce02fab32d3a62847c459bf8b9b87ce0c6d4fc0321b79ba2bc88b503",
+      "sha256": "92ba716dca309381067b469aa41b65fa60687acad1fc3604a6eefbbc4a386ef6"
+    },
+    {
+      "path": "zh-CN/controllers/daemonset.md",
+      "source": "content/zh-cn/docs/concepts/workloads/controllers/daemonset.md",
+      "source_sha256": "1bffc785a22f274a113770c6e4368e3164e492c8ee76df135341e621f3f07424",
+      "sha256": "34fa0782014606460983a3ed36696490ed3da8e01dfc563e9c10ccb7fa462c20"
+    },
+    {
+      "path": "zh-CN/controllers/deployment.md",
+      "source": "content/zh-cn/docs/concepts/workloads/controllers/deployment.md",
+      "source_sha256": "a480f68fc479a93abfa4e3cd524c5ee122067aac11556dddcc2224eb8449628e",
+      "sha256": "60783ffc756446c58e7fa02c8a00e7a7c61970efe930e371a860ef26082314ec"
+    },
+    {
+      "path": "zh-CN/controllers/job.md",
+      "source": "content/zh-cn/docs/concepts/workloads/controllers/job.md",
+      "source_sha256": "f35667e99e0662038f90e08a4e1789811b64b0ad4eaea520e97c63db42d62227",
+      "sha256": "c8f9250722207367c55d9d182fe2242395940c1583eed94c3bd159fe9ef07d0b"
+    },
+    {
+      "path": "zh-CN/controllers/replicaset.md",
+      "source": "content/zh-cn/docs/concepts/workloads/controllers/replicaset.md",
+      "source_sha256": "13afdf33953408800fe6b35fcb9633e320b6082d4927c711f5a5914bed22e5ef",
+      "sha256": "40573f7ed2fd99bbfe35e3d0381dabfbdf37b16f3bce4af0f86df70b1bd5533a"
+    },
+    {
+      "path": "zh-CN/controllers/statefulset.md",
+      "source": "content/zh-cn/docs/concepts/workloads/controllers/statefulset.md",
+      "source_sha256": "da0d25cf68aae96a03cc70a9ba4ef7851fa8fec4f71181f53b9f7824a86b68e1",
+      "sha256": "5f4be40c5fce5d016c45412d06f18f9299bac7ea3834c14b4c541ca4249cda85"
+    },
+    {
+      "path": "zh-CN/controllers/ttlafterfinished.md",
+      "source": "content/zh-cn/docs/concepts/workloads/controllers/ttlafterfinished.md",
+      "source_sha256": "f03d0f027e24430dd5167362d26e5f4f5852b3d6c1edc956724c510e379ad7a4",
+      "sha256": "86653bc7e6126c05606a9228d4842a9832f16a61fd611e4e65d120eac9541f12"
+    },
+    {
+      "path": "zh-CN/management.md",
+      "source": "content/zh-cn/docs/concepts/workloads/management.md",
+      "source_sha256": "ddb4db16eb1dfcd0284d40766a2d1a285fefca410299179ea096a467ee5d6335",
+      "sha256": "e483fde6d7ddab92e517f4985f64928d2130c539eab2d646ab79e6e414cb4fd2"
+    },
+    {
+      "path": "zh-CN/pods/_index.md",
+      "source": "content/zh-cn/docs/concepts/workloads/pods/_index.md",
+      "source_sha256": "eadfb1a3c815f4beb3e7384ea4ad05a103cdedc4227f976cc26ca4ff218cee89",
+      "sha256": "b8b23f19ea7619280161e0ea6ede1381f6a4c0b5dc28e069a9d2489d1e329939"
+    },
+    {
+      "path": "zh-CN/pods/disruptions.md",
+      "source": "content/zh-cn/docs/concepts/workloads/pods/disruptions.md",
+      "source_sha256": "97ed5fbda43a029e2d7caa9fe20c9b5b11191c682ea056421da775b4c714bd21",
+      "sha256": "0f12a628c246c5b268357e7005f2b1d16a67988d9dc4fc11b259f049b016e3f8"
+    },
+    {
+      "path": "zh-CN/pods/downward-api.md",
+      "source": "content/zh-cn/docs/concepts/workloads/pods/downward-api.md",
+      "source_sha256": "a79eaa969a743dfb5de7717692d1eecc31fe14c87f22f805013fe622f9b53c0b",
+      "sha256": "68f81c5c8629602d53876b7353d7923fd110570160145478a8e6154c8343743c"
+    },
+    {
+      "path": "zh-CN/pods/ephemeral-containers.md",
+      "source": "content/zh-cn/docs/concepts/workloads/pods/ephemeral-containers.md",
+      "source_sha256": "0f1554a4fc0a50c9959d02f560e44db0dcc5034709caa88bec5a97cc1c9c8771",
+      "sha256": "82873f7f7ecca9b0e2c1d77d0bbaab57e2cdc1428fcfa46225a7c50ce327698c"
+    },
+    {
+      "path": "zh-CN/pods/init-containers.md",
+      "source": "content/zh-cn/docs/concepts/workloads/pods/init-containers.md",
+      "source_sha256": "bf71bd6943dc5f279b1ac5fbe6eda5c66a571c82ec9e39fc0020fd8a8faa90f1",
+      "sha256": "43748c2a95853f145407c0a13a9d597d743a0e35d7602e5d06fbf18014c2215b"
+    },
+    {
+      "path": "zh-CN/pods/pod-hostname.md",
+      "source": "content/zh-cn/docs/concepts/workloads/pods/pod-hostname.md",
+      "source_sha256": "e9956c01f041607486f657975251b36e4cbb7f5df6c2ebcb170d2a0e6d0a954e",
+      "sha256": "6a5bbc48cb7de44a88286c42ab4c170273c1d7c7f263f8992706992104e5805d"
+    },
+    {
+      "path": "zh-CN/pods/pod-lifecycle.md",
+      "source": "content/zh-cn/docs/concepts/workloads/pods/pod-lifecycle.md",
+      "source_sha256": "a7978df0c4b11631dcfbb7d8649995350649cd928bd7f906cba0240fbfe65e8c",
+      "sha256": "223d25449b66072b81a7bc69dc2c53394f843ccdc2bfbaf0dabaa477e343615a"
+    },
+    {
+      "path": "zh-CN/pods/sidecar-containers.md",
+      "source": "content/zh-cn/docs/concepts/workloads/pods/sidecar-containers.md",
+      "source_sha256": "c7388b71ba7d7752ef6e4939217309a1279d027ac5cac6e8035d51a223adebf7",
+      "sha256": "86d6b2284bb2ce36ebfcfd25e1173d4cf13978c958fec9d3c4cc92186c338b1f"
+    },
+    {
+      "path": "zh-CN/pods/user-namespaces.md",
+      "source": "content/zh-cn/docs/concepts/workloads/pods/user-namespaces.md",
+      "source_sha256": "cd49180434c6c353ed03c1c0d0002b53a5f9e452b25be78820732e13b6046ba5",
+      "sha256": "d37e1ad4ef8e842f995dd42a61213d0e42a1ad550b05de489cda9078148271bb"
+    },
+    {
+      "path": "ja/_index.md",
+      "source": "content/ja/docs/concepts/workloads/_index.md",
+      "source_sha256": "e47af495af65b760a946b5ad3d4771e04f76441538431772308a0f4a937683b5",
+      "sha256": "dcda948911cba7bbdcf679d6712eb946019f3cc847d57a2e5dcf10006a5bfb0a"
+    },
+    {
+      "path": "ja/autoscaling.md",
+      "source": "content/ja/docs/concepts/workloads/autoscaling.md",
+      "source_sha256": "086ca62e14628f89f33e9e85833663ab818902376ec68ffe02a20374e7f1c6c6",
+      "sha256": "4a28a8c6015e10bf19aa777ed4af698b1a9d2bbfe5a0b658aef5a47e0fdbf5a4"
+    },
+    {
+      "path": "ja/controllers/_index.md",
+      "source": "content/ja/docs/concepts/workloads/controllers/_index.md",
+      "source_sha256": "0a4e8e3acb3a37f499a0bb3d46f1e5385337796ff9c77732aa870b07d92a3bc3",
+      "sha256": "5e8a83f2abadadf0a2f21e4f60e26ff5fb405dbbc510914be7c5555e85403781"
+    },
+    {
+      "path": "ja/controllers/cron-jobs.md",
+      "source": "content/ja/docs/concepts/workloads/controllers/cron-jobs.md",
+      "source_sha256": "d0d3c36d4dd4c84b52077932e2013c9e8ae183a673259ae7d3cc79408fda2543",
+      "sha256": "5002b2211c5bc2e90f5c54f03eae98a1903059bec7a544607899b5ee0c7e9a79"
+    },
+    {
+      "path": "ja/controllers/daemonset.md",
+      "source": "content/ja/docs/concepts/workloads/controllers/daemonset.md",
+      "source_sha256": "91dbfa9839958c7a09fb3e74e9985ab86c571674e060bf900a0c1f7ed4439927",
+      "sha256": "ee34b679b8a96df4e85dd03eadd4c40f3baaf91655d18065c6db5aedaf48a1b8"
+    },
+    {
+      "path": "ja/controllers/deployment.md",
+      "source": "content/ja/docs/concepts/workloads/controllers/deployment.md",
+      "source_sha256": "0e9660aad5d8635fe3e3b38fcbe8139d6a27dd61656169ff480d4e6abb636019",
+      "sha256": "939c723339d2377bd48c4d8aeaa240e971572a1821d90f5160f08e5579aa9d81"
+    },
+    {
+      "path": "ja/controllers/job.md",
+      "source": "content/ja/docs/concepts/workloads/controllers/job.md",
+      "source_sha256": "9556654b5971a4520bc7bbff13e06bc3a235020e86ec3c26f37255dae21a7bfc",
+      "sha256": "516b3bf024f76c376fca50bf111448e0866971c2d12e4c5f1d6561d7f1827a84"
+    },
+    {
+      "path": "ja/controllers/replicaset.md",
+      "source": "content/ja/docs/concepts/workloads/controllers/replicaset.md",
+      "source_sha256": "3a63df5235dc218becd4db7c9e4a0092b90cf455a71810983a6602e5b422b71a",
+      "sha256": "b076ee31776888476cdc39b0e246370be74354ac0efe3e515d8cc5dc5b717203"
+    },
+    {
+      "path": "ja/controllers/statefulset.md",
+      "source": "content/ja/docs/concepts/workloads/controllers/statefulset.md",
+      "source_sha256": "fe6e8b4cedc0b6d640f8eed30ddac8aff7df1059d2de28ead790ab4723f84627",
+      "sha256": "edd8214de6a612ce1ad3b09e59f8628d6e8c06da57b2779847b46f80f5c7de29"
+    },
+    {
+      "path": "ja/controllers/ttlafterfinished.md",
+      "source": "content/ja/docs/concepts/workloads/controllers/ttlafterfinished.md",
+      "source_sha256": "c06820b9325e8f37ea685ce066188e256949d24fb17dd319367557f6bd1ef81e",
+      "sha256": "471a0aa1e94a22fbb3c46c080b55ce8e0228687c2dce6c3207a561ca480feb01"
+    },
+    {
+      "path": "ja/management.md",
+      "source": "content/ja/docs/concepts/workloads/management.md",
+      "source_sha256": "71259073de0d083901d805fc7e6aaad64ebd97dc32e0c62100d09ff3dc5e11d7",
+      "sha256": "b8849bc245a2ae25e6cbfcec75dfaa75432b6549178dbf71f3895d07416b76d8"
+    },
+    {
+      "path": "ja/pods/_index.md",
+      "source": "content/ja/docs/concepts/workloads/pods/_index.md",
+      "source_sha256": "b7d97ebfeebb4189e1aa20a40fe80aa9bc9ae7503b0350b39002b3b28d0121df",
+      "sha256": "b14cac72f59404b0fb042d82ac7e3ece172093cd9f5d7c50b01d2f72cb62b819"
+    },
+    {
+      "path": "ja/pods/disruptions.md",
+      "source": "content/ja/docs/concepts/workloads/pods/disruptions.md",
+      "source_sha256": "ca416607ce5608fb4f822b8e973b80aac61691214827feb892d38e0b5f15c4b8",
+      "sha256": "66e1f943c12827110bc84b0a11f3cacdabe6de273ebf360eecf1b5d622b7e5d1"
+    },
+    {
+      "path": "ja/pods/downward-api.md",
+      "source": "content/ja/docs/concepts/workloads/pods/downward-api.md",
+      "source_sha256": "4e49b116586693c134aae8d81bd4ae7dc577ecace96b4893b34a996f03185da8",
+      "sha256": "4404e0726cc2374c0494f0e403db4b3e95ff6851bbcf9466acba15506484fa69"
+    },
+    {
+      "path": "ja/pods/ephemeral-containers.md",
+      "source": "content/ja/docs/concepts/workloads/pods/ephemeral-containers.md",
+      "source_sha256": "6bdfa8443bb30b67e10fe27a6eab5a194b9f76361c790df3f9f28e364c07f5f0",
+      "sha256": "c9877e8cfe9f0f887ecf3b08d8afbb33657c3ec244ca03e1e05a6ec3c6c5cf33"
+    },
+    {
+      "path": "ja/pods/init-containers.md",
+      "source": "content/ja/docs/concepts/workloads/pods/init-containers.md",
+      "source_sha256": "306c6342f1aeb0971ef5df59ed5e11a650076d22b75d356a0ac3ee6dca20f73b",
+      "sha256": "d79057d501089182766a36c53d7c11eac4d4c1e44efc62375826cd237b06d1c1"
+    },
+    {
+      "path": "ja/pods/pod-hostname.md",
+      "source": "content/ja/docs/concepts/workloads/pods/pod-hostname.md",
+      "source_sha256": "152f7ac73dee0c04c20baa3d91a1d28153c46eb406bb90ec964686c2e7874903",
+      "sha256": "2ad6c419685321f9cb9dda64d3a363a7a3fb32d2e7ffe79db445cd270909d28e"
+    },
+    {
+      "path": "ja/pods/pod-lifecycle.md",
+      "source": "content/ja/docs/concepts/workloads/pods/pod-lifecycle.md",
+      "source_sha256": "b917fbbb0041b18f884f102b897651dd0addc82e1017fe20ff327079e3e5fc56",
+      "sha256": "79b551e143e401484c1be14b98dbdd9c3b95e2d171ca1d82ac0a893ddbb5aa83"
+    },
+    {
+      "path": "ja/pods/sidecar-containers.md",
+      "source": "content/ja/docs/concepts/workloads/pods/sidecar-containers.md",
+      "source_sha256": "77cfa0d59f80bc124fe628b5c2575f134f442bbca8bbd78e944729f54a25b55f",
+      "sha256": "7059c3948e6dcad5caf683f651c419bb1563b1bba2318550acecf1c7c6f63ca3"
+    },
+    {
+      "path": "ja/pods/user-namespaces.md",
+      "source": "content/ja/docs/concepts/workloads/pods/user-namespaces.md",
+      "source_sha256": "0f4ac6011887baaf524b632105b055e512a89491dab885fe45e479681bbf6a42",
+      "sha256": "0a0ab333defc2a305ff4fb94ff23aaf503279fb4b66af19a3293b232fd7cf8a1"
+    }
+  ]
+}

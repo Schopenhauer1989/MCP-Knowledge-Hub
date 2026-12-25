@@ -1,0 +1,21 @@
+Git command reference from tldr pages
+
+Copyright © 2014—present the tldr-pages team and contributors.
+https://github.com/orgs/tldr-pages/people
+https://github.com/tldr-pages/tldr/graphs/contributors
+
+Creative Commons Attribution 4.0 International (CC BY 4.0)
+https://creativecommons.org/licenses/by/4.0/
+https://github.com/tldr-pages/tldr/blob/a81f2cd4c93ff079a7f28b1b1902dbd8910a2e6f/LICENSE.md
+
+The selection includes git.md and every git-*.md shared by pages/common,
+pages.zh/common and pages.ja/common. The Markdown is unchanged. The directories
+are named en, zh-CN and ja respectively in this package.
+
+The alias pages reproduce upstream documentation pointers. The target of
+git-stage.md (git-add.md) is included. The target of git-continue.md
+(git-abort.md) is outside the three-language selection.
+
+For each entry in manifest.json, append its source path to
+https://github.com/tldr-pages/tldr/blob/a81f2cd4c93ff079a7f28b1b1902dbd8910a2e6f/
+to view the original page.

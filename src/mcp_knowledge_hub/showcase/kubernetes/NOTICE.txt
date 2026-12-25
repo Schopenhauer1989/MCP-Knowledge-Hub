@@ -1,0 +1,33 @@
+Kubernetes v1.34 documentation — Workloads
+
+© The Kubernetes Authors and contributors
+https://github.com/kubernetes/website/graphs/contributors
+
+Creative Commons Attribution 4.0 International (CC BY 4.0)
+https://creativecommons.org/licenses/by/4.0/
+https://github.com/kubernetes/website/blob/6328c9c8f33fb88f1aad816bc9e4911da9f3678b/LICENSE
+
+The selection contains the 20 Markdown paths shared by the English, Simplified
+Chinese and Japanese Workloads trees. For the original, append the source
+path in manifest.json to
+https://github.com/kubernetes/website/blob/6328c9c8f33fb88f1aad816bc9e4911da9f3678b/
+
+MCP Knowledge Hub promotes the page title to a heading and removes the
+remaining front matter, hidden drafts, editorial comments and HTML anchors.
+Site templates become plain Markdown with localized headings and callouts,
+visible glossary labels or term IDs, feature names or explicit states, API
+paths, release numbers, table and figure captions, and sequential tabs.
+Command tabs include both command and output. Whitespace, line endings and
+Unicode are normalized. The source and distributed SHA-256 hashes are
+source_sha256 and sha256 in the manifest.
+
+This offline selection preserves inline code and tables. External YAML
+examples are represented by filename. Images, generated glossary definitions,
+dynamic feature status and third-party banners are omitted. Site links and
+anchors may require the original website. Translations can differ in command
+syntax and coverage. Japanese controllers/_index.md contains only a title
+in this selection because the source has no body.
+
+To regenerate the pages and manifest offline from the pinned Git tarball,
+run uv run --locked python tools/export_kubernetes.py ARCHIVE.tar.gz OUTPUT
+from a source checkout.
