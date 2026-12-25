@@ -61,11 +61,8 @@ def _targets(
     versions: dict[str, str],
 ):
     if row.targets:
-        if row.target_fingerprint == row.target_identity(
-            report.run_id, report.snapshot_id, report.dataset_hash, key
-        ):
-            return row.targets, "recorded"
-        return None, "mismatch"
+        targets = report.recorded_targets(key)
+        return (targets, "recorded") if targets else (None, "mismatch")
     if labels is None:
         return None, "missing"
     case = labels.get(key)

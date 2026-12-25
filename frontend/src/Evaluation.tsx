@@ -1,3 +1,5 @@
+import { RunDiagnosis } from "./RunDiagnosis"
+import { TuningSet } from "./TuningSet"
 import { GenerateQuestions } from "./GenerateQuestions"
 import { ReviewQuestions } from "./ReviewQuestions"
 import { useDisplay, retrievalStages } from "./display"
@@ -14,10 +16,19 @@ const statuses = {
   running: "evaluation.running",
 }
 
-export function Evaluation() {
+export default function Evaluation() {
+  return (
+    <AccessBoundary>
+      <EvaluationPage />
+    </AccessBoundary>
+  )
+}
+
+function EvaluationPage() {
   const { t } = useTranslation()
   const id = location.hash.split("?")[0].split("/")[2]
   const { busy, error, submit } = useSubmit("evaluation")
+  const [revision, refresh] = useState(0)
   return (
     <>
       <header>
@@ -33,13 +44,12 @@ export function Evaluation() {
           <button>{t("jobs.view")}</button>
         </Form>
       </header>
-      <AccessBoundary>
-        <section className="card feedback question-bank">
-          <h2>{t("review.bank")}</h2>
-          <ReviewQuestions />
-          <GenerateQuestions />
-        </section>
-      </AccessBoundary>
+      <section className="card feedback question-bank">
+        <h2>{t("review.bank")}</h2>
+        <ReviewQuestions onRefresh={() => refresh((n) => n + 1)} />
+        <GenerateQuestions />
+        <TuningSet revision={revision} />
+      </section>
       <Form
         className="card query"
         onSubmit={(event) => {
@@ -57,6 +67,7 @@ export function Evaluation() {
           })
         }}
       >
+        <h2>{t("evaluation.file")}</h2>
         <div className="query-options">
           <label>
             {t("jobs.target")}
@@ -160,6 +171,9 @@ function Result({ id }: { id: string }) {
           <code>{report.snapshot_id}</code>
         </p>
         <p>
+          {t("tuning.version")} <code>{report.dataset_hash}</code>
+        </p>
+        <p>
           Top-K{" "}
           {Object.entries(report.cutoffs).map(([name, k]) => (
             <code key={name}>
@@ -202,6 +216,7 @@ function Result({ id }: { id: string }) {
         {baseline && <a href={location.hash.split("?")[0]}>{t("evaluation.clear")}</a>}
       </Form>
       <Exclusions label={t("evaluation.current")} issues={report.issues} reasons={report.quality_exclusions} />
+      <RunDiagnosis id={id} />
       {baseline && baseline !== id ? <Compare report={report} baseline={baseline} /> : <Metrics report={report} />}
       <section className="card case-list">
         <h2>{t("evaluation.execution")} · case_id</h2>

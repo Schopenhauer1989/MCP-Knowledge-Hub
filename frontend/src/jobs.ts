@@ -23,7 +23,13 @@ export function useSubmit(section: "evaluation" | "ingestion", refresh?: () => v
   const error = failure === "file" ? t("jobs.fileError") : failure ? message(failure) : ""
   async function submit(
     path: string,
-    prepare?: () => Promise<Schema["Import"] | Schema["Retry"] | Schema["Publish"] | Schema["EvaluationRequest"]>,
+    prepare?: () => Promise<
+      | Schema["Import"]
+      | Schema["Retry"]
+      | Schema["Publish"]
+      | Schema["EvaluationRequest"]
+      | Schema["PersonalEvaluation"]
+    >,
   ) {
     setBusy(true)
     setFailure(undefined)

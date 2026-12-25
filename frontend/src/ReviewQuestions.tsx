@@ -11,7 +11,7 @@ import { Document } from "./Selection"
 type Candidate = Schema["ReviewCandidate"]
 type Review = Schema["Merge"] | Schema["Decision"] | Schema["Approval"] | Schema["Correction"]
 
-export function ReviewQuestions() {
+export function ReviewQuestions({ onRefresh }: { onRefresh: () => void }) {
   const { t } = useDisplay()
   const [open, toggle] = useState(false)
   const [stale, setStale] = useState<RequestError>()
@@ -30,7 +30,15 @@ export function ReviewQuestions() {
           </div>
         ) : (
           <StaleReview value={setStale}>
-            <Queue key={version} id={id} select={select} refresh={() => refresh((n) => n + 1)} />
+            <Queue
+              key={version}
+              id={id}
+              select={select}
+              refresh={() => {
+                refresh((n) => n + 1)
+                onRefresh()
+              }}
+            />
           </StaleReview>
         ))}
     </section>

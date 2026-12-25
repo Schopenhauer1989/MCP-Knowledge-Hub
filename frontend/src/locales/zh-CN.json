@@ -262,7 +262,8 @@
     "common": "共同有效题数",
     "score": "分值",
     "valid": "有效题数",
-    "reason": "原因"
+    "reason": "原因",
+    "file": "评估文件"
   },
   "codes": {
     "stage": {
@@ -306,7 +307,9 @@
       "search_knowledge": "检索知识库",
       "get_chunk": "读取分块",
       "read_document": "读取文档",
-      "list_collections": "列出集合"
+      "list_collections": "列出集合",
+      "recall": "召回",
+      "insufficient": "记录不足"
     },
     "skip": {
       "unchanged": "文件未变化",
@@ -398,7 +401,8 @@
       "REVISION_CHANGED": "题目已更改，请刷新并审核最新版本。",
       "MERGE_CONFLICT": "另一道题已更改，请刷新后再合并。",
       "PREVIEW_CHANGED": "预览已过期，请重新预览。",
-      "UNVERIFIED": "请刷新后重新核实证据。"
+      "UNVERIFIED": "请刷新后重新核实证据。",
+      "NO_USABLE_CASES": "没有可用题目"
     },
     "status": {
       "start": "开始",
@@ -422,7 +426,11 @@
       "pending": "待复核",
       "not_executed": "未执行",
       "missing_record": "记录不足",
-      "not_found": "未找到轨迹"
+      "not_found": "未找到轨迹",
+      "mismatch": "记录不匹配",
+      "report_only": "仅有报告记录",
+      "unreadable": "轨迹不可读",
+      "agent": "Agent 执行"
     },
     "requestMetric": {
       "total": "请求总数",
@@ -484,7 +492,8 @@
       "unanswerable": "标注为不可回答",
       "error": "执行错误",
       "timeout": "执行超时",
-      "skipped": "已跳过此题"
+      "skipped": "已跳过此题",
+      "unscored": "未计分"
     },
     "comparison": {
       "annotation": "标注已变更",
@@ -514,7 +523,14 @@
       "ambiguous_version": "文档版本不唯一",
       "unknown_version": "未知文档版本",
       "range_out_of_bounds": "区间超出文档范围",
-      "evidence_text_mismatch": "证据文本与原文不一致"
+      "evidence_text_mismatch": "证据文本与原文不一致",
+      "scope_changed": "审核范围已变更",
+      "collection_changed": "所属集合不同",
+      "evidence_changed": "证据已变更或不可用",
+      "source_deleted": "来源已删除",
+      "pending": "待审核",
+      "needs_info": "待补充信息",
+      "rejected": "已驳回"
     },
     "cause": {
       "missing": "缺少必填字段",
@@ -664,5 +680,27 @@
     "unavailable": "出题已关闭或模型不可用。仍可审核反馈。",
     "external": "外部模型",
     "local": "本地模型"
+  },
+  "tuning": {
+    "title": "个人调优集",
+    "run": "运行调优集评估",
+    "note": "仅执行检索。提交时锁定题目修订版和集合快照。",
+    "version": "题集版本",
+    "available": "可用题目 · {{total}}",
+    "all": "全部题目",
+    "selected": "已选 · {{count}} / {{total}}",
+    "origin": "原始反馈轨迹",
+    "preview": "预览导出",
+    "download": "下载 JSONL",
+    "warning": "下载的副本包含问题、筛选条件和证据位置，请妥善保管。撤回授权不会删除已下载的文件。"
+  },
+  "run": {
+    "title": "运行诊断",
+    "incomplete": "未完整命中 · {{missed}} / {{valid}}",
+    "basis": "分母为计分正例。未完整命中的题目仅计入最早可确定的失败阶段，召回按各路合并判断。记录不足单列。",
+    "all": "全部执行",
+    "hit": "完整命中",
+    "attempt": "评估尝试 {{index}}",
+    "missing": "缺少匹配的目标，仅可查看已记录的得分和执行尝试。"
   }
 }

@@ -6,6 +6,7 @@ from pydantic import BaseModel, Field
 
 from ..application.catalog import (
     Catalog,
+    PublishedSnapshot,
     SearchSnapshot,
     SearchUnavailable,
     Unavailable,
@@ -103,7 +104,7 @@ def historical_document(
     )
 
 
-def select(catalog: Catalog, snapshot: SearchSnapshot, request: Selection):
+def select(catalog: Catalog, snapshot: PublishedSnapshot, request: Selection):
     texts = catalog.selected_texts(snapshot, request.ranges)
     ranges = []
     for span in request.ranges:

@@ -5,7 +5,7 @@ from fastapi import HTTPException, Response
 from pydantic import BaseModel, Field, PositiveInt
 
 from ..application.candidates import Candidates
-from ..application.catalog import Unavailable
+from ..application.catalog import PublishedSnapshot, Unavailable
 from ..application.comparison import Report, compare
 from ..application.dataset import load_dataset
 from ..application.feedback import FeedbackConflict
@@ -22,6 +22,8 @@ from ..bootstrap.showcase import Selection
 from ..contracts.dataset import DatasetIssue
 from ..contracts.execution import ContractError
 from ..contracts.storage import JobCancelled
+from .documents import SelectedEvidence, select
+from .documents import Selection as EvidenceSelection
 from .jobs import Job, Jobs, Management, Submitted
 from .mcp import Input
 
@@ -214,6 +216,25 @@ def routes(app: Management):
                 case_id,
             )
             app.jobs.authorize(app.jobs.reports[id][0])
+            return result
+
+    @app.get("/api/v1/evaluations/{id}/originals")
+    def originals(id: str, case_id: str, response: Response) -> SelectedEvidence:
+        response.headers["Cache-Control"] = "no-store"
+        record = report(id)
+        targets = record.recorded_targets(case_id)
+        if not targets or not targets.ranges:
+            raise Unavailable
+        with app.jobs.workspace.lease():
+            catalog = app.jobs.catalog()
+            published = catalog.manifest.published_members(record.snapshot_id)
+            if not published or published[0] != app.jobs.reports[id][0]:
+                raise Unavailable
+            collection, members = published
+            snapshot = PublishedSnapshot(collection, record.snapshot_id, members)
+            selection = EvidenceSelection(ranges=list(targets.ranges))
+            result = select(catalog, snapshot, selection)
+            catalog.verify_delivery(members, app.jobs.authorized)
             return result
 
     @app.get("/api/v1/evaluations/{id}/compare")

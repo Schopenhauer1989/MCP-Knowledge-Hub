@@ -1,14 +1,12 @@
 import { useDisplay } from "./display"
 import "@fontsource-variable/inter"
 import { LanguageSelector } from "./LanguageSelector"
-import { Evaluation } from "./Evaluation"
 import { Documents } from "./Documents"
 import { Ingestion } from "./Ingestion"
 import "./style.css"
 import { Traces } from "./Traces"
 import { Playground } from "./Playground"
-import { TraceDetail } from "./TraceDetail"
-import { useMemo, useEffect, useState } from "react"
+import { lazy, Suspense, useMemo, useEffect, useState } from "react"
 import { createRoot } from "react-dom/client"
 import {
   ChartNoAxesCombined,
@@ -24,6 +22,9 @@ import {
 import { Overview } from "./Overview"
 import { Components } from "./Components"
 import { Connection, Notice, useResource, type Schema } from "./resource"
+
+const TraceDetail = lazy(() => import("./TraceDetail"))
+const Evaluation = lazy(() => import("./Evaluation"))
 
 const routes = [
   { path: "overview", icon: LayoutDashboard, page: Overview },
@@ -84,13 +85,15 @@ function Dashboard() {
           <Notice resource={session} />
         ) : (
           <Connection value={connection}>
-            {path === "traces" && id ? (
-              <TraceDetail key={id} id={id} />
-            ) : route ? (
-              <route.page />
-            ) : (
-              <h1>{t("common.notFound")}</h1>
-            )}
+            <Suspense fallback={<p role="status">{t("common.loading")}</p>}>
+              {path === "traces" && id ? (
+                <TraceDetail key={id} id={id} />
+              ) : route ? (
+                <route.page />
+              ) : (
+                <h1>{t("common.notFound")}</h1>
+              )}
+            </Suspense>
           </Connection>
         )}
       </main>

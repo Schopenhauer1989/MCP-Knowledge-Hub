@@ -34,6 +34,13 @@ def serve(root: Path):
                 if command in {"install", "remove"}:
                     plugin = command == "install"
                     break
+                if command.startswith("evaluate "):
+                    _, run_id, dataset = command.split(" ", 2)
+                    report = api.get("evaluations/" + run_id)
+                    report.raise_for_status()
+                    (root / "report.json").write_bytes(report.content)
+                    (root / "export.jsonl").write_text(json.loads(dataset))
+                    break
                 if command == "limited":
                     limited = True
                     break
@@ -74,6 +81,21 @@ def serve(root: Path):
                     raise ValueError(command)
             else:
                 return
+        if command.startswith("evaluate "):
+            configure(root, top_k=1)
+            result = {
+                "report": cli(
+                    root,
+                    "evaluate",
+                    "--dataset",
+                    "export.jsonl",
+                    "--collection",
+                    "demo",
+                ),
+                "diagnosis": cli(root, "diagnose", "report.json"),
+            }
+            print(json.dumps(result), flush=True)
+            return
         if command == "approve":
             approve_pending(root)
             return

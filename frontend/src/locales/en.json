@@ -262,7 +262,8 @@
     "common": "Valid in both runs",
     "score": "Score",
     "valid": "Valid cases",
-    "reason": "Reason"
+    "reason": "Reason",
+    "file": "Evaluate a file"
   },
   "codes": {
     "stage": {
@@ -306,7 +307,9 @@
       "search_knowledge": "Search knowledge base",
       "get_chunk": "Read chunk",
       "read_document": "Read document",
-      "list_collections": "List collections"
+      "list_collections": "List collections",
+      "recall": "Retrieval",
+      "insufficient": "Insufficient records"
     },
     "skip": {
       "unchanged": "File unchanged",
@@ -398,7 +401,8 @@
       "REVISION_CHANGED": "The question changed. Refresh and review the latest revision.",
       "MERGE_CONFLICT": "The other question changed. Refresh before merging.",
       "PREVIEW_CHANGED": "The preview is out of date. Preview again.",
-      "UNVERIFIED": "Refresh and verify the evidence again."
+      "UNVERIFIED": "Refresh and verify the evidence again.",
+      "NO_USABLE_CASES": "No usable questions"
     },
     "status": {
       "start": "Started",
@@ -422,7 +426,11 @@
       "pending": "Awaiting review",
       "not_executed": "Not executed",
       "missing_record": "Insufficient records",
-      "not_found": "Trace not found"
+      "not_found": "Trace not found",
+      "mismatch": "Conflicting records",
+      "report_only": "Report only",
+      "unreadable": "Unreadable trace",
+      "agent": "Agent execution"
     },
     "requestMetric": {
       "total": "Total requests",
@@ -484,7 +492,8 @@
       "unanswerable": "Case marked unanswerable",
       "error": "Execution error",
       "timeout": "Execution timed out",
-      "skipped": "Case skipped"
+      "skipped": "Case skipped",
+      "unscored": "No score"
     },
     "comparison": {
       "annotation": "Annotation changed",
@@ -514,7 +523,14 @@
       "ambiguous_version": "Multiple versions match",
       "unknown_version": "Unknown document version",
       "range_out_of_bounds": "Range outside the document",
-      "evidence_text_mismatch": "Evidence text differs from the source"
+      "evidence_text_mismatch": "Evidence text differs from the source",
+      "scope_changed": "Review scope changed",
+      "collection_changed": "Different collection",
+      "evidence_changed": "Evidence changed or unavailable",
+      "source_deleted": "Source deleted",
+      "pending": "Awaiting review",
+      "needs_info": "More information needed",
+      "rejected": "Rejected"
     },
     "cause": {
       "missing": "Required field missing",
@@ -664,5 +680,27 @@
     "unavailable": "Generation is off or the model is unavailable. You can still review feedback.",
     "external": "External model",
     "local": "Local model"
+  },
+  "tuning": {
+    "title": "Personal tuning set",
+    "run": "Evaluate tuning set",
+    "note": "Retrieval only. The question revisions and collection snapshot are fixed when you submit.",
+    "version": "Dataset version",
+    "available": "Usable questions · {{total}}",
+    "all": "All questions",
+    "selected": "Selected · {{count}} / {{total}}",
+    "origin": "Original feedback trace",
+    "preview": "Preview export",
+    "download": "Download JSONL",
+    "warning": "Save a private copy of these questions, filters and evidence locations. Withdrawing consent won’t remove downloaded files."
+  },
+  "run": {
+    "title": "Run diagnosis",
+    "incomplete": "Incomplete · {{missed}} / {{valid}}",
+    "basis": "The denominator includes scored positive cases. Each incomplete case counts once at the earliest confirmed failure across all retrieval routes. Insufficient records are shown separately.",
+    "all": "All executions",
+    "hit": "Full hit",
+    "attempt": "Evaluation attempt {{index}}",
+    "missing": "No matching targets. Only recorded scores and attempts are available."
   }
 }

@@ -6,6 +6,30 @@ export function Diagnosis({ record }: { record: Schema["Feedback"] }) {
   const { t, describe } = useDisplay()
   const report = useResource<Schema["Diagnosis"]>("/feedback/" + encodeURIComponent(record.feedback_id) + "/diagnosis")
   const { data } = report
+  return (
+    <section aria-label={t("feedback.diagnosis")} className="diagnosis">
+      <Notice resource={report} />
+      {data && !report.error && (
+        <>
+          <h4>
+            {t("feedback.diagnosis")} · {describe("status", data.status)}
+          </h4>
+          {!data.segments.length && (
+            <>
+              <p>{t("feedback.negative")}</p>
+              <Stages stages={data.stages} threshold={data.threshold} />
+            </>
+          )}
+          <Segments data={data} />
+        </>
+      )}
+    </section>
+  )
+}
+
+export function Segments({ data, originals }: { data: Schema["Diagnosis"]; originals?: string }) {
+  const { t } = useDisplay()
+  const path = originals ?? "/traces/" + encodeURIComponent(data.trace_id) + "/selection"
   const api = useApi()
   const [selected, setSelected] = useState<Schema["SelectedEvidence"]>()
   const [busy, setBusy] = useState(false)
@@ -15,12 +39,17 @@ export function Diagnosis({ record }: { record: Schema["Feedback"] }) {
     setError(undefined)
     setSelected(undefined)
     try {
-      const selection: Schema["Selection"] = { ranges: record.ranges }
-      const response = await api("/traces/" + encodeURIComponent(record.trace_id) + "/selection", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify(selection),
-      })
+      const selection: Schema["Selection"] = { ranges: data.segments.map((segment) => segment.target) }
+      const response = await api(
+        path,
+        originals
+          ? {}
+          : {
+              method: "POST",
+              headers: { "Content-Type": "application/json" },
+              body: JSON.stringify(selection),
+            },
+      )
       setSelected(await response.json())
     } catch (e) {
       setError(RequestError.from(e))
@@ -29,41 +58,27 @@ export function Diagnosis({ record }: { record: Schema["Feedback"] }) {
     }
   }
   return (
-    <section aria-label={t("feedback.diagnosis")} className="diagnosis">
-      <Notice resource={report} />
-      {data && !report.error && (
-        <>
-          <h4>
-            {t("feedback.diagnosis")} · {describe("status", data.status)}
-          </h4>
-          {!data.source_readable && <p className="warning">{t("feedback.limited")}</p>}
-          {!data.segments.length && (
-            <>
-              <p>{t("feedback.negative")}</p>
-              <Stages stages={data.stages} threshold={data.threshold} />
-            </>
-          )}
-          {data.source_readable && !!data.segments.length && (
-            <button onClick={read} disabled={busy}>
-              {t("feedback.read")}
-            </button>
-          )}
-          {error && <Notice resource={{ path: report.path, error, retry: read }} />}
-          {data.segments.map(({ target, stages }, i) => (
-            <div key={i}>
-              <h4>
-                {t("traces.version")} ·{" "}
-                <code>
-                  {target.document_version_id} [{target.start}, {target.end})
-                </code>
-              </h4>
-              {selected && <blockquote>{selected.ranges[i].text}</blockquote>}
-              <Stages stages={stages} threshold={data.threshold} />
-            </div>
-          ))}
-        </>
+    <>
+      {!data.source_readable && <p className="warning">{t("feedback.limited")}</p>}
+      {data.source_readable && !!data.segments.length && (
+        <button onClick={read} disabled={busy}>
+          {t("feedback.read")}
+        </button>
       )}
-    </section>
+      {error && <Notice resource={{ path, error, retry: read }} />}
+      {data.segments.map(({ target, stages }, i) => (
+        <div key={i}>
+          <h4>
+            {t("traces.version")} ·{" "}
+            <code>
+              {target.document_version_id} [{target.start}, {target.end})
+            </code>
+          </h4>
+          {selected && <blockquote>{selected.ranges[i].text}</blockquote>}
+          <Stages stages={stages} threshold={data.threshold} />
+        </div>
+      ))}
+    </>
   )
 }
 

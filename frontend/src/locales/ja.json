@@ -262,7 +262,8 @@
     "common": "両方で有効な件数",
     "score": "スコア",
     "valid": "有効な件数",
-    "reason": "理由"
+    "reason": "理由",
+    "file": "ファイルを評価"
   },
   "codes": {
     "stage": {
@@ -306,7 +307,9 @@
       "search_knowledge": "ナレッジベースの検索",
       "get_chunk": "チャンクの読み取り",
       "read_document": "文書の読み取り",
-      "list_collections": "コレクション一覧の取得"
+      "list_collections": "コレクション一覧の取得",
+      "recall": "検索",
+      "insufficient": "記録不足"
     },
     "skip": {
       "unchanged": "ファイルに変更なし",
@@ -398,7 +401,8 @@
       "REVISION_CHANGED": "質問が変更されました。再読み込みして最新版を確認してください。",
       "MERGE_CONFLICT": "統合相手が変更されました。再読み込みしてください。",
       "PREVIEW_CHANGED": "内容が変わりました。再度プレビューしてください。",
-      "UNVERIFIED": "再読み込みして根拠を再確認してください。"
+      "UNVERIFIED": "再読み込みして根拠を再確認してください。",
+      "NO_USABLE_CASES": "利用可能な設問がありません"
     },
     "status": {
       "start": "開始",
@@ -422,7 +426,11 @@
       "pending": "確認待ち",
       "not_executed": "未実行",
       "missing_record": "記録不足",
-      "not_found": "トレースが見つかりません"
+      "not_found": "トレースが見つかりません",
+      "mismatch": "記録の不一致",
+      "report_only": "レポートのみ",
+      "unreadable": "トレースを読み取れません",
+      "agent": "Agent 実行"
     },
     "requestMetric": {
       "total": "総リクエスト数",
@@ -484,7 +492,8 @@
       "unanswerable": "回答不能と判定されたケース",
       "error": "実行エラー",
       "timeout": "実行がタイムアウトしました",
-      "skipped": "スキップされたケース"
+      "skipped": "スキップされたケース",
+      "unscored": "採点なし"
     },
     "comparison": {
       "annotation": "注釈が変更されました",
@@ -514,7 +523,14 @@
       "ambiguous_version": "複数の文書バージョンが一致します",
       "unknown_version": "不明な文書バージョン",
       "range_out_of_bounds": "範囲が文書の長さを超えています",
-      "evidence_text_mismatch": "根拠のテキストが原文と一致しません"
+      "evidence_text_mismatch": "根拠のテキストが原文と一致しません",
+      "scope_changed": "確認済みの範囲に変更があります",
+      "collection_changed": "別のコレクションです",
+      "evidence_changed": "根拠が変更されたか利用できません",
+      "source_deleted": "出典が削除されました",
+      "pending": "審査待ち",
+      "needs_info": "情報の追加が必要です",
+      "rejected": "却下済み"
     },
     "cause": {
       "missing": "必須フィールドがありません",
@@ -664,5 +680,27 @@
     "unavailable": "生成が無効かモデルを利用できません。フィードバックの審査は可能です。",
     "external": "外部モデル",
     "local": "ローカルモデル"
+  },
+  "tuning": {
+    "title": "個人用チューニングセット",
+    "run": "チューニングセットを評価",
+    "note": "検索のみを実行します。送信時の設問の版とコレクションのスナップショットを固定します。",
+    "version": "データセットの版",
+    "available": "利用可能な設問 · {{total}}",
+    "all": "すべての設問",
+    "selected": "選択済み · {{count}} / {{total}}",
+    "origin": "元のフィードバックのトレース",
+    "preview": "エクスポート内容を確認",
+    "download": "JSONL をダウンロード",
+    "warning": "設問、フィルター、根拠の位置を含むファイルを安全に保管してください。許可を取り消してもダウンロード済みのファイルは削除されません。"
+  },
+  "run": {
+    "title": "実行診断",
+    "incomplete": "完全にヒットしなかった設問 · {{missed}} / {{valid}}",
+    "basis": "採点対象の正例が分母です。完全にヒットしなかった設問を、最初に確認できた失敗段階に一度だけ計上します。検索は全経路をまとめて判定し、記録不足は別に集計します。",
+    "all": "すべての実行",
+    "hit": "完全ヒット",
+    "attempt": "評価試行 {{index}}",
+    "missing": "一致する対象がないため、記録されたスコアと試行のみ確認できます。"
   }
 }

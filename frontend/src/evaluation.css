@@ -30,3 +30,33 @@
   border-top: 1px solid var(--line);
   padding-top: 12px;
 }
+.tuning-list {
+  max-height: 40vh;
+  overflow: auto;
+}
+.tuning-list > div {
+  padding: 10px 2px;
+  border-top: 1px solid var(--line);
+}
+.tuning-list a {
+  display: block;
+  margin-left: 26px;
+  font-size: 13px;
+}
+.tuning-list input {
+  margin-right: 8px;
+  accent-color: var(--accent);
+}
+.case-picker {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  max-height: 28vh;
+  overflow: auto;
+  margin-top: 16px;
+}
+.diagnosis button:is([aria-expanded="true"], [aria-pressed="true"]) {
+  background: var(--accent);
+  color: white;
+  border-color: var(--accent);
+}

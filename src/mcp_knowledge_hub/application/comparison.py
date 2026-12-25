@@ -271,6 +271,19 @@ class Report(Experiment):
                 raise ValueError("missing scores")
         return self
 
+    def recorded_targets(self, key: str):
+        row = self.cases.get(key)
+        if (
+            row
+            and row.targets
+            and row.target_fingerprint
+            == row.target_identity(
+                self.run_id, self.snapshot_id, self.dataset_hash, key
+            )
+        ):
+            return row.targets
+        return None
+
     @classmethod
     def load(cls, raw: bytes) -> Self:
         data = decode_json(raw)

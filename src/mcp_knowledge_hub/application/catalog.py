@@ -23,8 +23,7 @@ class SearchUnavailable(Unavailable):
 
 
 @dataclass(frozen=True)
-class SearchSnapshot:
-    trace: Trace
+class PublishedSnapshot:
     collection: str
     generation: str
     members: tuple[SnapshotMember, ...]
@@ -37,6 +36,11 @@ class SearchSnapshot:
             ):
                 return member
         raise Unavailable
+
+
+@dataclass(frozen=True)
+class SearchSnapshot(PublishedSnapshot):
+    trace: Trace
 
 
 @dataclass(frozen=True)
@@ -94,12 +98,12 @@ class Catalog:
         self.authorize(collection)
         if any(member.document.collection_id != collection for member in members):
             raise SearchUnavailable
-        yield SearchSnapshot(trace, collection, generation, members)
+        yield SearchSnapshot(collection, generation, members, trace)
         if not members and not authorized(collection):
             raise PermissionError
         self.verify_delivery(members, authorized)
 
-    def selected_texts(self, snapshot: SearchSnapshot, ranges: Sequence[Read]):
+    def selected_texts(self, snapshot: PublishedSnapshot, ranges: Sequence[Read]):
         texts: dict[str, str] = {}
         for span in ranges:
             member = snapshot.member(span.document_id, span.document_version_id)

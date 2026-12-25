@@ -228,7 +228,7 @@ function Attempts({ trace }: { trace: Schema["TraceDetail"] }) {
   })
 }
 
-export function TraceDetail({ id }: { id: string }) {
+export default function TraceDetail({ id }: { id: string }) {
   const { t, describe } = useDisplay()
   const resource = useResource<Schema["TraceDetail"]>("/traces/" + id)
   const { data } = resource
