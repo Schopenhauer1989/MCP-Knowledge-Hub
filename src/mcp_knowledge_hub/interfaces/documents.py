@@ -1,16 +1,23 @@
+from contextlib import contextmanager
 from typing import Literal
 
 from fastapi import HTTPException
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 
-from ..application.catalog import Unavailable
+from ..application.catalog import (
+    Catalog,
+    SearchSnapshot,
+    SearchUnavailable,
+    Unavailable,
+)
 from ..application.retrieval import read_evidence
 from ..contracts.documents import Chunk
 from ..contracts.execution import ContractError
 from ..contracts.query import ContextItem
 from ..contracts.storage import JobError, SnapshotMember
+from ..observability.events import read_trace
 from .jobs import Management
-from .mcp import Input, summary
+from .mcp import Input, Read, summary
 
 
 class Generation(BaseModel):
@@ -30,10 +37,30 @@ class DocumentSummary(Collection):
     chunks: int
 
 
+class SearchDocuments(BaseModel):
+    trace_id: str
+    snapshot_id: str
+    collection: str
+    status: str
+    documents: list[DocumentSummary]
+
+
 class DocumentDetail(BaseModel):
     document: DocumentSummary
     text: str
     chunks: tuple[Chunk, ...]
+
+
+class Selection(Input):
+    ranges: list[Read] = Field(min_length=1)
+
+
+class SelectedRange(Read):
+    text: str
+
+
+class SelectedEvidence(BaseModel):
+    ranges: list[SelectedRange]
 
 
 class Delete(Input):
@@ -52,7 +79,78 @@ def describe(member: SnapshotMember, generation: str):
     )
 
 
+def inventory(snapshot: SearchSnapshot):
+    return SearchDocuments(
+        trace_id=snapshot.trace.trace_id,
+        snapshot_id=snapshot.generation,
+        collection=snapshot.collection,
+        status=snapshot.trace.status,
+        documents=[describe(m, snapshot.generation) for m in snapshot.members],
+    )
+
+
+def historical_document(
+    catalog: Catalog,
+    snapshot: SearchSnapshot,
+    document_id: str,
+    document_version_id: str,
+):
+    member = snapshot.member(document_id, document_version_id)
+    return DocumentDetail(
+        document=describe(member, snapshot.generation),
+        text=catalog.version(member).normalized_text,
+        chunks=member.chunk_set.chunks,
+    )
+
+
+def select(catalog: Catalog, snapshot: SearchSnapshot, request: Selection):
+    texts: dict[str, str] = {}
+    ranges = []
+    for span in request.ranges:
+        member = snapshot.member(span.document_id, span.document_version_id)
+        if span.document_id not in texts:
+            texts[span.document_id] = catalog.version(member).normalized_text
+        ranges.append(
+            SelectedRange(**span.model_dump(), text=span.read(texts[span.document_id]))
+        )
+    return SelectedEvidence(ranges=ranges)
+
+
 def routes(app: Management):
+
+    @contextmanager
+    def search_scope(id: str):
+        with app.jobs.workspace.lease():
+            catalog = app.jobs.catalog()
+            trace = read_trace(app.jobs.config.workspace, id)
+            try:
+                snapshot = catalog.search_snapshot(trace)
+            except SearchUnavailable:
+                raise HTTPException(404, "SEARCH_SNAPSHOT_UNAVAILABLE") from None
+            yield catalog, snapshot
+            catalog.verify_delivery(snapshot.members, app.jobs.authorized)
+
+    @app.get("/api/v1/traces/{id}/documents")
+    def search_documents(id: str) -> SearchDocuments:
+        with search_scope(id) as (_, snapshot):
+            return inventory(snapshot)
+
+    @app.get("/api/v1/traces/{id}/documents/{document_id}")
+    def search_document(
+        id: str, document_id: str, document_version_id: str
+    ) -> DocumentDetail:
+        with search_scope(id) as (catalog, snapshot):
+            return historical_document(
+                catalog, snapshot, document_id, document_version_id
+            )
+
+    @app.post("/api/v1/traces/{id}/selection")
+    def search_selection(id: str, request: Selection) -> SelectedEvidence:
+        with search_scope(id) as (catalog, snapshot):
+            try:
+                return select(catalog, snapshot, request)
+            except ValueError:
+                raise HTTPException(422, "INVALID_ARGUMENT") from None
 
     @app.get("/api/v1/collections")
     def collections() -> list[Collection]:

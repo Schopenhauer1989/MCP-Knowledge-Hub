@@ -568,6 +568,30 @@ class Manifest:
                 (document_id,),
             ).fetchone()[0]
 
+    def published_members(self, generation: str):
+        with self._writer.access():
+            row = self._db.execute(
+                """
+                SELECT collection_id FROM snapshots
+                JOIN generation_builds USING(collection_id, generation)
+                WHERE generation = ? AND published_at IS NOT NULL
+                """,
+                (generation,),
+            ).fetchone()
+            if row is None:
+                return None
+            rows = self._db.execute(
+                """
+                SELECT data FROM members JOIN chunk_sets USING(set_id)
+                WHERE generation = ? AND version_id NOT IN (SELECT version_id FROM revoked_versions)
+                ORDER BY document_id
+                """,
+                (generation,),
+            )
+            return row[0], tuple(
+                SnapshotMember.model_validate_json(data) for (data,) in rows
+            )
+
     def published_member(self, set_id: str) -> SnapshotMember:
         with self._writer.access():
             row = self._db.execute(

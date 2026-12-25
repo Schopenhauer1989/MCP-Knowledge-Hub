@@ -151,6 +151,22 @@ def main(*, subscribers: tuple[Subscriber, ...] = ()) -> int:
     sync.add_argument("--collection", default="default")
     sync.add_argument("--dry-run", action="store_true")
     trace = commands.add_parser("trace").add_subparsers(dest="action", required=True)
+    trace.add_parser("documents").add_argument("trace_id")
+    document = trace.add_parser("document")
+    document.add_argument("trace_id")
+    document.add_argument("document_id")
+    document.add_argument("document_version_id")
+    choose = trace.add_parser("select")
+    choose.add_argument("trace_id")
+    choose.add_argument(
+        "--range",
+        dest="ranges",
+        required=True,
+        action="append",
+        nargs=4,
+        metavar=("DOCUMENT_ID", "DOCUMENT_VERSION_ID", "START", "END"),
+        help="Select a half-open range of Unicode code points in normalized text. Repeat for more ranges.",
+    )
     show = trace.add_parser("show")
     show.add_argument("trace_id")
     show.add_argument("--chunk-id")
@@ -259,6 +275,70 @@ def main(*, subscribers: tuple[Subscriber, ...] = ()) -> int:
                     print(json.dumps({"expired": expired}))
                     return 0
                 record = read_trace(config.workspace, args.trace_id)
+                if args.action in ("documents", "document", "select"):
+                    from ..application.catalog import Catalog, Unavailable
+                    from .documents import (
+                        Selection,
+                        historical_document,
+                        inventory,
+                        select,
+                    )
+                    from .stdio import effective_collections, settings
+
+                    config = settings(PROFILE)
+
+                    def authorized(collection: str):
+                        allowed = effective_collections(PROFILE, config)
+                        return allowed is None or collection in allowed
+
+                    try:
+                        with (
+                            Registry(config) as registry,
+                            registry.workspace() as workspace,
+                        ):
+                            catalog = Catalog(
+                                workspace.manifest,
+                                config.retrieval.allowed_collections,
+                                Event(),
+                            )
+                            snapshot = catalog.search_snapshot(record)
+                            if args.action == "document":
+                                result = historical_document(
+                                    catalog,
+                                    snapshot,
+                                    args.document_id,
+                                    args.document_version_id,
+                                )
+                            elif args.action == "select":
+                                try:
+                                    request = Selection.model_validate(
+                                        {
+                                            "ranges": [
+                                                {
+                                                    "document_id": d,
+                                                    "document_version_id": v,
+                                                    "start": int(a),
+                                                    "end": int(b),
+                                                }
+                                                for d, v, a, b in args.ranges
+                                            ]
+                                        }
+                                    )
+                                    result = select(catalog, snapshot, request)
+                                except ValueError:
+                                    print(json.dumps({"code": "INVALID_ARGUMENT"}))
+                                    return 1
+                            else:
+                                result = inventory(snapshot)
+                            catalog.verify_delivery(snapshot.members, authorized)
+                            print(result.model_dump_json())
+                            return 0
+                    except PermissionError:
+                        print(json.dumps({"code": "ACCESS_DENIED"}))
+                        return 1
+                    except Unavailable:
+                        print(json.dumps({"code": "SEARCH_SNAPSHOT_UNAVAILABLE"}))
+                        return 1
                 if args.chunk_id is not None:
                     print(replay(record, args.chunk_id).model_dump_json())
                 else:

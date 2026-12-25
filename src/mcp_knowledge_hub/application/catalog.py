@@ -4,6 +4,7 @@ from dataclasses import dataclass
 from pathlib import PurePosixPath
 from threading import Event
 
+from ..contracts.execution import Trace
 from ..contracts.storage import SnapshotMember
 from ..core.evidence import EvidenceId, clip_item, excerpt
 from ..infrastructure.manifest import Manifest
@@ -13,6 +14,27 @@ READ_LIMIT = 4096
 
 class Unavailable(Exception):
     pass
+
+
+class SearchUnavailable(Unavailable):
+    pass
+
+
+@dataclass(frozen=True)
+class SearchSnapshot:
+    trace: Trace
+    collection: str
+    generation: str
+    members: tuple[SnapshotMember, ...]
+
+    def member(self, document_id: str, version: str) -> SnapshotMember:
+        for member in self.members:
+            if (
+                member.document.id == document_id
+                and member.chunk_set.document_version_id == version
+            ):
+                return member
+        raise Unavailable
 
 
 @dataclass(frozen=True)
@@ -44,6 +66,32 @@ class Catalog:
         if snapshot is None:
             raise Unavailable
         return snapshot.members
+
+    def search_snapshot(self, trace: Trace) -> SearchSnapshot:
+        if not trace.events or trace.status not in ("success", "degraded"):
+            raise SearchUnavailable
+        root = trace.events[0]
+        generation = root.snapshot_id
+        if (
+            root.stage != "root"
+            or root.pipeline_trace_id != trace.trace_id
+            or trace.run_id is not None
+            or not generation
+            or any(
+                event.snapshot_id != generation or event.stage == "generation"
+                for event in trace.events
+            )
+            or not any(event.context is not None for event in trace.events)
+        ):
+            raise SearchUnavailable
+        published = self.manifest.published_members(generation)
+        if published is None:
+            raise SearchUnavailable
+        collection, members = published
+        self.authorize(collection)
+        if any(member.document.collection_id != collection for member in members):
+            raise SearchUnavailable
+        return SearchSnapshot(trace, collection, generation, members)
 
     def source(self, evidence_id: str):
         self.check_cancelled()
