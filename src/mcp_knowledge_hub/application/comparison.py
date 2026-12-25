@@ -6,7 +6,8 @@ from typing import Annotated, Any, Literal, Self
 from pydantic import Field, model_validator
 
 from ..contracts.base import Contract, decode_json
-from ..contracts.dataset import DatasetIssue, issue_statuses
+from ..contracts.dataset import Annotation, ChunkTarget, DatasetIssue, issue_statuses
+from ..contracts.documents import Read
 from ..contracts.evaluation import (
     COMPLETED_STATUSES,
     EvaluationStatus,
@@ -15,7 +16,7 @@ from ..contracts.evaluation import (
 )
 from ..core.evaluation import percentile_99
 from ..observability.redaction import identifier
-from .dataset import safe_issue_reason
+from .dataset import Case, safe_issue_reason
 
 TraceId = Annotated[str, Field(pattern="^[a-f0-9]{32}$")]
 Fingerprint = Annotated[str, Field(pattern="^[a-f0-9]{64}$")]
@@ -117,7 +118,39 @@ class AgentCoverage(Contract):
         return self
 
 
+def request_fingerprint(case: Case):
+    return fingerprint([case.query, case.user_filters.model_dump(mode="json")])
+
+
+class Targets(Contract):
+    ranges: tuple[Read, ...]
+    documents: tuple[str, ...]
+    chunks: tuple[ChunkTarget, ...]
+
+    @classmethod
+    def resolve(cls, annotation: Annotation, documents: dict[str, str]):
+        return cls(
+            ranges=tuple(
+                Read(
+                    document_id=documents[e.document_version_id],
+                    document_version_id=e.document_version_id,
+                    start=e.start,
+                    end=e.end,
+                )
+                for e in annotation.evidence
+            ),
+            documents=annotation.relevant_documents,
+            chunks=annotation.relevant_chunks,
+        )
+
+
 class CaseResult(Contract):
+    targets: Targets | None = Field(
+        default=None, exclude_if=lambda value: value is None
+    )
+    target_fingerprint: Fingerprint | None = Field(
+        default=None, exclude_if=lambda value: value is None
+    )
     agent_coverage: AgentCoverage | None = Field(
         default=None, exclude_if=lambda value: value is None
     )
@@ -130,6 +163,22 @@ class CaseResult(Contract):
     stages: dict[str, StageResult]
     tokens_used: int
     truncated: bool
+
+    def target_identity(
+        self, run_id: str, snapshot_id: str, dataset_hash: str, case_id: str
+    ):
+        return fingerprint(
+            [
+                run_id,
+                snapshot_id,
+                dataset_hash,
+                case_id,
+                self.request,
+                self.annotation,
+                [attempt.model_dump() for attempt in self.attempts],
+                self.targets.model_dump() if self.targets else None,
+            ]
+        )
 
 
 type Exclusion = Literal["strict_routes", "error", "timeout", "unanswerable", "skipped"]

@@ -98,7 +98,7 @@ def benchmark(
         elif selection:
             if not isinstance(path, Path) or not isinstance(manifest, Path):
                 raise ValueError("missing showcase manifest")
-            dataset, groups = selection.load(path, manifest, versions, snapshot)
+            dataset, groups = selection.load(path, manifest, versions, snapshot.members)
         else:
             dataset = load_dataset(
                 path,

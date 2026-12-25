@@ -4,6 +4,7 @@ from typing import Literal
 
 from ..contracts.base import Contract, FrozenMap
 from ..contracts.documents import Read
+from ..contracts.evaluation import StageResult
 from ..contracts.execution import (
     EvidenceReference,
     FusionHit,
@@ -148,17 +149,9 @@ def inspect_stage(
         if name == "context" and hit.reason and kept < prior:
             checks = ("context_budget", "merged_ranges")
 
-    def reached(end: int):
-        value = evidence_coverage(target, visible[:end])
-        return value > 0 and value >= threshold
-
-    coverage = evidence_coverage(target, visible)
+    coverage, first = _coverage(target, visible, ranks, threshold)
     if name in ("dense", "bm25") and not coverage:
         checks = ("filters", "recall_limit", "index")
-    first = None
-    if coverage > 0 and coverage >= threshold:
-        index = bisect_left(range(len(visible) + 1), True, key=reached)
-        first = ranks[index - 1]
     return StageDiagnosis(
         status=stage.status,
         top_k=stage.top_k,
@@ -170,8 +163,35 @@ def inspect_stage(
     )
 
 
+def _coverage(target, visible, ranks, threshold):
+    def reached(end: int):
+        value = evidence_coverage(target, visible[:end])
+        return value > 0 and value >= threshold
+
+    coverage = evidence_coverage(target, visible)
+    first = None
+    if coverage > 0 and coverage >= threshold:
+        index = bisect_left(range(len(visible) + 1), True, key=reached)
+        first = ranks[index - 1]
+    return coverage, first
+
+
+def _segment_stage(name, stage, refs, target, threshold, retained: StageResult | None):
+    if retained is not None and stage.status in ("missing_record", "not_executed"):
+        coverage, first = _coverage(
+            target, retained.hits, range(1, len(retained.hits) + 1), threshold
+        )
+        return StageDiagnosis(status="report_only", coverage=coverage, first_rank=first)
+    return inspect_stage(name, stage, refs, target, threshold)
+
+
 def diagnose(
-    trace: Trace, targets: tuple[Read, ...], threshold: float, readable: bool
+    trace: Trace,
+    targets: tuple[Read, ...],
+    threshold: float,
+    readable: bool,
+    *,
+    retained: Mapping[str, StageResult] | None = None,
 ) -> Diagnosis:
     events = {event.stage: event for event in trace.events}
     refs = {
@@ -189,7 +209,9 @@ def diagnose(
         SegmentDiagnosis(
             target=target,
             stages={
-                name: inspect_stage(name, stage, refs, target, threshold)
+                name: _segment_stage(
+                    name, stage, refs, target, threshold, (retained or {}).get(name)
+                )
                 for name, stage in stages.items()
             },
         )

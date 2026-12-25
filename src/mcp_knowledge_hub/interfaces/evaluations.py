@@ -1,11 +1,24 @@
+import json
+from functools import partial
+
 from fastapi import HTTPException, Response
 from pydantic import BaseModel, Field, PositiveInt
 
 from ..application.candidates import Candidates
+from ..application.catalog import Unavailable
 from ..application.comparison import Report, compare
+from ..application.dataset import load_dataset
 from ..application.feedback import FeedbackConflict
-from ..application.personal import ExportFile, ExportPreview, PersonalRun, export
+from ..application.personal import (
+    ExportFile,
+    ExportPreview,
+    PersonalRun,
+    export,
+    reload_personal,
+)
+from ..application.run_diagnosis import Failure, RunDiagnosis, diagnose_run
 from ..bootstrap.benchmark import benchmark
+from ..bootstrap.showcase import Selection
 from ..contracts.dataset import DatasetIssue
 from ..contracts.execution import ContractError
 from ..contracts.storage import JobCancelled
@@ -180,8 +193,73 @@ def routes(app: Management):
         app.jobs.authorize(collection)
         return record
 
+    @app.get("/api/v1/evaluations/{id}/diagnosis")
+    def diagnosis(
+        id: str,
+        response: Response,
+        stage: Failure | None = None,
+        case_id: str | None = None,
+    ) -> RunDiagnosis:
+        response.headers["Cache-Control"] = "no-store"
+        record = report(id)
+        with app.jobs.workspace.lease():
+            published = app.jobs.workspace.manifest.published_members(
+                record.snapshot_id
+            )
+            result = diagnose_run(
+                record,
+                app.jobs.config.workspace,
+                published[1] if published else (),
+                stage,
+                case_id,
+            )
+            app.jobs.authorize(app.jobs.reports[id][0])
+            return result
+
     @app.get("/api/v1/evaluations/{id}/compare")
     def comparison(id: str, baseline: str) -> Comparison:
         return Comparison.model_validate(
             compare(report(baseline), report(id), "retrieval.context.top_k")
         )
+
+
+def diagnose_command(args, root, workspace, catalog, authorized):
+    try:
+        report = Report.load(args.report.read_bytes())
+    except (ValueError, RecursionError, OSError):
+        print(json.dumps({"error": "invalid evaluation report"}))
+        return 2
+    published = workspace.manifest.published_members(report.snapshot_id)
+    if published:
+        catalog.authorize(published[0])
+    elif catalog.allowed is not None:
+        raise PermissionError
+    members = published[1] if published else ()
+    versions = ((m.document.source_key, catalog.version(m)) for m in members)
+    dataset = None
+    try:
+        if args.dataset:
+            snapshot = (
+                workspace.manifest.active_snapshot(published[0]) if published else None
+            )
+            dataset = load_dataset(
+                args.dataset,
+                versions=versions,
+                manifest=args.manifest,
+                chunk_sets=(m.chunk_set for m in members),
+                personal=partial(reload_personal, workspace, snapshot)
+                if snapshot and snapshot.build.generation == report.snapshot_id
+                else None,
+            )
+        if args.showcase:
+            path, manifest, selection = Selection.open(
+                root, args.showcase, args.source_lang
+            )
+            dataset, _ = selection.load(path, manifest, versions, members)
+    except (ValueError, RecursionError, OSError, Unavailable):
+        dataset = None
+    result = diagnose_run(report, root, members, args.stage, args.case_id, dataset)
+    if published and not authorized(published[0]):
+        raise PermissionError
+    print(result.model_dump_json())
+    return 0

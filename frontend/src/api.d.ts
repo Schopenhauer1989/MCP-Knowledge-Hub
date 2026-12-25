@@ -256,6 +256,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/evaluations/{id}/diagnosis": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["diagnosis_api_v1_evaluations__id__diagnosis_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/evidence/{id}": {
         parameters: {
             query?: never;
@@ -742,6 +758,18 @@ export interface components {
             chunk_id: string;
             replay: components["schemas"]["CandidateReplay"];
         };
+        CaseDiagnosis: {
+            attempts: components["schemas"]["Attempt"][];
+            chunks: components["schemas"]["ChunkTarget"][];
+            diagnosis: components["schemas"]["Diagnosis"] | null;
+            documents: string[];
+            exclusion: components["schemas"]["Exclusion"] | "unscored" | null;
+            failure: ("recall" | "fusion" | "rerank" | "context" | "insufficient") | null;
+            full_hit: boolean | null;
+            status: components["schemas"]["EvaluationStatus"];
+            target_status: "recorded" | "matched" | "missing" | "mismatch";
+            trace_id: string;
+        };
         CaseResult: {
             agent_coverage?: components["schemas"]["AgentCoverage"] | null;
             annotation: string;
@@ -752,6 +780,8 @@ export interface components {
                 [key: string]: components["schemas"]["StageResult"];
             };
             status: components["schemas"]["EvaluationStatus"];
+            target_fingerprint?: string | null;
+            targets?: components["schemas"]["Targets"] | null;
             tokens_used: number;
             trace_id: string;
             truncated: boolean;
@@ -1323,6 +1353,25 @@ export interface components {
             median?: number | null;
             minimum?: number | null;
         };
+        RunDiagnosis: {
+            cases: {
+                [key: string]: components["schemas"]["CaseDiagnosis"];
+            };
+            counts: {
+                [key: string]: number;
+            };
+            dataset_hash: string;
+            exclusions: {
+                [key: string]: number;
+            };
+            incomplete: number;
+            issues: components["schemas"]["DatasetIssue"][];
+            n_valid: number;
+            run_id: string;
+            snapshot_id: string;
+            threshold: number;
+            total: number;
+        };
         SearchDocuments: {
             collection: string;
             documents: components["schemas"]["DocumentSummary"][];
@@ -1396,6 +1445,11 @@ export interface components {
         };
         Submitted: {
             job_id: string;
+        };
+        Targets: {
+            chunks: components["schemas"]["ChunkTarget"][];
+            documents: string[];
+            ranges: components["schemas"]["Read"][];
         };
         TextRange: {
             end: number;
@@ -2839,6 +2893,86 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["Comparison"];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    diagnosis_api_v1_evaluations__id__diagnosis_get: {
+        parameters: {
+            query?: {
+                stage?: ("recall" | "fusion" | "rerank" | "context" | "insufficient") | null;
+                case_id?: string | null;
+            };
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RunDiagnosis"];
                 };
             };
             401: {

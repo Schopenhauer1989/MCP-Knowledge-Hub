@@ -5,9 +5,10 @@ import sqlite3
 from contextlib import contextmanager
 from pathlib import Path
 from threading import Event, current_thread, main_thread
-from typing import Literal
+from typing import Literal, get_args
 from uuid import uuid4
 
+from ..application.run_diagnosis import Failure
 from ..bootstrap import ConfigError, Registry
 from ..bootstrap.local import local_config, run_text
 from ..bootstrap.registry import model_cache
@@ -123,6 +124,13 @@ def run_workspace_command(args: argparse.Namespace, config: Config) -> int:
             catalog = Catalog(
                 workspace.manifest, config.retrieval.allowed_collections, Event()
             )
+            if args.command == "diagnose":
+                from .evaluations import diagnose_command
+
+                with workspace.lease():
+                    return diagnose_command(
+                        args, config.workspace, workspace, catalog, authorized
+                    )
             if args.command == "candidate":
                 if args.action == "generate":
                     from . import questions
@@ -322,6 +330,15 @@ def main(*, subscribers: tuple[Subscriber, ...] = ()) -> int:
     export.add_argument("--trace-id")
     trace.add_parser("cleanup")
     commands.add_parser("read").add_argument("evidence_id")
+    review = commands.add_parser("diagnose", allow_abbrev=False)
+    review.add_argument("report", type=Path)
+    review.add_argument("--stage", choices=get_args(Failure))
+    review.add_argument("--case-id")
+    legacy = review.add_mutually_exclusive_group()
+    legacy.add_argument("--dataset", type=Path)
+    legacy.add_argument("--showcase", choices=("tuning", "acceptance"))
+    review.add_argument("--source-lang", choices=LANGUAGES)
+    review.add_argument("--manifest", type=Path)
     batch = commands.add_parser("evaluate", allow_abbrev=False)
     inputs = batch.add_mutually_exclusive_group(required=True)
     inputs.add_argument("--dataset", type=Path)
@@ -371,6 +388,11 @@ def main(*, subscribers: tuple[Subscriber, ...] = ()) -> int:
             batch.error("--personal cannot use a manifest")
         if args.case_id and not args.personal:
             batch.error("--case-id requires --personal")
+    if args.command == "diagnose":
+        if args.source_lang and not args.showcase:
+            review.error("--source-lang requires --showcase")
+        if args.manifest and not args.dataset:
+            review.error("--manifest requires --dataset")
     if args.command == "evaluate" and args.source_lang and not args.showcase:
         batch.error("--source-lang requires --showcase")
     if args.command in ("mcp", "start", "core-status"):
@@ -413,7 +435,7 @@ def main(*, subscribers: tuple[Subscriber, ...] = ()) -> int:
             print(json.dumps({"created": PROFILE.name}))
             return 0
         config = local_config(PROFILE)
-        if args.command in ("trace", "feedback", "candidate"):
+        if args.command in ("trace", "feedback", "candidate", "diagnose"):
             history = TraceHistory(config.workspace)
             try:
                 if args.command == "trace" and args.action == "export":
@@ -427,6 +449,8 @@ def main(*, subscribers: tuple[Subscriber, ...] = ()) -> int:
                         )
                     )
                     return 0
+                if args.command == "diagnose":
+                    return run_workspace_command(args, config)
                 if args.action == "cleanup":
                     with writer_lock(Path(config.workspace)):
                         expired = history.cleanup(

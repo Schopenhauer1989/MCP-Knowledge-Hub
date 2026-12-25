@@ -32,11 +32,11 @@ def evidence_coverage(
     return total / (target.end - target.start)
 
 
-type Target = Evidence | ChunkTarget | str
+type Target = Evidence | Read | ChunkTarget | str
 
 
-def _fraction(target: Target, hits: tuple[RankedHit, ...]) -> float:
-    if isinstance(target, Evidence):
+def target_coverage(target: Target, hits: tuple[RankedHit, ...]) -> float:
+    if isinstance(target, (Evidence, Read)):
         return evidence_coverage(target, hits)
     if isinstance(target, ChunkTarget):
         return any(target in hit.chunks for hit in hits)
@@ -46,7 +46,7 @@ def _fraction(target: Target, hits: tuple[RankedHit, ...]) -> float:
 def scores(
     targets: tuple[Target, ...], hits: tuple[RankedHit, ...], threshold: float
 ) -> dict[str, float]:
-    coverage = [_fraction(target, hits) for target in targets]
+    coverage = [target_coverage(target, hits) for target in targets]
 
     def reached(value: float) -> bool:
         return value > 0 and value >= threshold
@@ -58,7 +58,7 @@ def scores(
             range(len(hits) + 1),
             True,
             key=lambda end: any(
-                reached(_fraction(target, hits[:end])) for target in targets
+                reached(target_coverage(target, hits[:end])) for target in targets
             ),
         )
         reciprocal = 1 / rank

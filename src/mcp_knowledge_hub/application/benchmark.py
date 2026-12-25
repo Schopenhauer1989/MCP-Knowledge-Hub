@@ -21,7 +21,9 @@ from .comparison import (
     Exclusion,
     Experiment,
     Report,
+    Targets,
     fingerprint,
+    request_fingerprint,
 )
 from .dataset import Case, Dataset, Retriever
 from .stage_results import retained_stages
@@ -159,6 +161,9 @@ def run_cases(
     cases = {}
     exclusions = {}
     samples = []
+    documents = {
+        m.chunk_set.document_version_id: m.document.id for m in snapshot.members
+    }
     for case in dataset.cases:
         if progress:
             progress(len(samples))
@@ -204,10 +209,9 @@ def run_cases(
         elif not case.annotation.answerable:
             exclusions[key] = "unanswerable"
         samples.append(sample)
-        cases[key] = CaseResult(
-            request=fingerprint(
-                [case.query, case.user_filters.model_dump(mode="json")]
-            ),
+        row = CaseResult(
+            targets=Targets.resolve(case.annotation, documents),
+            request=request_fingerprint(case),
             annotation=fingerprint(case.annotation.model_dump(mode="json")),
             status=sample.status,
             reason=reason,
@@ -219,6 +223,13 @@ def run_cases(
             truncated=any(
                 h.truncated for e in trace.events if e.context for h in e.context.hits
             ),
+        )
+        cases[key] = row.model_copy(
+            update={
+                "target_fingerprint": row.target_identity(
+                    run, snapshot.build.generation, dataset.dataset_hash, key
+                )
+            }
         )
         if progress:
             progress(len(samples))

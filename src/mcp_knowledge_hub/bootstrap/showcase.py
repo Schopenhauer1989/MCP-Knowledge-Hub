@@ -11,7 +11,7 @@ from ..application.dataset import Manifest, parse_manifest, read_row, resolve_ro
 from ..contracts.dataset import DatasetIssue
 from ..contracts.documents import DocumentVersion
 from ..contracts.evaluation import EvaluationBatch
-from ..contracts.storage import Snapshot
+from ..contracts.storage import Snapshot, SnapshotMember
 from ..plugins.loaders import Loader
 from ..showcase import DATASETS, LANGUAGES, SHOWCASE_ROOT
 from .evaluation import evaluate
@@ -180,10 +180,10 @@ class Selection:
         path: Path,
         manifest: Path,
         versions: Iterable[tuple[str, DocumentVersion]],
-        snapshot: Snapshot,
+        members: tuple[SnapshotMember, ...],
     ):
         indexed = tuple(versions)
-        paths = {m.document.source_key for m in snapshot.members}
+        paths = {m.document.source_key for m in members}
         actual = {key.partition("/")[0] for key in paths}
         expected = set(LANGUAGES) if self.lang == "all" else {self.lang}
         corpus = SHOWCASE_ROOT / self.dataset
