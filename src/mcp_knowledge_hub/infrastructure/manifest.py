@@ -583,7 +583,7 @@ class Manifest:
             rows = self._db.execute(
                 """
                 SELECT data FROM members JOIN chunk_sets USING(set_id)
-                WHERE generation = ? AND version_id NOT IN (SELECT version_id FROM revoked_versions)
+                WHERE generation = ? AND set_id IN (SELECT set_id FROM readable_members)
                 ORDER BY document_id
                 """,
                 (generation,),

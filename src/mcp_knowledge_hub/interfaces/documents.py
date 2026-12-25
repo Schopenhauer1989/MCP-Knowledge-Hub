@@ -124,11 +124,10 @@ def routes(app: Management):
             catalog = app.jobs.catalog()
             trace = read_trace(app.jobs.config.workspace, id)
             try:
-                snapshot = catalog.search_snapshot(trace)
+                with catalog.search_snapshot(trace, app.jobs.authorized) as snapshot:
+                    yield catalog, snapshot
             except SearchUnavailable:
                 raise HTTPException(404, "SEARCH_SNAPSHOT_UNAVAILABLE") from None
-            yield catalog, snapshot
-            catalog.verify_delivery(snapshot.members, app.jobs.authorized)
 
     @app.get("/api/v1/traces/{id}/documents")
     def search_documents(id: str) -> SearchDocuments:

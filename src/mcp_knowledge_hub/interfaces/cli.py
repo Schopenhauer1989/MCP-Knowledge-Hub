@@ -11,6 +11,7 @@ from uuid import uuid4
 from ..bootstrap import ConfigError, Registry
 from ..bootstrap.local import local_config, run_text
 from ..bootstrap.registry import model_cache
+from ..bootstrap.schema import Config
 from ..contracts import ContractError, ExecutionContext
 from ..contracts.storage import JobError
 from ..infrastructure.model_files import BGE_FILES, MODELS, ModelFiles
@@ -85,6 +86,63 @@ def _interruptible(cancellation: Event):
         yield
     finally:
         signal.signal(signal.SIGINT, previous)
+
+
+def inspect_snapshot(args: argparse.Namespace, config: Config) -> int:
+    from ..application.catalog import Catalog, SearchUnavailable, Unavailable
+    from . import documents
+    from .mcp import Read
+    from .stdio import effective_collections
+
+    if config.workspace == ":temporary:":
+        print(json.dumps({"code": "SEARCH_SNAPSHOT_UNAVAILABLE"}))
+        return 1
+    config.workspace = str(Path(config.workspace).resolve())
+
+    def authorized(collection: str):
+        allowed = effective_collections(PROFILE, config)
+        return allowed is None or collection in allowed
+
+    try:
+        with Registry(config) as registry, registry.workspace() as workspace:
+            catalog = Catalog(
+                workspace.manifest, config.retrieval.allowed_collections, Event()
+            )
+            trace = read_trace(config.workspace, args.trace_id)
+            with catalog.search_snapshot(trace, authorized) as snapshot:
+                if args.action == "document":
+                    result = documents.historical_document(
+                        catalog, snapshot, args.document_id, args.document_version_id
+                    )
+                elif args.action == "select":
+                    try:
+                        request = documents.Selection(
+                            ranges=[
+                                Read(
+                                    document_id=document,
+                                    document_version_id=version,
+                                    start=int(start),
+                                    end=int(end),
+                                )
+                                for document, version, start, end in args.ranges
+                            ]
+                        )
+                        result = documents.select(catalog, snapshot, request)
+                    except ValueError:
+                        print(json.dumps({"code": "INVALID_ARGUMENT"}))
+                        return 1
+                else:
+                    result = documents.inventory(snapshot)
+            print(result.model_dump_json())
+            return 0
+    except PermissionError:
+        code = "ACCESS_DENIED"
+    except SearchUnavailable:
+        code = "SEARCH_SNAPSHOT_UNAVAILABLE"
+    except Unavailable:
+        code = "EVIDENCE_UNAVAILABLE"
+    print(json.dumps({"code": code}))
+    return 1
 
 
 def main(*, subscribers: tuple[Subscriber, ...] = ()) -> int:
@@ -274,71 +332,9 @@ def main(*, subscribers: tuple[Subscriber, ...] = ()) -> int:
                         )
                     print(json.dumps({"expired": expired}))
                     return 0
-                record = read_trace(config.workspace, args.trace_id)
                 if args.action in ("documents", "document", "select"):
-                    from ..application.catalog import Catalog, Unavailable
-                    from .documents import (
-                        Selection,
-                        historical_document,
-                        inventory,
-                        select,
-                    )
-                    from .stdio import effective_collections, settings
-
-                    config = settings(PROFILE)
-
-                    def authorized(collection: str):
-                        allowed = effective_collections(PROFILE, config)
-                        return allowed is None or collection in allowed
-
-                    try:
-                        with (
-                            Registry(config) as registry,
-                            registry.workspace() as workspace,
-                        ):
-                            catalog = Catalog(
-                                workspace.manifest,
-                                config.retrieval.allowed_collections,
-                                Event(),
-                            )
-                            snapshot = catalog.search_snapshot(record)
-                            if args.action == "document":
-                                result = historical_document(
-                                    catalog,
-                                    snapshot,
-                                    args.document_id,
-                                    args.document_version_id,
-                                )
-                            elif args.action == "select":
-                                try:
-                                    request = Selection.model_validate(
-                                        {
-                                            "ranges": [
-                                                {
-                                                    "document_id": d,
-                                                    "document_version_id": v,
-                                                    "start": int(a),
-                                                    "end": int(b),
-                                                }
-                                                for d, v, a, b in args.ranges
-                                            ]
-                                        }
-                                    )
-                                    result = select(catalog, snapshot, request)
-                                except ValueError:
-                                    print(json.dumps({"code": "INVALID_ARGUMENT"}))
-                                    return 1
-                            else:
-                                result = inventory(snapshot)
-                            catalog.verify_delivery(snapshot.members, authorized)
-                            print(result.model_dump_json())
-                            return 0
-                    except PermissionError:
-                        print(json.dumps({"code": "ACCESS_DENIED"}))
-                        return 1
-                    except Unavailable:
-                        print(json.dumps({"code": "SEARCH_SNAPSHOT_UNAVAILABLE"}))
-                        return 1
+                    return inspect_snapshot(args, config)
+                record = read_trace(config.workspace, args.trace_id)
                 if args.chunk_id is not None:
                     print(replay(record, args.chunk_id).model_dump_json())
                 else:

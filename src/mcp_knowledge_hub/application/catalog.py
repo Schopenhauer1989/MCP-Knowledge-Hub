@@ -1,5 +1,6 @@
 from collections.abc import Callable, Sequence
 from concurrent.futures import CancelledError
+from contextlib import contextmanager
 from dataclasses import dataclass
 from pathlib import PurePosixPath
 from threading import Event
@@ -67,7 +68,8 @@ class Catalog:
             raise Unavailable
         return snapshot.members
 
-    def search_snapshot(self, trace: Trace) -> SearchSnapshot:
+    @contextmanager
+    def search_snapshot(self, trace: Trace, authorized: Callable[[str], bool]):
         if not trace.events or trace.status not in ("success", "degraded"):
             raise SearchUnavailable
         root = trace.events[0]
@@ -78,7 +80,7 @@ class Catalog:
             or trace.run_id is not None
             or not generation
             or any(
-                event.snapshot_id != generation or event.stage == "generation"
+                event.snapshot_id != generation or event.answer is not None
                 for event in trace.events
             )
             or not any(event.context is not None for event in trace.events)
@@ -91,7 +93,10 @@ class Catalog:
         self.authorize(collection)
         if any(member.document.collection_id != collection for member in members):
             raise SearchUnavailable
-        return SearchSnapshot(trace, collection, generation, members)
+        yield SearchSnapshot(trace, collection, generation, members)
+        if not members and not authorized(collection):
+            raise PermissionError
+        self.verify_delivery(members, authorized)
 
     def source(self, evidence_id: str):
         self.check_cancelled()

@@ -3,6 +3,8 @@ import subprocess
 
 import yaml
 
+from mcp_knowledge_hub.bootstrap import Registry, resolve_config
+from tests.test_bounded_ask import chat as chat
 from tests.test_local_api import ingest, listening, upload
 from tests.test_stdio import configure, publish, stdio
 
@@ -189,3 +191,19 @@ def test_selection_across_chunks_and_same_named_documents_checks_every_range(tmp
         assert select().status_code == 422
         configure(tmp_path, allowed=("other",))
         assert select(*ranges).status_code == 403
+
+
+def test_empty_answer_does_not_qualify_as_a_zero_hit_search(tmp_path, chat):
+    publish(tmp_path, guide="hello")
+    config = resolve_config(
+        tmp_path / "config.yaml", cli={"workspace": str(tmp_path / "data")}
+    )
+    with Registry(config) as registry, registry.workspace() as workspace:
+        answer = registry.ask(
+            workspace, "hello", "demo", filters={"source_key": "missing"}
+        )
+    trace = cli(tmp_path, "trace", "show", answer.trace_id)
+    assert trace["events"][-1]["answer"]["status"] == "insufficient"
+    assert cli(tmp_path, "trace", "documents", answer.trace_id, code=1) == {
+        "code": "SEARCH_SNAPSHOT_UNAVAILABLE"
+    }
