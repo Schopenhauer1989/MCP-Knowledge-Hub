@@ -6,20 +6,33 @@
 
 Turn your documents into a searchable knowledge base, connect it to AI assistants through MCP, and trace every retrieval back to its source.
 
-| Start here | What you'll do |
+## What can you look up?
+
+| Try it with | Follow the evidence |
 | --- | --- |
-| [Quick Start](#quick-start) | Search two manuals from the command line and verify both passages. |
-| [Full Experience](#full-experience) | Build the Dashboard with Docker or a wheel and follow a search to its source. |
+| Local technical docs | [Find a Git command](#quick-start) or check which Kubernetes controller fits your workload. |
+| Personal notes | [Build a library](#your-own-library) and verify the retry limit after restarting. |
+| AI coding assistant | [Ask Codex](#connect-codex) to justify a command with the original passage. |
+| LLM Wiki | [Check a draft](#llm-wiki) against your sources before publishing it. |
+| RAG engineering | [Diagnose a miss](#diagnose-a-miss) and compare retrieval settings on the same questions. |
 
-![Knowledge Base shows guide.md and ops.md in demo, with the indexed version of guide.md selected.](docs/screenshots/en-library.png)
+## Dashboard preview
 
-Store and search documents locally. Check the exact version and passage behind each citation, or inspect a Trace to see how it ranked. You can change models and combine vector and keyword search.
+What would go into the next commit? Follow one search in the [installed Dashboard](#full-experience) from the Git page to the exact lines that explain `git diff --staged`.
+
+| [1. Knowledge Base](docs/screenshots/en-library.png) | [2. Search results](docs/screenshots/en-results.png) |
+| --- | --- |
+| ![Knowledge Base with the indexed version of en/git-diff.md in demo.](docs/screenshots/en-library.png) | ![Playground returns the Git command for staged changes and a link to the search Trace.](docs/screenshots/en-results.png) |
+
+| [3. Trace](docs/screenshots/en-trace.png) | [4. Citation](docs/screenshots/en-source.png) |
+| --- | --- |
+| ![The same Trace shows time spent on vector search, BM25, fusion and context selection.](docs/screenshots/en-trace.png) | ![An expanded citation shows the document version, character ranges and original English command example.](docs/screenshots/en-source.png) |
+
+## Quick Start
 
 Start each path at the root of this source checkout in Bash without `MKH__` overrides. This is a candidate build. Installation tests covered Linux x86_64 (Ubuntu on WSL2) and Chromium. Native Windows, macOS, ARM and other browsers are untested.
 
 Allow network access for the initial dependencies, builds and local embedding model. Once prepared, search runs offline without a generative model, Agent, Codex or API key.
-
-## Quick Start
 
 Use uv and Python 3.13. This source install includes the CLI and MCP server. The Dashboard requires a separate build.
 
@@ -30,21 +43,16 @@ knowledge-hub prepare-model --download
 knowledge-hub prepare-model --check
 ```
 
-Run `knowledge-hub demo` for English Git pages. The staged changes query should lead to `git diff --staged` in `en/git-diff.md`. Try `knowledge-hub demo --dataset kubernetes --lang all` to search three languages in one collection. The walkthrough below selects the two Chinese manuals explicitly.
+Look for `"required": []`. Search the 59 English [tldr Git pages](src/mcp_knowledge_hub/showcase/git/NOTICE.txt) included in the package.
 
 ```bash
 sample=$(mktemp)
-knowledge-hub demo --fixture micro | tee "$sample"
+knowledge-hub demo --dataset git --lang en | tee "$sample"
 ```
 
-Look for `"required": []` in the model check and `published` in the Demo. Each run creates a new `workspace`. Keep this path for later. Check both entries in `answers` against the Chinese manuals.
+Check for `published`, then look in `answers` for **How do I show only staged changes with git diff?** In `en/git-diff.md`, “Show only staged (added, but not yet committed) changes” precedes `git diff --staged`. Plain `git diff` shows unstaged changes.
 
-| Query | Original passage | Meaning |
-| --- | --- | --- |
-| 超时重试次数 | 演示服务发生超时时最多重试两次。 | At most two retries after a timeout. |
-| 触发告警的条件 | 连续三次探测失败后触发告警。 | Three consecutive failed probes trigger an alert. |
-
-In the same shell, use each answer's `evidence.evidence_id` to read the passage and `trace_id` to inspect the search. Compare `text` and `document_version_id` with the Demo. Both Traces should show `success`.
+Each Demo creates a new `workspace`. Save the path. In this shell, reopen the citation and inspect the search Trace. Match `document_version_id`, `source_ranges` and `text` with the Demo evidence. Expect the same `trace_id` followed by `success`. Use `knowledge-hub trace show ID` for the full Trace.
 
 ```bash
 workspace=$(python -c 'import json,sys; print(json.load(open(sys.argv[1]))["workspace"])' "$sample")
@@ -53,13 +61,18 @@ python - "$sample" <<'PY'
 import json, subprocess, sys
 for answer in json.load(open(sys.argv[1]))["answers"]:
     subprocess.run(["knowledge-hub", "read", answer["evidence"]["evidence_id"]], check=True)
-    subprocess.run(["knowledge-hub", "trace", "show", answer["trace_id"]], check=True)
+    trace = json.loads(subprocess.check_output(["knowledge-hub", "trace", "show", answer["trace_id"]]))
+    print(trace["trace_id"], trace["status"])
 PY
 ```
 
+For a longer example, replace the Demo command above with `knowledge-hub demo --dataset kubernetes --lang en | tee "$sample"` and repeat the check. **Which workload provides stable network identities and persistent storage across Pod rescheduling?** Look for **StatefulSet** in `en/controllers/statefulset.md`. Find “Stable, unique network identifiers” and “Stable, persistent storage”, then check what “stable” means when a Pod is rescheduled.
+
+Both snapshots ship with the package. Citations refer to the bundled pages, including the [cleaned Kubernetes v1.34 Workloads docs](src/mcp_knowledge_hub/showcase/kubernetes/NOTICE.txt) (20 per language). With no flags, `demo` selects English Git. Set `--lang` to `en`, `zh-CN` or `ja` for a single language, or `all` for a mixed collection.
+
 ## Full Experience
 
-Choose one route in a fresh shell. Use a trusted machine and network. The Dashboard can manage local data. Only publish the loopback port.
+Choose one route in a fresh Bash at the repository root. Use a trusted machine and network. The Dashboard can manage local data. Only publish the loopback port.
 
 ### Docker
 
@@ -74,7 +87,7 @@ docker run --rm -v "$mount" "$image" prepare-model --download
 volume=$(docker volume create)
 hub=(docker run --rm -v "$mount:ro" -v "$volume:/data")
 sample=$(mktemp)
-"${hub[@]}" "$image" demo --fixture micro | tee "$sample"
+"${hub[@]}" "$image" demo --dataset git --lang en | tee "$sample"
 workspace=$(python3 -c 'import json,sys; print(json.load(open(sys.argv[1]))["workspace"])' "$sample")
 echo "$volume $workspace"
 "${hub[@]}" -w "$workspace" -p 127.0.0.1:18008:18008 "$image" start --container --port 18008
@@ -95,7 +108,7 @@ uv venv --python 3.13
 source .venv/bin/activate
 uv pip install mcp_knowledge_hub-*.whl
 knowledge-hub prepare-model --download
-knowledge-hub demo --fixture micro | tee demo.json
+knowledge-hub demo --dataset git --lang en | tee demo.json
 workspace=$(python -c 'import json; print(json.load(open("demo.json"))["workspace"])')
 cd "$workspace"
 knowledge-hub start --port 18008
@@ -103,21 +116,20 @@ knowledge-hub start --port 18008
 
 ### Verify a search
 
-Open <http://127.0.0.1:18008/> while the server runs. In **Knowledge Base**, filter by `demo` and select `guide.md`. Note its **Version**, as in the preview above.
+Open <http://127.0.0.1:18008/>. The sidebar starts in English and remembers your language selection. The language selector changes labels while preserving the query, Trace and original evidence.
 
-In **Playground**, select `demo`, enter `超时重试次数` and click **Run search**.
+1. In **Knowledge Base**, select `demo`, then `git-diff.md`. Check the source is `en/git-diff.md` and note its **Version**.
+2. In **Playground**, select `demo`, enter `How do I show only staged changes with git diff?` and click **Run search**. Find `git diff --staged` and note its position among the returned passages.
+3. Follow **Trace** next to **Search results**. Match the ID in the link to the one in the header. Every search has its own ID, including the CLI search.
+4. Scroll to **Context**. Expand **Context citation** with the same number. Compare **Document version** and the `[start, end)` character ranges with the evidence printed when starting this workspace. Switch languages with the citation open. The command and its explanation should stay in English.
 
-![The first result for 超时重试次数 in demo is the connection section of the user guide. The Trace link is on the right.](docs/screenshots/en-results.png)
+Stop with Ctrl+C. For the wheel, restart from the same `workspace` with the installed environment active.
 
-Follow **Trace** beside **Search results**. Check that the ID at the top matches the link you opened. Each search gets its own ID.
+## Diagnose a miss
 
-![Trace details for the same search show successful vector search, BM25 search, fusion and context selection.](docs/screenshots/en-trace.png)
+If the command is missing, check **Candidate ranking** in that Trace. Did either vector search or BM25 find the page? Did its rank drop after fusion? Did the final context exclude or truncate it? A successful search only confirms that the operation ran. Check the cited text for each required fact.
 
-Scroll down to **Context** and expand **Context citation #1**. Match **Document version** to the version of `guide.md` you noted. The original Chinese passage confirms a maximum of two retries on timeout.
-
-![The first citation shows the guide version, source ranges and the sentence 演示服务发生超时时最多重试两次。](docs/screenshots/en-source.png)
-
-Stop with Ctrl+C. For the wheel, restart from the same `workspace` with the wheel environment active.
+For a controlled comparison, keep the index and tuning questions fixed. Change one setting, then compare both Traces for each question alongside coverage and latency. Save independent questions for the final check. These walkthrough queries were chosen for reliable hits. They cannot predict overall retrieval quality.
 
 ## Your own library
 
@@ -160,7 +172,7 @@ Check `scan_complete` and every path in `changes.missing`. Only when the scan is
 
 Start with the public Demo. Codex CLI requires sign-in and may send queries and retrieved passages to its model, which can incur charges. Check permission before sharing personal data. Local searches keep the index and Trace history in the workspace. Protect it, your notes and `result.json` as private files.
 
-For a minimal Stdio connection, add this section to the Codex user configuration (normally `~/.codex/config.toml`) after replacing both paths. Use the absolute path from `command -v knowledge-hub` in the activated environment and the Demo's `workspace` containing `config.yaml`. Restart Codex after changing the configuration.
+For a minimal Stdio connection, add this section to the Codex user configuration (normally `~/.codex/config.toml`) after replacing both paths. Use the absolute path from `command -v knowledge-hub` in the activated environment and the Git Demo’s local `workspace` directory containing `config.yaml`. Restart Codex after changing the configuration.
 
 ```toml
 [mcp_servers.knowledge-hub]
@@ -169,14 +181,21 @@ args = ["mcp"]
 cwd = "/absolute/path/to/demo-workspace"
 ```
 
-> Search the `demo` collection for `超时重试次数` and `触发告警的条件`. Read back each source. Report the retry limit and alert condition with the original Chinese passages and each search's `trace_id`.
+> Search the `demo` collection for “How do I show only staged changes with git diff?” Read the cited source. Give the command, quote its description and include the document version and search `trace_id`. Flag missing evidence.
 
-Check the quotes against the table above. Run `knowledge-hub trace show ID` in that workspace with each returned ID. For your own notes, switch `cwd` to the absolute path of `~/my-hub` and ask for `default`.
+Verify the command and description against `en/git-diff.md`. After disconnecting, use `knowledge-hub trace show ID` in the same workspace. Previous tests covered Codex CLI 0.179.0 over Stdio and Streamable HTTP with the original Chinese manuals. This Git task and the Wiki workflow below are examples.
+
+## LLM Wiki
+
+Keep original notes in `notes` and Wiki drafts outside it. After checking permission to share those notes, change `cwd` to the absolute path of `~/my-hub` and restart the client. Ask it to search `default` for the retry limit and draft a Wiki entry with a quote, document version and citation ID. Disconnect the client and check the citation with `knowledge-hub read ID` from `~/my-hub`. Leave unsupported claims open for review.
+
+The Hub's MCP tools are read-only. Review edits and publish through your Wiki's own permissions. After updating your notes, reimport them and verify the citations again.
 
 ## Optional features
 
-- Configure a generative model for answers and enable the Agent for follow-up retrieval. Review provider settings before sending evidence.
-- Evaluate retrieval on labeled JSONL questions using `knowledge-hub evaluate --dataset PATH`. Compare evidence coverage and latency across runs. The fixture scoring script is for development only.
+- Change models or combine vector search with keyword search. Optional `zh` and `ja` dependencies provide additional tokenizers. The walkthrough needs neither.
+- For generated answers, configure a model provider. The optional `agent` package adds follow-up retrieval. Review what the provider will receive before enabling it.
+- Evaluate your own labeled JSONL with `knowledge-hub evaluate --dataset PATH`. Automatic recommendations, configuration changes and rollback are future work.
 
 ## Troubleshooting
 
@@ -187,4 +206,4 @@ Run `knowledge-hub doctor` in the directory containing `config.yaml`.
 | Missing model | Run `knowledge-hub prepare-model --download` with the same CLI and user, then `knowledge-hub prepare-model --check`. For offline use, copy the entire model revision directory to the `cache` path shown by `knowledge-hub prepare-model`. |
 | `BUSY` | Stop the server and disconnect MCP clients using that workspace before importing. |
 | Dashboard won't open | Check the printed port, launch from the Demo workspace and use the Docker or wheel build. |
-| No hits | Verify the import says `published`, select `demo` for the manuals or `default` for your note, and retry the exact sample query. |
+| No hits | Verify the import says `published`, select `demo` for the bundled pages or `default` for your note, and retry the exact sample query. |

@@ -6,20 +6,33 @@
 
 将本地文档构建为可检索的知识库，通过 MCP 接入 AI 助手，随时追溯每一次检索的原文依据。
 
-| 从这里开始 | 你将完成 |
+## 应用场景
+
+| 手头的资料或工具 | 你可以做什么 |
 | --- | --- |
-| [快速上手](#快速上手) | 在命令行检索两本手册，核对两段原文。 |
-| [完整体验](#完整体验) | 用 Docker 或 wheel 构建 Dashboard，从检索结果追溯到原文。 |
+| 本地技术文档 | [快速查找 Git 命令](#快速上手)，再查 Kubernetes 工作负载的选型依据。 |
+| 个人知识库 | [导入笔记](#建立个人库)，重启后回读规定重试次数的原文。 |
+| AI 编程助手 | [让 Codex 查证](#接入-codex)，给出命令和出处。 |
+| LLM Wiki | [核实草稿](#llm-wiki)中的说法，为每一项补上原文依据。 |
+| RAG 工程与优化 | [定位漏查](#诊断漏查与对照实验)，用同一组问题比较检索配置。 |
 
-![知识库列出 demo 中的 guide.md 和 ops.md，选中的 guide.md 已索引，右侧显示版本。](docs/screenshots/zh-CN-library.png)
+## 界面预览
 
-文档存储和检索都在本机完成。你可以按引用核实文档版本和原文区间，用 Trace 查看排序过程，也可以更换模型、组合向量检索与关键词检索。
+下次提交会包含哪些改动？在[安装版 Dashboard](#完整体验) 中，沿同一次检索从 Git 速查页追溯到解释 `git diff --staged` 的原文。
+
+| [1. 知识库](docs/screenshots/zh-CN-library.png) | [2. 检索结果](docs/screenshots/zh-CN-results.png) |
+| --- | --- |
+| ![知识库中 demo 集合的 zh-CN/git-diff.md 及已索引版本。](docs/screenshots/zh-CN-library.png) | ![检索实验室找到查看已暂存更改的命令，右上角可打开追踪记录。](docs/screenshots/zh-CN-results.png) |
+
+| [3. 追踪记录](docs/screenshots/zh-CN-trace.png) | [4. 引用原文](docs/screenshots/zh-CN-source.png) |
+| --- | --- |
+| ![本次 Trace 显示向量检索、BM25 检索、融合与上下文选择的耗时。](docs/screenshots/zh-CN-trace.png) | ![展开的引用显示文档版本、字符区间和中文命令示例。](docs/screenshots/zh-CN-source.png) |
+
+## 快速上手
 
 以下各条路径都从这份候选源码的仓库根目录开始，使用没有 `MKH__` 覆盖项的 Bash。安装实测覆盖 Linux x86_64（WSL2 上的 Ubuntu）与 Chromium。原生 Windows、macOS、ARM 与其他浏览器尚未测试。
 
 首次安装依赖、构建和下载本地向量模型需要联网。准备好后可离线检索，无需生成模型、Agent、Codex 或 API 密钥。
-
-## 快速上手
 
 需要 uv 和 Python 3.13。直接安装 Python 源码可以使用 CLI 和 MCP 服务，没有构建好的 Dashboard。
 
@@ -30,21 +43,16 @@ knowledge-hub prepare-model --download
 knowledge-hub prepare-model --check
 ```
 
-默认 Demo 使用英文 Git 文档。运行 `knowledge-hub demo --lang zh-CN`，从 `zh-CN/git-diff.md` 核对查看已暂存更改的命令 `git diff --staged`。运行 `knowledge-hub demo --dataset kubernetes --lang all` 可在同一集合中检索三语文档。以下步骤显式选择两份中文样例手册。
+确认模型检查返回 `"required": []`。检索随包提供的 59 篇中文 [tldr Git 速查页](src/mcp_knowledge_hub/showcase/git/NOTICE.txt)。
 
 ```bash
 sample=$(mktemp)
-knowledge-hub demo --fixture micro | tee "$sample"
+knowledge-hub demo --dataset git --lang zh-CN | tee "$sample"
 ```
 
-模型检查应返回 `"required": []`，Demo 导入应显示 `published`。每次运行都会新建工作区，请记下 `workspace` 路径。对照两本手册核实 `answers` 中的两条结果。
+确认导入状态为 `published`，在 `answers` 中找到 **git diff 如何只显示已暂存的更改？** 对照 `zh-CN/git-diff.md`，在“仅显示已暂存（添加过但未提交）的更改”下方能看到 `git diff --staged`。单独用 `git diff` 查的是未暂存更改。
 
-| 查询 | 手册原文 |
-| --- | --- |
-| 超时重试次数 | 演示服务发生超时时最多重试两次。 |
-| 触发告警的条件 | 连续三次探测失败后触发告警。 |
-
-在同一终端用各条结果的 `evidence.evidence_id` 回读原文，用 `trace_id` 查看检索过程。核对 `text` 和 `document_version_id` 与 Demo 一致，两条 Trace 都应显示 `success`。
+每次演示都会新建 `workspace`，请记下路径。在同一终端回读引用并查看检索 Trace。将 `document_version_id`、`source_ranges` 和 `text` 与演示返回的证据逐一核对。最后应显示同一个 `trace_id` 和 `success`。可用 `knowledge-hub trace show ID` 查看完整 Trace。
 
 ```bash
 workspace=$(python -c 'import json,sys; print(json.load(open(sys.argv[1]))["workspace"])' "$sample")
@@ -53,13 +61,18 @@ python - "$sample" <<'PY'
 import json, subprocess, sys
 for answer in json.load(open(sys.argv[1]))["answers"]:
     subprocess.run(["knowledge-hub", "read", answer["evidence"]["evidence_id"]], check=True)
-    subprocess.run(["knowledge-hub", "trace", "show", answer["trace_id"]], check=True)
+    trace = json.loads(subprocess.check_output(["knowledge-hub", "trace", "show", answer["trace_id"]]))
+    print(trace["trace_id"], trace["status"])
 PY
 ```
 
+换成长文档试试。把上面的演示命令换成 `knowledge-hub demo --dataset kubernetes --lang zh-CN | tee "$sample"`，重复核对。**Pod 重新调度之后还要保留稳定的网络标识和持久存储，该用哪种工作负载？** 打开 `zh-CN/controllers/statefulset.md`，核实 **StatefulSet** 的两项特性“稳定的、唯一的网络标识符”和“稳定的、持久的存储”，再读关于 Pod 调度或重调度的说明。
+
+引用以随包分发的快照为准，其中 [Kubernetes v1.34《工作负载》](src/mcp_knowledge_hub/showcase/kubernetes/NOTICE.txt)每语 20 篇，已清理站点标记。无参数 `demo` 使用英文 Git。两套语料均可用 `--lang` 选择 `en`、`zh-CN`、`ja` 或三语混合库 `all`。
+
 ## 完整体验
 
-在新终端任选一条路径。Dashboard 可以管理本地数据，请在可信的机器和网络中使用，只将端口发布到回环地址。
+在仓库根目录新开 Bash，任选一条路径。Dashboard 可以管理本地数据，请在可信的机器和网络中使用，只将端口发布到回环地址。
 
 ### Docker
 
@@ -74,7 +87,7 @@ docker run --rm -v "$mount" "$image" prepare-model --download
 volume=$(docker volume create)
 hub=(docker run --rm -v "$mount:ro" -v "$volume:/data")
 sample=$(mktemp)
-"${hub[@]}" "$image" demo --fixture micro | tee "$sample"
+"${hub[@]}" "$image" demo --dataset git --lang zh-CN | tee "$sample"
 workspace=$(python3 -c 'import json,sys; print(json.load(open(sys.argv[1]))["workspace"])' "$sample")
 echo "$volume $workspace"
 "${hub[@]}" -w "$workspace" -p 127.0.0.1:18008:18008 "$image" start --container --port 18008
@@ -95,7 +108,7 @@ uv venv --python 3.13
 source .venv/bin/activate
 uv pip install mcp_knowledge_hub-*.whl
 knowledge-hub prepare-model --download
-knowledge-hub demo --fixture micro | tee demo.json
+knowledge-hub demo --dataset git --lang zh-CN | tee demo.json
 workspace=$(python -c 'import json; print(json.load(open("demo.json"))["workspace"])')
 cd "$workspace"
 knowledge-hub start --port 18008
@@ -103,21 +116,20 @@ knowledge-hub start --port 18008
 
 ### 核实一次检索
 
-保持服务运行，打开 <http://127.0.0.1:18008/>。在侧边栏选择 **简体中文**，进入 **知识库**。像页首预览那样筛选 `demo`，选择 `guide.md`，记下 **版本**。
+打开 <http://127.0.0.1:18008/>。首次界面为英文，在侧栏 **Language** 选择 **简体中文**，刷新后仍会保留选择。切换界面语言不会翻译问句和引用原文。
 
-进入 **检索实验室**，选择 `demo`，输入 `超时重试次数`，点击 **运行检索**。
+1. 在 **知识库** 中选择 `demo`，点击 `git-diff.md`，确认来源是 `zh-CN/git-diff.md`，记下 **版本**。
+2. 到 **检索实验室** 选择 `demo`，输入 `git diff 如何只显示已暂存的更改？`，点击 **运行检索**。记下含有 `git diff --staged` 的段落是第几条。
+3. 点击 **检索结果** 旁的 **追踪记录**，核对链接与详情页顶部的标识。每次检索都有独立的标识，包括先前的命令行检索。
+4. 在 **上下文** 中展开相同序号的 **上下文引用**。对照启动这个工作区时输出的证据，核对 **文档版本** 和左闭右开的字符区间 `[start, end)`。保持引用展开并切换语言，命令和中文说明应保持不变。
 
-![在 demo 中检索超时重试次数，首条结果来自使用手册的连接一节，右侧是追踪记录链接。](docs/screenshots/zh-CN-results.png)
+按 Ctrl+C 停止。使用 wheel 时，重新激活安装环境，在原 `workspace` 中重启服务。
 
-点击 **检索结果** 右侧的 **追踪记录**。核对详情页顶部的 ID 与链接中的一致。每次检索都有自己的 ID。
+## 诊断漏查与对照实验
 
-![同一次检索的 Trace 详情显示向量检索、BM25 检索、结果融合与上下文阶段均成功。](docs/screenshots/zh-CN-trace.png)
+如果没找到命令，在该次 Trace 的 **候选排名** 中逐步检查。向量检索或 BM25 是否找到目标页？融合后排名是否下降？最终上下文是否排除或截断了这段原文？检索成功只说明操作顺利执行，还要逐项核实引用是否包含所需事实。
 
-向下滚动到 **上下文**，展开 **上下文引用 #1**。核对 **文档版本** 与刚才记下的 `guide.md` 版本一致，确认原文规定超时最多重试两次。
-
-![首条引用展示手册版本、原文区间及原句“演示服务发生超时时最多重试两次。”](docs/screenshots/zh-CN-source.png)
-
-用 Ctrl+C 停止服务。使用 wheel 时，重新激活安装环境，在原 `workspace` 中运行启动命令即可复查。
+对照时固定索引和调优题，每次只改一项。逐题对照两次 Trace，再比较证据覆盖和延迟。独立验收题留到选定方案后使用。上手问句经过挑选，便于稳定命中，不能据此推断总体检索质量。
 
 ## 建立个人库
 
@@ -160,7 +172,7 @@ knowledge-hub sync notes --dry-run
 
 先用公开 Demo 试用。Codex CLI 需要登录，可能把查询和检索到的原文发送给外部模型并产生费用。接入个人文档前请确认分享权限。本地检索的索引和 Trace 历史保存在工作区，请妥善保护工作区、笔记和 `result.json`。
 
-将以下片段加入 Codex 用户配置（通常是 `~/.codex/config.toml`）即可建立最小 Stdio 连接。请将两处路径分别换成激活环境后 `command -v knowledge-hub` 显示的绝对路径和 Demo 中含有 `config.yaml` 的 `workspace` 目录。更改配置后重启 Codex。
+将以下片段加入 Codex 用户配置（通常是 `~/.codex/config.toml`）即可建立最小 Stdio 连接。请将两处路径分别换成激活环境后 `command -v knowledge-hub` 显示的绝对路径和本机 Git 演示中含有 `config.yaml` 的 `workspace` 目录。更改配置后重启 Codex。
 
 ```toml
 [mcp_servers.knowledge-hub]
@@ -169,14 +181,21 @@ args = ["mcp"]
 cwd = "/absolute/path/to/demo-workspace"
 ```
 
-> 在 `demo` 集合中检索 `超时重试次数` 和 `触发告警的条件`，分别回读原文。说明重试上限与告警条件，附上两段中文原文和各次检索的 `trace_id`。
+> 在 `demo` 集合中检索“git diff 如何只显示已暂存的更改？” 回读引用原文。给出命令，引用命令说明，附文档版本与本次检索的 `trace_id`。若证据不足请指出。
 
-对照上表核实原文。在同一工作区把返回的标识分别代入 `knowledge-hub trace show ID`。查个人笔记时，把 `cwd` 改为 `~/my-hub` 的绝对路径，指定 `default` 集合。
+对照 `zh-CN/git-diff.md` 核对命令及说明。断开连接后，在同一工作区执行 `knowledge-hub trace show ID`。此前实测使用 Codex CLI 0.179.0，通过 Stdio 和 Streamable HTTP 查证原有中文手册。这里的 Git 任务和下方 Wiki 流程是使用示例。
+
+## LLM Wiki
+
+原始笔记放在 `notes`，Wiki 草稿放在该目录之外。确认有权分享笔记后，将 `cwd` 改为 `~/my-hub` 的绝对路径，重启客户端。请助手在 `default` 中查证重试上限，起草 Wiki 条目，附上原文、文档版本和引用标识。断开客户端后，在 `~/my-hub` 中用 `knowledge-hub read ID` 核对，将依据不足的说法留待审核。
+
+本项目的 MCP 工具只读。修改与发布请按 Wiki 自身的权限流程审核。笔记更新并重新导入后，再核查引用。
 
 ## 可选功能
 
-- 配置生成模型用于回答问题，启用 Agent 进行补检。发送原文前先核对服务商配置。
-- 用有标注的 JSONL 题集运行 `knowledge-hub evaluate --dataset PATH`，评估检索并比较多次运行的证据覆盖率和耗时。样例评分脚本仅供开发验证。
+- 可更换模型，组合向量与关键词检索。可选依赖 `zh`、`ja` 提供额外分词器，上述步骤无需安装。
+- 生成回答需要配置模型服务，另装可选的 `agent` 包可进行补检。启用前请确认服务商会收到哪些内容。
+- 用 `knowledge-hub evaluate --dataset PATH` 评估自己的已标注 JSONL 题集。自动推荐、应用配置与回滚属于后续规划。
 
 ## 常见问题
 
@@ -187,4 +206,4 @@ cwd = "/absolute/path/to/demo-workspace"
 | 缺少模型 | 用同一用户和 CLI 执行 `knowledge-hub prepare-model --download` 后再执行 `knowledge-hub prepare-model --check`。离线使用时，将完整的模型修订目录复制到 `knowledge-hub prepare-model` 显示的 `cache` 路径。 |
 | `BUSY` | 先停止服务，断开占用该工作区的 MCP 客户端，再导入。 |
 | 界面打不开 | 核对终端打印的端口，使用 Docker 或 wheel 构建，在 Demo 工作区启动。 |
-| 没有命中 | 确认导入显示 `published`。手册选 `demo`，个人笔记选 `default`，再试一次示例中的查询。 |
+| 没有命中 | 确认导入显示 `published`。演示资料选 `demo`，个人笔记选 `default`，再试一次示例中的查询。 |
