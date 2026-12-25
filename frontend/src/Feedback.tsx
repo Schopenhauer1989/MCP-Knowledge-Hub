@@ -1,7 +1,7 @@
 import { Confirmation } from "./Confirmation"
 import "./feedback.css"
 import { Diagnosis } from "./Diagnosis"
-import { Evidence } from "./Evidence"
+import { Evidence, type SourceAccess } from "./Evidence"
 import { SnapshotBrowser, ResultPicker, type Excerpt } from "./Selection"
 import { useState } from "react"
 import { MessageSquareText } from "lucide-react"
@@ -29,9 +29,7 @@ export function SearchFeedback(props: Search | { id?: undefined }) {
   )
 }
 
-type Access = { onUnavailable: (reason: RequestError) => void }
-
-function Records({ search, onUnavailable }: { search?: Search } & Access) {
+function Records({ search, onUnavailable }: { search?: Search } & SourceAccess) {
   const { t } = useDisplay()
   const records = useResource<Schema["Feedback"][]>(
     "/feedback" + (search ? "?trace_id=" + encodeURIComponent(search.id) : ""),
@@ -135,7 +133,7 @@ function RecordView({
   )
 }
 
-function Editor({ id, results, refresh, onUnavailable }: Search & { refresh: () => void } & Access) {
+function Editor({ id, results, refresh, onUnavailable }: Search & { refresh: () => void } & SourceAccess) {
   const { t } = useDisplay()
   const api = useApi()
   const path = "/traces/" + encodeURIComponent(id)
@@ -232,7 +230,11 @@ function Editor({ id, results, refresh, onUnavailable }: Search & { refresh: () 
           </label>
           {kind === "missing" && (
             <>
-              <SnapshotBrowser scope={scope.data} add={(span) => setRanges([...ranges, span])} />
+              <SnapshotBrowser
+                onUnavailable={onUnavailable}
+                scope={scope.data}
+                add={(span) => setRanges([...ranges, span])}
+              />
               {ranges.map((span, i) => (
                 <div key={i}>
                   <code>
@@ -267,8 +269,8 @@ function Editor({ id, results, refresh, onUnavailable }: Search & { refresh: () 
               </label>
               {kind === "correct" ? (
                 <>
-                  <p>{t("feedback.whole")}</p>
-                  <Evidence key={index} reference={results[index]}>
+                  {!excerpt && <p>{t("feedback.whole")}</p>}
+                  <Evidence onUnavailable={onUnavailable} key={index} reference={results[index]}>
                     {(item) => <ResultPicker item={item} add={setExcerpt} />}
                   </Evidence>
                   {excerpt && (
@@ -284,7 +286,7 @@ function Editor({ id, results, refresh, onUnavailable }: Search & { refresh: () 
               ) : (
                 <>
                   <p>{t("feedback.entire")}</p>
-                  <Evidence key={index} reference={results[index]} />
+                  <Evidence onUnavailable={onUnavailable} key={index} reference={results[index]} />
                 </>
               )}
             </>

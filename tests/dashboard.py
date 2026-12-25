@@ -71,30 +71,32 @@ def serve(root: Path):
             else:
                 return
         if command == "review":
-            records = cli(root, "feedback", "list")
-            result = {"records": records}
-            if records:
-                record = records[0]
-                result["report"] = cli(
-                    root, "feedback", "diagnose", record["feedback_id"]
-                )
-                if record["ranges"]:
-                    args = []
-                    for span in record["ranges"]:
-                        args.extend(
-                            [
-                                "--range",
-                                span["document_id"],
-                                span["document_version_id"],
-                                str(span["start"]),
-                                str(span["end"]),
-                            ]
-                        )
-                    result["selection"] = cli(
-                        root, "trace", "select", record["trace_id"], *args
-                    )
-            print(json.dumps(result), flush=True)
+            print(json.dumps(review_feedback(root)), flush=True)
             return
+
+
+def review_feedback(root: Path):
+    records = cli(root, "feedback", "list")
+    result = {"records": records}
+    if records:
+        record = records[0]
+        result["report"] = cli(root, "feedback", "diagnose", record["feedback_id"])
+        if record["ranges"]:
+            args = []
+            for span in record["ranges"]:
+                args.extend(
+                    [
+                        "--range",
+                        span["document_id"],
+                        span["document_version_id"],
+                        str(span["start"]),
+                        str(span["end"]),
+                    ]
+                )
+            result["selection"] = cli(
+                root, "trace", "select", record["trace_id"], *args
+            )
+    return result
 
 
 if __name__ == "__main__":

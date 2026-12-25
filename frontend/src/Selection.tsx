@@ -1,10 +1,16 @@
+import { matchesDocument } from "./Documents"
+import { useSource, type SourceAccess } from "./Evidence"
 import { useState, useRef } from "react"
 import { useDisplay } from "./display"
-import { Notice, useResource, type Schema } from "./resource"
+import { Notice, type Schema } from "./resource"
 
 type Passage = Schema["SelectedRange"]
 
-export function SnapshotBrowser({ scope, add }: { scope: Schema["SearchDocuments"]; add: (part: Passage) => void }) {
+export function SnapshotBrowser({
+  scope,
+  add,
+  onUnavailable,
+}: SourceAccess & { scope: Schema["SearchDocuments"]; add: (part: Passage) => void }) {
   const { t } = useDisplay()
   const [id, select] = useState(scope.documents[0]?.document_id)
   const doc = scope.documents.find((d) => d.document_id === id)
@@ -21,7 +27,7 @@ export function SnapshotBrowser({ scope, add }: { scope: Schema["SearchDocuments
           ))}
         </select>
       </label>
-      <Document key={id} trace={scope.trace_id} doc={doc} add={add} />
+      <Document onUnavailable={onUnavailable} key={id} trace={scope.trace_id} doc={doc} add={add} />
     </>
   )
 }
@@ -30,21 +36,30 @@ function Document({
   trace,
   doc,
   add,
-}: {
+  onUnavailable,
+}: SourceAccess & {
   trace: string
   doc: Schema["DocumentSummary"]
   add: (part: Passage) => void
 }) {
   const { t } = useDisplay()
   const { document_id, document_version_id } = doc
-  const resource = useResource<Schema["DocumentDetail"]>(
+  const resource = useSource<Schema["DocumentDetail"]>(
     "/traces/" +
       encodeURIComponent(trace) +
       "/documents/" +
       encodeURIComponent(document_id) +
       "?" +
       new URLSearchParams({ document_version_id }),
+    onUnavailable,
   )
+  if (resource.data && !matchesDocument(resource.data, doc)) {
+    return (
+      <div role="alert">
+        {t("traces.unavailable")} <button onClick={resource.retry}>{t("common.retry")}</button>
+      </div>
+    )
+  }
   return (
     <>
       <Notice resource={resource} />

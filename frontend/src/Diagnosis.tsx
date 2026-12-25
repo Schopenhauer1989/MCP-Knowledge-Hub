@@ -68,7 +68,11 @@ export function Diagnosis({ record }: { record: Schema["Feedback"] }) {
 }
 
 function Stages({ stages, threshold }: Pick<Schema["Diagnosis"], "stages" | "threshold">) {
-  const { t, describe, label, percent, number } = useDisplay()
+  const { t, describe, label, percent, rawPercent, number } = useDisplay()
+  function coverage(value: number) {
+    const rounded = percent(value)
+    return value > 0 && value < 1 && (rounded === percent(0) || rounded === percent(1)) ? rawPercent(value) : rounded
+  }
   return (
     <div className="rank-table">
       <table>
@@ -90,7 +94,7 @@ function Stages({ stages, threshold }: Pick<Schema["Diagnosis"], "stages" | "thr
                 {stage.top_k != null && <small>Top-K {number(stage.top_k)}</small>}
                 {stage.max_tokens != null && <small>{t("common.tokens", { total: number(stage.max_tokens) })}</small>}
               </th>
-              <td>{stage.coverage == null ? "—" : percent(stage.coverage)}</td>
+              <td>{stage.coverage == null ? "—" : coverage(stage.coverage)}</td>
               <td>{stage.first_rank == null ? "—" : "#" + number(stage.first_rank)}</td>
               <td>
                 {stage.candidates.map((c, i) => (

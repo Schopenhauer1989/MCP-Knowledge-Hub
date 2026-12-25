@@ -241,7 +241,7 @@ export function TraceDetail({ id }: { id: string }) {
         <code>{data.trace_id}</code>
       </header>
       <div className="trace-detail">
-        {data.events.some((e) => e.context) && !data.events.some((e) => e.answer || e.run_id) && (
+        {data.events.some((e) => e.context) && !data.events.some((e) => e.answer || e.agent || e.run_id) && (
           <SearchFeedback
             id={data.trace_id}
             results={data.events.flatMap(

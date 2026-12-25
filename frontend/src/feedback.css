@@ -23,7 +23,14 @@ main > .feedback {
   margin-top: 6px;
   width: 100%;
 }
+.feedback .trace-read {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 8px;
+  justify-items: start;
+}
 .feedback textarea {
+  width: 100%;
   resize: vertical;
   line-height: 1.7;
 }
@@ -31,6 +38,9 @@ main > .feedback {
   padding-top: 16px;
   margin-top: 16px;
   border-top: 1px solid var(--line);
+}
+.feedback article .row {
+  flex-wrap: wrap;
 }
 .feedback h3 {
   margin: 0;
