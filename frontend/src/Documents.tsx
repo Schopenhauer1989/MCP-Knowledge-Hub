@@ -12,6 +12,15 @@ type Document = Schema["DocumentSummary"]
 type Feedback =
   { kind: "deleted"; source: string; generation: string } | { kind: "conflict" | "failed" | "review"; code?: string }
 
+export function matchesDocument(data: Schema["DocumentDetail"], item: Document) {
+  return (
+    data.document.document_id === item.document_id &&
+    data.document.document_version_id === item.document_version_id &&
+    data.document.generation === item.generation &&
+    data.chunks.every((part) => part.document_version_id === item.document_version_id)
+  )
+}
+
 export function Documents() {
   const { t, describe, number } = useDisplay()
   const collections = useResource<Schema["Collection"][]>("/collections")
@@ -129,12 +138,7 @@ function Reader({ item, refresh }: { item: Document; refresh: (result: Feedback)
   )
   const [index, select] = useState<number>()
   const data = detail.data
-  const mismatch =
-    data &&
-    (data.document.document_id !== item.document_id ||
-      data.document.document_version_id !== item.document_version_id ||
-      data.document.generation !== item.generation ||
-      data.chunks.some((part) => part.document_version_id !== item.document_version_id))
+  const mismatch = data && !matchesDocument(data, item)
   const chunk = index === undefined ? undefined : data?.chunks[index]
   return (
     <article className="card">
@@ -182,6 +186,9 @@ function Reader({ item, refresh }: { item: Document; refresh: (result: Feedback)
             {t("documents.normalized")}
           </h2>
           <Source text={data.text} ranges={chunk?.source_ranges ?? []} />
+          <p>
+            <a href="#/traces">{t("feedback.chooseSearch")}</a> {t("feedback.historical")}
+          </p>
           <button className="danger" onClick={() => show(true)}>
             {t("documents.delete")}
           </button>
