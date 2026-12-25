@@ -19,6 +19,7 @@ from ..contracts.candidates import (
     ReviewScope,
 )
 from ..contracts.feedback import Feedback
+from ..core.evaluation import evidence_coverage
 from ..infrastructure.workspace import Workspace
 from .catalog import Catalog, Unavailable
 from .feedback import FeedbackConflict, FeedbackMissing
@@ -172,23 +173,22 @@ class Candidates:
         originals = []
         if item.answerable:
             catalog = Catalog(manifest, [item.collection], Event())
+            texts: dict[str, str] = {}
             try:
                 for span in item.ranges:
                     if versions.get(span.document_id) != span.document_version_id:
                         return unavailable
-                    cursor = span.start
-                    for start, end in sorted(
-                        (part.start, part.end)
-                        for _, chunk in chunks.values()
-                        if chunk.document_version_id == span.document_version_id
-                        for part in chunk.source_ranges
-                    ):
-                        if start <= cursor < end:
-                            cursor = end
-                    if cursor < span.end:
+                    member = members[span.document_id]
+                    allowed = [
+                        chunk for chunk in member.chunk_set.chunks if chunk.id in chunks
+                    ]
+                    if evidence_coverage(span, allowed) < 1:
                         return unavailable
-                    version = catalog.version(members[span.document_id])
-                    originals.append(span.read(version.normalized_text))
+                    if span.document_id not in texts:
+                        texts[span.document_id] = catalog.version(
+                            member
+                        ).normalized_text
+                    originals.append(span.read(texts[span.document_id]))
             except (Unavailable, ValueError):
                 return unavailable
             versions = {
