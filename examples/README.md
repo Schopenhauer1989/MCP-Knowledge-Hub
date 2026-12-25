@@ -1,8 +1,28 @@
-# 可复算的微型评估样例
+# 检索评估样例
+
+## 真实 Demo 的三语题集
+
+本地模型就绪后运行 `knowledge-hub demo --dataset git --lang en`。也可选 `kubernetes`，语言可选 `en`、`zh-CN`、`ja` 或三语混合库 `all`。进入输出中的 `workspace`，清除指向其他工作区的 `MKH__` 覆盖。输出的 `evaluation.questions` 和 `evaluation.manifest` 指向该语料全部 90 题和文档别名清单。
+
+```bash
+knowledge-hub evaluate --showcase tuning > baseline.json
+```
+
+单语库默认使用同语问句。混合库默认运行三语问句，均按问句同语证据计分。可加 `--source-lang ja` 仅运行日语问句。要做跨语言评估，先按目标语建单语库，在对应工作区分别执行下表中的命令。
+
+| 目标库 | 第一方向 | 第二方向 |
+| --- | --- | --- |
+| 英语 | `knowledge-hub evaluate --showcase tuning --source-lang zh-CN` | `knowledge-hub evaluate --showcase tuning --source-lang ja` |
+| 简体中文 | `knowledge-hub evaluate --showcase tuning --source-lang en` | `knowledge-hub evaluate --showcase tuning --source-lang ja` |
+| 日语 | `knowledge-hub evaluate --showcase tuning --source-lang en` | `knowledge-hub evaluate --showcase tuning --source-lang zh-CN` |
+
+每语 20 道调优题。选定方案后用 `--showcase acceptance` 单独核验每语 10 道验收题。不同方向复用题目，分开看报告。`showcase.groups` 列出问句语言、目标语言、题型及各指标有效题数 `n_valid`。`showcase.targets` 给出配对题号、实际文档版本和左闭右开的字符区间，混合库还列出各阶段异语命中的排名（从 1 开始）。按题号查 `cases` 和 `metrics` 中的 `case_values`，用 `issues` 与 `quality_exclusions` 核对排除项。无答案题不进正例分母，纯检索未判定拒答时该项得分为 `null`。
+
+## 可复算的微型评估样例
 
 两份简短虚构手册，三个有答案的问题和一个无答案问题。用于验证评估器的区间数学和输入隔离，不能用来判断真实模型优劣。所有区间按 NFC、LF、保留文件末尾换行的 Unicode 码点计算。
 
-## 开发验证
+### 开发验证
 
 wheel、Docker 和浏览器回归显式选择这两份中文手册，避免依赖默认 Demo 的语料。下列预期值不适用于 Git 和 Kubernetes 真实文档演示。
 
@@ -28,7 +48,7 @@ knowledge-hub evaluate --collection demo --dataset "$root/examples/cases.jsonl" 
 
 复查结束后可以删除本次生成的样例工作区。
 
-## 固定预测与预期指标
+### 固定预测与预期指标
 
 1. 对 `corpus/` 中的文件校验 `manifest.json`。使用按原文本保留 Markdown 的解析配置，把别名映射到实际文档版本。不要将标注和预设预测导入知识库。
 2. `cases.jsonl` 是标注，`predictions.jsonl` 是刻意构造的截断后上下文。单独运行 `python examples/check_fixture.py` 可用标准库验证 `expected.json`，不需要模型或项目代码。

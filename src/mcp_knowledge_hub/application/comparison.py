@@ -227,6 +227,7 @@ class Report(Experiment):
         data = decode_json(raw)
         if isinstance(data, dict):
             data.pop("comparison", None)
+            data.pop("showcase", None)
         return cls.model_validate(data)
 
 

@@ -25,6 +25,13 @@ class _Fingerprint(Contract):
     normalized_sha256: NonBlank
 
 
+type Manifest = dict[NonBlank, _Fingerprint]
+
+
+def parse_manifest(raw: bytes) -> Manifest:
+    return TypeAdapter(Manifest).validate_python(decode_json(raw))
+
+
 class Retriever[T](Protocol):
     def __call__(
         self,
@@ -110,6 +117,14 @@ def safe_issue_reason(reason: str) -> str:
         "invalid_fields",
         "invalid_json",
         "duplicate_id",
+        "wrong_target_language",
+        "alias_mismatch",
+        "topic_leakage",
+        "missing_audit",
+        "unreviewed_case",
+        "missing_equivalent",
+        "unreviewed_equivalent",
+        "ambiguous_equivalent",
         "needs_review",
         "missing_target",
         "unexpected_target",
@@ -167,7 +182,7 @@ class _Catalog:
     def __init__(
         self,
         versions: Versions,
-        manifest: bytes,
+        entries: Manifest,
         chunk_sets: Iterable[ChunkSet],
     ):
         self.by_id: dict[str, DocumentVersion] = {}
@@ -184,9 +199,6 @@ class _Catalog:
         }
         self.aliases: dict[str, str] = {}
         self.stale: dict[str, str] = {}
-        entries = TypeAdapter(dict[NonBlank, _Fingerprint]).validate_python(
-            decode_json(manifest)
-        )
         for alias, entry in entries.items():
             if entry.relative_path not in sources:
                 self.stale[alias] = "missing_source"
@@ -261,14 +273,26 @@ def load_dataset(
     raw = path.read_bytes()
     fingerprints = manifest.read_bytes() if manifest else b"{}"
     dataset_hash = sha256(sha256(raw).digest() + fingerprints).hexdigest()
+    rows = dict(enumerate((_read_row(line) for line in raw.splitlines()), 1))
+    return resolve_rows(
+        dataset_hash, rows, versions, parse_manifest(fingerprints), chunk_sets
+    )
+
+
+def resolve_rows(
+    dataset_hash: str,
+    rows: dict[int, dict[str, object] | None],
+    versions: Versions,
+    fingerprints: Manifest,
+    chunk_sets: Iterable[ChunkSet] = (),
+) -> Dataset:
     catalog = _Catalog(versions, fingerprints, chunk_sets)
-    rows = [_read_row(line) for line in raw.splitlines()]
     counts = Counter(
-        row["id"] for row in rows if row and isinstance(row.get("id"), str)
+        row["id"] for row in rows.values() if row and isinstance(row.get("id"), str)
     )
     cases: list[Case] = []
     issues: list[DatasetIssue] = []
-    for line, row in enumerate(rows, 1):
+    for line, row in rows.items():
         if row is None:
             issues.append(DatasetIssue(line, None, "invalid_json"))
             continue

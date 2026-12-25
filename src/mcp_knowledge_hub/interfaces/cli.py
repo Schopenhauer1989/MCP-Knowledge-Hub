@@ -160,13 +160,24 @@ def main(*, subscribers: tuple[Subscriber, ...] = ()) -> int:
     trace.add_parser("cleanup")
     commands.add_parser("read").add_argument("evidence_id")
     batch = commands.add_parser("evaluate", allow_abbrev=False)
-    batch.add_argument("--dataset", type=Path, required=True)
+    inputs = batch.add_mutually_exclusive_group(required=True)
+    inputs.add_argument("--dataset", type=Path)
+    inputs.add_argument(
+        "--showcase",
+        choices=("tuning", "acceptance"),
+        help="Evaluate the matching real Demo set in this workspace",
+    )
+    batch.add_argument(
+        "--source-lang",
+        choices=LANGUAGES,
+        help="Question language for --showcase. On a single-language index, a different language selects cross-language evaluation.",
+    )
     batch.add_argument("--manifest", type=Path)
     batch.add_argument("--baseline", type=Path)
     batch.add_argument("--variable")
     batch.add_argument("--retry", action="store_true")
     batch.add_argument("--variant-id", default="default")
-    batch.add_argument("--collection", default="default")
+    batch.add_argument("--collection")
     search = commands.add_parser("search")
     search.add_argument("query")
     search.add_argument("--collection", default="default")
@@ -184,6 +195,8 @@ def main(*, subscribers: tuple[Subscriber, ...] = ()) -> int:
         help="fail if cached files are missing or invalid",
     )
     args = parser.parse_args()
+    if args.command == "evaluate" and args.source_lang and not args.showcase:
+        batch.error("--source-lang requires --showcase")
     if args.command in ("mcp", "start", "core-status"):
         from .stdio import connect
 
@@ -265,6 +278,7 @@ def main(*, subscribers: tuple[Subscriber, ...] = ()) -> int:
                 from ..application.catalog import Unavailable
                 from ..application.comparison import Report, compare
                 from ..bootstrap.benchmark import benchmark
+                from ..bootstrap.showcase import Selection
                 from ..observability.redaction import identifier
 
                 try:
@@ -277,16 +291,27 @@ def main(*, subscribers: tuple[Subscriber, ...] = ()) -> int:
                     print(json.dumps({"error": "invalid baseline"}))
                     return 2
                 try:
+                    selection = None
+                    if args.showcase:
+                        if args.manifest or args.collection not in (None, "demo"):
+                            batch.error(
+                                "--showcase uses the Demo manifest and collection"
+                            )
+                        args.dataset, args.manifest, selection = Selection.open(
+                            config.workspace, args.showcase, args.source_lang
+                        )
+                        args.collection = "demo"
                     report = benchmark(
                         registry,
                         config,
                         args.dataset,
                         args.manifest,
-                        args.collection,
+                        "default" if args.collection is None else args.collection,
                         subscribers,
                         identifier(args.variant_id),
                         args.retry,
                         args.variable,
+                        selection=selection,
                     )
                 except ConfigError:
                     raise

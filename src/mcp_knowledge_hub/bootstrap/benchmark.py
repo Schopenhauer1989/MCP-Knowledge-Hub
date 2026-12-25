@@ -17,6 +17,7 @@ from ..observability.events import Subscriber, read_trace
 from .evaluation import evaluate
 from .registry import Registry
 from .schema import Config
+from .showcase import Selection, ShowcaseReport
 from .sources import ConfigError
 
 
@@ -43,6 +44,7 @@ def benchmark(
     retry: bool,
     variable: str | None,
     *,
+    selection: Selection | None = None,
     opened: Workspace | None = None,
     progress: Callable[[int], None] | None = None,
 ):
@@ -83,12 +85,18 @@ def benchmark(
         versions = (
             (m.document.source_key, catalog.version(m)) for m in snapshot.members
         )
-        dataset = load_dataset(
-            path,
-            versions=versions,
-            manifest=manifest,
-            chunk_sets=(m.chunk_set for m in snapshot.members),
-        )
+        groups = {}
+        if selection:
+            if manifest is None:
+                raise ValueError("missing showcase manifest")
+            dataset, groups = selection.load(path, manifest, versions, snapshot)
+        else:
+            dataset = load_dataset(
+                path,
+                versions=versions,
+                manifest=manifest,
+                chunk_sets=(m.chunk_set for m in snapshot.members),
+            )
 
         def ask(workspace, text, collection_id, **kwargs):
             answer = registry.ask_agent(workspace, text, collection_id, **kwargs)
@@ -119,4 +127,10 @@ def benchmark(
             progress=progress,
         )
     metrics = asyncio.run(evaluate(result.batch, config.evaluation))
-    return result.report(experiment, metrics, _revision())
+    report = result.report(experiment, metrics, _revision())
+    if selection:
+        details = asyncio.run(
+            selection.summary(result.batch, config.evaluation, groups, snapshot)
+        )
+        return ShowcaseReport(**report.model_dump(), showcase=details)
+    return report
