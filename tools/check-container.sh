@@ -13,7 +13,7 @@ trap cleanup EXIT
 run=(docker run --rm -v "$volume:/data" -v "$HOME/.cache/mcp-knowledge-hub:/home/hub/.cache/mcp-knowledge-hub:ro")
 offline=("${run[@]}" --network none)
 "${offline[@]}" --entrypoint id "$image"
-"${offline[@]}" --entrypoint sh "$image" -ec 'test "$(id -u)" != 0; knowledge-hub demo > demo.json'
+"${offline[@]}" --entrypoint sh "$image" -ec 'test "$(id -u)" != 0; knowledge-hub demo --fixture micro > demo.json'
 workspace=$("${offline[@]}" --entrypoint python "$image" -c 'import json; print(json.load(open("demo.json"))["workspace"])')
 
 serve() {

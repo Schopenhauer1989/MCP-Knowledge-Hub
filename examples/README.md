@@ -2,6 +2,25 @@
 
 两份简短虚构手册，三个有答案的问题和一个无答案问题。用于验证评估器的区间数学和输入隔离，不能用来判断真实模型优劣。所有区间按 NFC、LF、保留文件末尾换行的 Unicode 码点计算。
 
+## 开发验证
+
+wheel、Docker 和浏览器回归固定使用这两份中文手册。验证时请显式选择 `--fixture micro`，避免依赖默认 Demo 的语料。下列预期值不适用于 Git 和 Kubernetes 真实文档演示。
+
+准备好本地 BGE 模型后，在仓库根目录运行
+
+```bash
+root=$PWD
+knowledge-hub demo --fixture micro
+```
+
+进入返回的 `workspace`。将每条回答的 `evidence.evidence_id` 传给 `knowledge-hub read` 核对原文，将 `trace_id` 传给 `knowledge-hub trace show` 查看检索过程。用以下命令对实际检索结果逐题评分。
+
+```bash
+knowledge-hub evaluate --collection demo --dataset "$root/examples/cases.jsonl" --manifest "$root/examples/manifest.json"
+```
+
+## 固定预测与预期指标
+
 1. 对 `corpus/` 中的文件校验 `manifest.json`。使用按原文本保留 Markdown 的解析配置，把别名映射到实际文档版本。不要将标注和预设预测导入知识库。
 2. `cases.jsonl` 是标注，`predictions.jsonl` 是刻意构造的截断后上下文。单独运行 `python examples/check_fixture.py` 可用标准库验证 `expected.json`，不需要模型或项目代码。
 3. q01 的两个片段有一个字符重叠，第二段加入时首次完整覆盖。q02 只找到两条必要证据中的一条。q03 返回另一文档的内容。q04 没有答案，不列入前三题分母。

@@ -90,7 +90,11 @@ def main(*, subscribers: tuple[Subscriber, ...] = ()) -> int:
     parser = argparse.ArgumentParser(prog="knowledge-hub")
     commands = parser.add_subparsers(dest="command", required=True)
     commands.add_parser("init")
-    commands.add_parser("demo")
+    commands.add_parser("demo", allow_abbrev=False).add_argument(
+        "--fixture",
+        choices=["micro"],
+        help="Use the two Chinese manuals for development checks",
+    )
     commands.add_parser("core-status").set_defaults(
         workspace_id=None, interface_version=None, ready_timeout_ms=20000
     )
