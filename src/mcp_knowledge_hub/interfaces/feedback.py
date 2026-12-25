@@ -1,9 +1,10 @@
 import argparse
 import json
 
-from fastapi import HTTPException
+from fastapi import HTTPException, Query
 
 from ..application.catalog import SearchUnavailable
+from ..application.diagnosis import Diagnosis
 from ..application.feedback import FeedbackConflict, FeedbackMissing, LocalFeedback
 from ..contracts.documents import TextRange
 from ..contracts.feedback import (
@@ -43,6 +44,15 @@ def routes(app: Management):
         except FeedbackConflict as exc:
             raise HTTPException(409, str(exc)) from None
 
+    @app.get("/api/v1/feedback/{id}/diagnosis")
+    def diagnose_feedback(
+        id: str, threshold: float = Query(1.0, ge=0, le=1)
+    ) -> Diagnosis:
+        try:
+            return service().diagnose(id, threshold)
+        except FeedbackMissing:
+            raise HTTPException(404, "FEEDBACK_NOT_FOUND") from None
+
     @app.delete("/api/v1/feedback/{id}")
     def delete_feedback(id: str) -> Feedback:
         try:
@@ -56,6 +66,11 @@ def command(args: argparse.Namespace, service: LocalFeedback):
         print(json.dumps([r.model_dump() for r in service.records(args.trace_id)]))
         return 0
     try:
+        if args.action == "diagnose":
+            if not 0 <= args.threshold <= 1:
+                raise ValueError
+            print(service.diagnose(args.feedback_id, args.threshold).model_dump_json())
+            return 0
         if args.action == "delete":
             print(service.delete(args.feedback_id).model_dump_json())
             return 0

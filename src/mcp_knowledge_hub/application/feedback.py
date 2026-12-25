@@ -16,6 +16,7 @@ from ..contracts.feedback import (
 from ..infrastructure.workspace import Workspace
 from ..observability.events import read_trace
 from .catalog import Catalog, SearchSnapshot, Unavailable
+from .diagnosis import diagnose
 
 
 class FeedbackConflict(Exception):
@@ -132,3 +133,21 @@ class LocalFeedback:
             if not self.authorized(record.collection):
                 raise PermissionError
             return record
+
+    def diagnose(self, feedback_id: str, threshold: float):
+        with self.workspace.feedback() as store:
+            record = store.get(feedback_id)
+            if record is None:
+                raise FeedbackMissing
+            self.catalog.authorize(record.collection)
+            trace = read_trace(self.root, record.trace_id)
+            try:
+                with self.catalog.search_snapshot(trace, self.authorized) as snapshot:
+                    self.catalog.selected_texts(snapshot, record.ranges)
+                readable = True
+            except Unavailable:
+                readable = False
+            report = diagnose(trace, record.ranges, threshold, readable)
+            if not self.authorized(record.collection):
+                raise PermissionError
+            return report
