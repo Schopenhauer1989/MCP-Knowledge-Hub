@@ -4,7 +4,7 @@
 
 ## 开发验证
 
-wheel、Docker 和浏览器回归固定使用这两份中文手册。验证时请显式选择 `--fixture micro`，避免依赖默认 Demo 的语料。下列预期值不适用于 Git 和 Kubernetes 真实文档演示。
+wheel、Docker 和浏览器回归显式选择这两份中文手册，避免依赖默认 Demo 的语料。下列预期值不适用于 Git 和 Kubernetes 真实文档演示。
 
 准备好本地 BGE 模型后，在仓库根目录运行
 
@@ -13,11 +13,20 @@ root=$PWD
 knowledge-hub demo --fixture micro
 ```
 
-进入返回的 `workspace`。将每条回答的 `evidence.evidence_id` 传给 `knowledge-hub read` 核对原文，将 `trace_id` 传给 `knowledge-hub trace show` 查看检索过程。用以下命令对实际检索结果逐题评分。
+`demo` 忽略当前目录的配置和 `MKH__` 环境变量，使用[随包配置](config/demo.yaml)查证重试次数和告警条件。每次运行都会在用户数据目录下新建工作区，保留索引和历史供复查。
+
+进入输出中的 `workspace` 目录。后续命令会读取环境变量，请先移除其他工作区的 `MKH__` 覆盖。对 `answers` 中的每项回答，分别用以下命令复查。
+
+- 将 `knowledge-hub read ID` 中的 `ID` 替换为 `evidence.evidence_id`，核对引用原文。
+- 将 `knowledge-hub trace show ID` 中的 `ID` 替换为 `trace_id`，查看检索过程。
+
+在同一工作区对实际检索结果逐题评分。
 
 ```bash
 knowledge-hub evaluate --collection demo --dataset "$root/examples/cases.jsonl" --manifest "$root/examples/manifest.json"
 ```
+
+复查结束后可以删除本次生成的样例工作区。
 
 ## 固定预测与预期指标
 
