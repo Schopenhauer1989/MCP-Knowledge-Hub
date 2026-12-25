@@ -13,6 +13,7 @@ import portalocker
 
 from ..contracts import EmbeddingSpace, ExecutionContext
 from ..contracts.storage import DenseIndexRef
+from .feedback import FeedbackStore
 from .manifest import Manifest
 from .vectors import ChromaIndex, MemoryIndex, VectorStore, Writer
 
@@ -59,6 +60,16 @@ class Workspace:
         """)
 
         self.collect()
+
+    @contextmanager
+    def feedback(self) -> Iterator[FeedbackStore]:
+        if self._root is None:
+            raise ValueError("Feedback requires a local workspace")
+        path = self._root / "feedback.sqlite3"
+        if path.is_symlink():
+            raise PermissionError
+        with self._writer.access(), closing(sqlite3.connect(path)) as db, db:
+            yield FeedbackStore(db)
 
     def lease(self):
         return self._writer.read()

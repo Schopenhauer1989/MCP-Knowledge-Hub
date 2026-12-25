@@ -5,6 +5,7 @@ from dataclasses import dataclass
 from pathlib import PurePosixPath
 from threading import Event
 
+from ..contracts.documents import Read
 from ..contracts.execution import Trace
 from ..contracts.storage import SnapshotMember
 from ..core.evidence import EvidenceId, clip_item, excerpt
@@ -97,6 +98,15 @@ class Catalog:
         if not members and not authorized(collection):
             raise PermissionError
         self.verify_delivery(members, authorized)
+
+    def selected_texts(self, snapshot: SearchSnapshot, ranges: Sequence[Read]):
+        texts: dict[str, str] = {}
+        for span in ranges:
+            member = snapshot.member(span.document_id, span.document_version_id)
+            if span.document_id not in texts:
+                texts[span.document_id] = self.version(member).normalized_text
+            span.check_bounds(texts[span.document_id])
+        return texts
 
     def source(self, evidence_id: str):
         self.check_cancelled()

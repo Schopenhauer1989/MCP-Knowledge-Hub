@@ -37,6 +37,11 @@ class TextRange(Contract):
         return text[self.start : self.end]
 
 
+class Read(TextRange):
+    document_id: str
+    document_version_id: str
+
+
 class SourceRange(TextRange):
     block_id: str
     page: PositiveInt | None = None

@@ -17,7 +17,7 @@ from ..bootstrap import Registry
 from ..bootstrap.schema import Config
 from ..contracts import ContractError
 from ..contracts.answer import AnswerPolicy
-from ..contracts.documents import TextRange
+from ..contracts.documents import Read
 from ..contracts.query import ContextItem, QueryText, SearchFilters
 from ..contracts.storage import SnapshotMember
 from ..core.evidence import clip_item
@@ -68,11 +68,6 @@ class GetChunk(Input):
 
 class Related(GetChunk):
     window: Annotated[int, Field(ge=0, le=5)] = 1
-
-
-class Read(TextRange):
-    document_id: str
-    document_version_id: str
 
 
 TOOLS = {

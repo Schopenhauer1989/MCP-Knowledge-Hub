@@ -88,10 +88,24 @@ def _interruptible(cancellation: Event):
         signal.signal(signal.SIGINT, previous)
 
 
+def selected_ranges(args: argparse.Namespace):
+    from ..contracts.documents import Read
+
+    return tuple(
+        Read(
+            document_id=document,
+            document_version_id=version,
+            start=int(start),
+            end=int(end),
+        )
+        for document, version, start, end in args.ranges
+    )
+
+
 def inspect_snapshot(args: argparse.Namespace, config: Config) -> int:
     from ..application.catalog import Catalog, SearchUnavailable, Unavailable
-    from . import documents
-    from .mcp import Read
+    from ..application.feedback import LocalFeedback
+    from . import documents, feedback
     from .stdio import effective_collections
 
     if config.workspace == ":temporary:":
@@ -108,6 +122,11 @@ def inspect_snapshot(args: argparse.Namespace, config: Config) -> int:
             catalog = Catalog(
                 workspace.manifest, config.retrieval.allowed_collections, Event()
             )
+            if args.command == "feedback":
+                service = LocalFeedback(
+                    workspace, config.workspace, catalog, authorized
+                )
+                return feedback.command(args, service)
             trace = read_trace(config.workspace, args.trace_id)
             with catalog.search_snapshot(trace, authorized) as snapshot:
                 if args.action == "document":
@@ -117,15 +136,7 @@ def inspect_snapshot(args: argparse.Namespace, config: Config) -> int:
                 elif args.action == "select":
                     try:
                         request = documents.Selection(
-                            ranges=[
-                                Read(
-                                    document_id=document,
-                                    document_version_id=version,
-                                    start=int(start),
-                                    end=int(end),
-                                )
-                                for document, version, start, end in args.ranges
-                            ]
+                            ranges=list(selected_ranges(args))
                         )
                         result = documents.select(catalog, snapshot, request)
                     except ValueError:
@@ -208,6 +219,20 @@ def main(*, subscribers: tuple[Subscriber, ...] = ()) -> int:
     sync.add_argument("source", type=Path)
     sync.add_argument("--collection", default="default")
     sync.add_argument("--dry-run", action="store_true")
+    feedback = commands.add_parser("feedback").add_subparsers(
+        dest="action", required=True
+    )
+    feedback.add_parser("list").add_argument("--trace-id")
+    feedback.add_parser("delete").add_argument("feedback_id")
+    no_answer = feedback.add_parser("no-answer")
+    no_answer.add_argument("trace_id")
+    irrelevant = feedback.add_parser("irrelevant")
+    irrelevant.add_argument("trace_id")
+    irrelevant.add_argument("evidence_id")
+    correct = feedback.add_parser("correct")
+    correct.add_argument("trace_id")
+    correct.add_argument("evidence_id")
+    correct.add_argument("--span", type=int, nargs=2, metavar=("START", "END"))
     trace = commands.add_parser("trace").add_subparsers(dest="action", required=True)
     trace.add_parser("documents").add_argument("trace_id")
     document = trace.add_parser("document")
@@ -215,16 +240,20 @@ def main(*, subscribers: tuple[Subscriber, ...] = ()) -> int:
     document.add_argument("document_id")
     document.add_argument("document_version_id")
     choose = trace.add_parser("select")
-    choose.add_argument("trace_id")
-    choose.add_argument(
-        "--range",
-        dest="ranges",
-        required=True,
-        action="append",
-        nargs=4,
-        metavar=("DOCUMENT_ID", "DOCUMENT_VERSION_ID", "START", "END"),
-        help="Select a half-open range of Unicode code points in normalized text. Repeat for more ranges.",
-    )
+    missing = feedback.add_parser("missing")
+    for marking in (no_answer, correct, irrelevant, missing):
+        marking.add_argument("--dry-run", action="store_true")
+    for selector in (choose, missing):
+        selector.add_argument("trace_id")
+        selector.add_argument(
+            "--range",
+            dest="ranges",
+            required=True,
+            action="append",
+            nargs=4,
+            metavar=("DOCUMENT_ID", "DOCUMENT_VERSION_ID", "START", "END"),
+            help="Select a half-open range of Unicode code points in normalized text. Repeat for more ranges.",
+        )
     show = trace.add_parser("show")
     show.add_argument("trace_id")
     show.add_argument("--chunk-id")
@@ -311,7 +340,7 @@ def main(*, subscribers: tuple[Subscriber, ...] = ()) -> int:
             print(json.dumps({"created": PROFILE.name}))
             return 0
         config = local_config(PROFILE)
-        if args.command == "trace":
+        if args.command in ("trace", "feedback"):
             history = TraceHistory(config.workspace)
             try:
                 if args.action == "export":
@@ -332,7 +361,11 @@ def main(*, subscribers: tuple[Subscriber, ...] = ()) -> int:
                         )
                     print(json.dumps({"expired": expired}))
                     return 0
-                if args.action in ("documents", "document", "select"):
+                if args.command == "feedback" or args.action in (
+                    "documents",
+                    "document",
+                    "select",
+                ):
                     return inspect_snapshot(args, config)
                 record = read_trace(config.workspace, args.trace_id)
                 if args.chunk_id is not None:

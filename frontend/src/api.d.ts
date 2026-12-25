@@ -176,6 +176,38 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/feedback": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["feedback_api_v1_feedback_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/feedback/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        delete: operations["delete_feedback_api_v1_feedback__id__delete"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/ingestions": {
         parameters: {
             query?: never;
@@ -378,6 +410,22 @@ export interface paths {
         get: operations["search_document_api_v1_traces__id__documents__document_id__get"];
         put?: never;
         post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/traces/{id}/feedback": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["submit_feedback_api_v1_traces__id__feedback_post"];
         delete?: never;
         options?: never;
         head?: never;
@@ -591,6 +639,11 @@ export interface components {
             stage: string;
             trace_id: string;
         };
+        Correct: {
+            evidence_id: components["schemas"]["ReferenceId"];
+            kind: "correct";
+            span?: components["schemas"]["TextRange"] | null;
+        };
         DatasetIssue: {
             case_id: string | null;
             line: number | null;
@@ -642,6 +695,23 @@ export interface components {
             source_ranges: components["schemas"]["SourceRange"][];
         };
         Exclusion: "strict_routes" | "error" | "timeout" | "unanswerable" | "skipped";
+        Feedback: {
+            collection: string;
+            evidence_id: components["schemas"]["ReferenceId"] | null;
+            feedback_id: string;
+            kind: "correct" | "irrelevant" | "missing" | "no_answer";
+            ranges: components["schemas"]["Read"][];
+            snapshot_id: string;
+            trace_id: string;
+        };
+        FeedbackDraft: {
+            collection: string;
+            evidence_id: components["schemas"]["ReferenceId"] | null;
+            kind: "correct" | "irrelevant" | "missing" | "no_answer";
+            ranges: components["schemas"]["Read"][];
+            snapshot_id: string;
+            trace_id: string;
+        };
         FilterSources: {
             [key: string]: "request" | "configuration" | "explicit";
         };
@@ -685,6 +755,10 @@ export interface components {
             status?: ("pending" | "skipped" | "staged" | "failed" | "published") | null;
             version_id?: string | null;
             written: number;
+        };
+        Irrelevant: {
+            evidence_id: components["schemas"]["ReferenceId"];
+            kind: "irrelevant";
         };
         Job: {
             active_generation?: string | null;
@@ -741,6 +815,13 @@ export interface components {
             status: "success" | "skipped" | "error";
             unit: string;
             value: number | null;
+        };
+        Missing: {
+            kind: "missing";
+            ranges: components["schemas"]["Read"][];
+        };
+        NoAnswer: {
+            kind: "no_answer";
         };
         Overview: {
             count: number;
@@ -923,6 +1004,10 @@ export interface components {
         };
         Submitted: {
             job_id: string;
+        };
+        TextRange: {
+            end: number;
+            start: number;
         };
         TraceDetail: {
             candidates: components["schemas"]["CandidateReplayRow"][];
@@ -1870,6 +1955,160 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ContextItem"];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    feedback_api_v1_feedback_get: {
+        parameters: {
+            query?: {
+                trace_id?: string | null;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Feedback"][];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    delete_feedback_api_v1_feedback__id__delete: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Feedback"];
                 };
             };
             401: {
@@ -2900,6 +3139,89 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["DocumentDetail"];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    submit_feedback_api_v1_traces__id__feedback_post: {
+        parameters: {
+            query?: {
+                dry_run?: boolean;
+            };
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["Correct"] | components["schemas"]["Irrelevant"] | components["schemas"]["Missing"] | components["schemas"]["NoAnswer"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Feedback"] | components["schemas"]["FeedbackDraft"];
                 };
             };
             401: {

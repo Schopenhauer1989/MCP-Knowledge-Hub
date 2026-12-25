@@ -1,0 +1,134 @@
+from collections.abc import Callable
+from dataclasses import dataclass
+from uuid import uuid4
+
+from ..contracts.documents import Read, TextRange
+from ..contracts.execution import EvidenceReference
+from ..contracts.feedback import (
+    Correct,
+    Feedback,
+    FeedbackDraft,
+    Irrelevant,
+    Mark,
+    Missing,
+    NoAnswer,
+)
+from ..infrastructure.workspace import Workspace
+from ..observability.events import read_trace
+from .catalog import Catalog, SearchSnapshot, Unavailable
+
+
+class FeedbackConflict(Exception):
+    pass
+
+
+class FeedbackMissing(Exception):
+    pass
+
+
+def visible(snapshot: SearchSnapshot, evidence_id: str) -> EvidenceReference:
+    for event in snapshot.trace.events:
+        if not event.context:
+            continue
+        for hit in event.context.hits:
+            ref = hit.reference
+            if hit.rank and ref and ref.evidence_id == evidence_id:
+                return ref
+    raise Unavailable
+
+
+def selected(ref: EvidenceReference, span: TextRange | None):
+    if not span:
+        return ref.source_ranges
+    cursor = span.start
+    for part in ref.source_ranges:
+        if part.start <= cursor < part.end:
+            cursor = part.end
+        if cursor >= span.end:
+            return (span,)
+    raise ValueError
+
+
+def targets(catalog: Catalog, snapshot: SearchSnapshot, mark: Mark) -> tuple[Read, ...]:
+    if isinstance(mark, NoAnswer):
+        return ()
+    if isinstance(mark, Missing):
+        catalog.selected_texts(snapshot, mark.ranges)
+        return mark.ranges
+    ref = visible(snapshot, mark.evidence_id)
+    for member in snapshot.members:
+        if member.chunk_set.document_version_id != ref.document_version_id:
+            continue
+        catalog.version(member)
+        if isinstance(mark, Irrelevant):
+            return ()
+        return tuple(
+            Read(
+                document_id=member.document.id,
+                document_version_id=ref.document_version_id,
+                start=span.start,
+                end=span.end,
+            )
+            for span in selected(ref, mark.span)
+        )
+    raise Unavailable
+
+
+def check_marks(draft: FeedbackDraft, records: list[Feedback]):
+    for old in records:
+        kinds = {old.kind, draft.kind}
+        if "no_answer" in kinds and kinds & {"correct", "missing"}:
+            raise FeedbackConflict("NO_ANSWER_CONFLICT")
+        if old.evidence_id == draft.evidence_id:
+            if old.kind != draft.kind:
+                raise FeedbackConflict("RESULT_FEEDBACK_CONFLICT")
+            if old.ranges == draft.ranges:
+                return old
+
+
+@dataclass(frozen=True)
+class LocalFeedback:
+    workspace: Workspace
+    root: str
+    catalog: Catalog
+    authorized: Callable[[str], bool]
+
+    def submit(self, trace_id: str, mark: Mark, *, dry_run: bool = False):
+        trace = read_trace(self.root, trace_id)
+        with self.workspace.feedback() as store:
+            with self.catalog.search_snapshot(trace, self.authorized) as snapshot:
+                draft = FeedbackDraft(
+                    trace_id=trace.trace_id,
+                    collection=snapshot.collection,
+                    snapshot_id=snapshot.generation,
+                    kind=mark.kind,
+                    evidence_id=mark.evidence_id
+                    if isinstance(mark, (Correct, Irrelevant))
+                    else None,
+                    ranges=targets(self.catalog, snapshot, mark),
+                )
+                existing = check_marks(draft, store.records(trace.trace_id))
+                if dry_run:
+                    return draft
+                if existing:
+                    return existing
+                record = Feedback(feedback_id=uuid4().hex, **draft.model_dump())
+                store.add(record)
+        return record
+
+    def records(self, trace_id: str | None = None):
+        with self.workspace.feedback() as store:
+            records = store.records(trace_id)
+        allowed = {c for c in {r.collection for r in records} if self.authorized(c)}
+        return [r for r in records if r.collection in allowed]
+
+    def delete(self, feedback_id: str):
+        with self.workspace.feedback() as store:
+            record = store.get(feedback_id)
+            if record is None:
+                raise FeedbackMissing
+            self.catalog.authorize(record.collection)
+            store.delete(feedback_id)
+            if not self.authorized(record.collection):
+                raise PermissionError
+            return record

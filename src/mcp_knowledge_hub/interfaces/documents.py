@@ -11,13 +11,13 @@ from ..application.catalog import (
     Unavailable,
 )
 from ..application.retrieval import read_evidence
-from ..contracts.documents import Chunk
+from ..contracts.documents import Chunk, Read
 from ..contracts.execution import ContractError
 from ..contracts.query import ContextItem
 from ..contracts.storage import JobError, SnapshotMember
 from ..observability.events import read_trace
 from .jobs import Management
-from .mcp import Input, Read, summary
+from .mcp import Input, summary
 
 
 class Generation(BaseModel):
@@ -104,12 +104,9 @@ def historical_document(
 
 
 def select(catalog: Catalog, snapshot: SearchSnapshot, request: Selection):
-    texts: dict[str, str] = {}
+    texts = catalog.selected_texts(snapshot, request.ranges)
     ranges = []
     for span in request.ranges:
-        member = snapshot.member(span.document_id, span.document_version_id)
-        if span.document_id not in texts:
-            texts[span.document_id] = catalog.version(member).normalized_text
         ranges.append(
             SelectedRange(**span.model_dump(), text=span.read(texts[span.document_id]))
         )
