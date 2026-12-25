@@ -14,7 +14,7 @@ from ..bootstrap import Registry, resolve_config
 from ..bootstrap.showcase import stage_evaluation
 from ..contracts import ContractError
 from ..infrastructure.model_files import BGE_FILES
-from ..showcase import SHOWCASE, Example
+from ..showcase import SHOWCASE, SHOWCASE_ROOT, Example
 
 MICRO = (
     Example("超时重试次数", "guide.md", ("演示服务发生超时时最多重试两次。",)),
@@ -29,7 +29,7 @@ class Showcase:
 
     def stage(self, workspace: Path) -> tuple[Path, tuple[Example, ...]]:
         corpus = workspace / "corpus"
-        source = Path(__file__).parents[1] / "showcase" / self.dataset
+        source = SHOWCASE_ROOT / self.dataset
         choices = SHOWCASE[self.dataset]
         languages = tuple(choices) if self.lang == "all" else (self.lang,)
         for language in languages:

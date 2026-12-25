@@ -13,15 +13,13 @@ from ..contracts.documents import DocumentVersion
 from ..contracts.evaluation import EvaluationBatch
 from ..contracts.storage import Snapshot
 from ..plugins.loaders import Loader
-from ..showcase import DATASETS, LANGUAGES
+from ..showcase import DATASETS, LANGUAGES, SHOWCASE_ROOT
 from .evaluation import evaluate
 from .schema import Evaluation
 
-ROOT = Path(__file__).parents[1] / "showcase"
-
 
 def _bundle(dataset: str):
-    source = ROOT / dataset / "evaluation"
+    source = SHOWCASE_ROOT / dataset / "evaluation"
     aliases: Manifest = {}
     lines = []
     for group in sorted(source.glob("*.jsonl")):
@@ -188,7 +186,7 @@ class Selection:
         paths = {m.document.source_key for m in snapshot.members}
         actual = {key.partition("/")[0] for key in paths}
         expected = set(LANGUAGES) if self.lang == "all" else {self.lang}
-        corpus = ROOT / self.dataset
+        corpus = SHOWCASE_ROOT / self.dataset
         allowed = {
             p.relative_to(corpus).as_posix()
             for lang in expected

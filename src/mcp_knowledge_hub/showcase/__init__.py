@@ -1,4 +1,7 @@
 from dataclasses import dataclass
+from pathlib import Path
+
+SHOWCASE_ROOT = Path(__file__).parent
 
 
 @dataclass(frozen=True)
