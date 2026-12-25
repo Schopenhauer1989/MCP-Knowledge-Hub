@@ -18,7 +18,7 @@ from pydantic import BaseModel
 from ..application.catalog import Unavailable
 from ..application.scheduling import Busy
 from ..contracts.storage import JobError, PartialPublication
-from . import dashboard, documents, evaluations, feedback
+from . import candidates, dashboard, documents, evaluations, feedback
 from .jobs import Import, Job, Jobs, Management, Publish, Retry, Submitted
 from .stdio import INTERFACE_VERSION, identity
 
@@ -128,6 +128,7 @@ def management(lifespan=None):
     app.include_router(uploads)
     documents.routes(app)
     feedback.routes(app)
+    candidates.routes(app)
 
     @app.exception_handler(Unavailable)
     async def missing(request, exc):

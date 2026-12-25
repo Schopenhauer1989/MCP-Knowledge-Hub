@@ -59,6 +59,8 @@ def routes(app: Management):
             return service().delete(id)
         except FeedbackMissing:
             raise HTTPException(404, "FEEDBACK_NOT_FOUND") from None
+        except FeedbackConflict as exc:
+            raise HTTPException(409, str(exc)) from None
 
 
 def command(args: argparse.Namespace, service: LocalFeedback):

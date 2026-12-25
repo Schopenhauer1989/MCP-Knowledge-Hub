@@ -129,6 +129,8 @@ class LocalFeedback:
             if record is None:
                 raise FeedbackMissing
             self.catalog.authorize(record.collection)
+            if store.linked_candidate(feedback_id):
+                raise FeedbackConflict("FEEDBACK_ALREADY_LINKED")
             store.delete(feedback_id)
             if not self.authorized(record.collection):
                 raise PermissionError

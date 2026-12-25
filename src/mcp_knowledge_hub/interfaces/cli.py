@@ -103,9 +103,10 @@ def selected_ranges(args: argparse.Namespace):
 
 
 def run_workspace_command(args: argparse.Namespace, config: Config) -> int:
+    from ..application.candidates import Candidates
     from ..application.catalog import Catalog, SearchUnavailable, Unavailable
     from ..application.feedback import LocalFeedback
-    from . import documents, feedback
+    from . import candidates, documents, feedback
     from .stdio import effective_collections
 
     if config.workspace == ":temporary:":
@@ -122,6 +123,8 @@ def run_workspace_command(args: argparse.Namespace, config: Config) -> int:
             catalog = Catalog(
                 workspace.manifest, config.retrieval.allowed_collections, Event()
             )
+            if args.command == "candidate":
+                return candidates.command(args, Candidates(workspace, authorized))
             if args.command == "feedback":
                 service = LocalFeedback(
                     workspace, config.workspace, catalog, authorized
@@ -219,6 +222,17 @@ def main(*, subscribers: tuple[Subscriber, ...] = ()) -> int:
     sync.add_argument("source", type=Path)
     sync.add_argument("--collection", default="default")
     sync.add_argument("--dry-run", action="store_true")
+    candidate = commands.add_parser("candidate").add_subparsers(
+        dest="action", required=True
+    )
+    candidate.add_parser("list")
+    consent = candidate.add_parser(
+        "from-feedback",
+        allow_abbrev=False,
+        description='Read JSON on stdin, e.g. {"query":"where?", "filters":{}}. Omit unknown fields. Preview unless --confirm is supplied.',
+    )
+    consent.add_argument("feedback_id")
+    consent.add_argument("--confirm", metavar="PREVIEW_TOKEN")
     feedback = commands.add_parser("feedback").add_subparsers(
         dest="action", required=True
     )
@@ -343,7 +357,7 @@ def main(*, subscribers: tuple[Subscriber, ...] = ()) -> int:
             print(json.dumps({"created": PROFILE.name}))
             return 0
         config = local_config(PROFILE)
-        if args.command in ("trace", "feedback"):
+        if args.command in ("trace", "feedback", "candidate"):
             history = TraceHistory(config.workspace)
             try:
                 if args.action == "export":
@@ -364,7 +378,7 @@ def main(*, subscribers: tuple[Subscriber, ...] = ()) -> int:
                         )
                     print(json.dumps({"expired": expired}))
                     return 0
-                if args.command == "feedback" or args.action in (
+                if args.command in ("feedback", "candidate") or args.action in (
                     "documents",
                     "document",
                     "select",
