@@ -121,6 +121,20 @@ def pin_snapshot(
     return snapshot
 
 
+def searchable_chunks(snapshot: Snapshot, collection_id: str, filters: SearchFilters):
+    return {
+        chunk.id: (member, chunk)
+        for member in snapshot.members
+        if member.document.collection_id == collection_id
+        and filters.source_key in (None, member.document.source_key)
+        and filters.source_id in (None, member.document.source_id)
+        and filters.document_id in (None, member.document.id)
+        for chunk in member.chunk_set.chunks
+        if filters.document_version_id in (None, chunk.document_version_id)
+        and filters.chunk_id in (None, chunk.id)
+    }
+
+
 def search[T = QueryResult](
     workspace: Workspace,
     encoder: QueryEncoder,
@@ -159,17 +173,7 @@ def search[T = QueryResult](
     )
     normalized = text.strip()
 
-    chunks = {
-        chunk.id: (member, chunk)
-        for member in snapshot.members
-        if member.document.collection_id == collection_id
-        and filters.source_key in (None, member.document.source_key)
-        and filters.source_id in (None, member.document.source_id)
-        and filters.document_id in (None, member.document.id)
-        for chunk in member.chunk_set.chunks
-        if filters.document_version_id in (None, chunk.document_version_id)
-        and filters.chunk_id in (None, chunk.id)
-    }
+    chunks = searchable_chunks(snapshot, collection_id, filters)
     domain = frozenset(chunks)
 
     sources: dict[str, Literal["request", "configuration", "explicit"]] = {

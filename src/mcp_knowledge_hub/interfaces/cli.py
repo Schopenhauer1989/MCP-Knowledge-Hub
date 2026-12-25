@@ -226,6 +226,19 @@ def main(*, subscribers: tuple[Subscriber, ...] = ()) -> int:
         dest="action", required=True
     )
     candidate.add_parser("list")
+    candidate.add_parser("show").add_argument("candidate_id")
+    review = candidate.add_parser(
+        "review",
+        help="Read a versioned review decision as JSON from stdin",
+        description=(
+            "Use candidate show to inspect the current revision. Read JSON from stdin, "
+            'e.g. {"revision":1,"action":"request_info"}. Actions include reject, '
+            "request_info, edit (query, filters, answerable, ranges), merge (other_id, "
+            "other_revision), and approve (originals in range order or no_answer set "
+            "to the scope you verified)."
+        ),
+    )
+    review.add_argument("candidate_id")
     consent = candidate.add_parser(
         "from-feedback",
         allow_abbrev=False,

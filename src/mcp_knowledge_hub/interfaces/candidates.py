@@ -3,10 +3,18 @@ import json
 import sys
 
 from fastapi import HTTPException, Response
+from pydantic import TypeAdapter
 
 from ..application.candidates import Candidates
 from ..application.feedback import FeedbackConflict, FeedbackMissing
-from ..contracts.candidates import CandidatePreview, EvaluationConsent, ReviewCandidate
+from ..contracts.base import decode_json
+from ..contracts.candidates import (
+    CandidateDetail,
+    CandidatePreview,
+    EvaluationConsent,
+    Review,
+    ReviewCandidate,
+)
 from .jobs import Management
 
 
@@ -18,6 +26,26 @@ def routes(app: Management):
     def candidates(response: Response) -> list[ReviewCandidate]:
         response.headers["Cache-Control"] = "no-store"
         return service().records()
+
+    @app.get("/api/v1/candidates/{id}", response_model_exclude_none=True)
+    def show_candidate(id: str, response: Response) -> CandidateDetail:
+        response.headers["Cache-Control"] = "no-store"
+        try:
+            return service().show(id)
+        except FeedbackMissing:
+            raise HTTPException(404, "CANDIDATE_NOT_FOUND") from None
+
+    @app.post("/api/v1/candidates/{id}/review", response_model_exclude_none=True)
+    def review_candidate(
+        id: str, request: Review, response: Response
+    ) -> ReviewCandidate:
+        response.headers["Cache-Control"] = "no-store"
+        try:
+            return service().review(id, request)
+        except FeedbackMissing:
+            raise HTTPException(404, "CANDIDATE_NOT_FOUND") from None
+        except FeedbackConflict as exc:
+            raise HTTPException(409, str(exc)) from None
 
     @app.post("/api/v1/feedback/{id}/candidate", response_model_exclude_none=True)
     def from_feedback(
@@ -37,6 +65,19 @@ def command(args: argparse.Namespace, service: Candidates):
         print(json.dumps([r.model_dump(exclude_none=True) for r in service.records()]))
         return 0
     try:
+        if args.action == "show":
+            print(service.show(args.candidate_id).model_dump_json(exclude_none=True))
+            return 0
+        if args.action == "review":
+            decision = TypeAdapter(Review).validate_python(
+                decode_json(sys.stdin.buffer.read())
+            )
+            print(
+                service.review(args.candidate_id, decision).model_dump_json(
+                    exclude_none=True
+                )
+            )
+            return 0
         request = EvaluationConsent.model_validate_json(sys.stdin.buffer.read())
         if request.confirm is not None:
             raise ValueError
@@ -46,7 +87,11 @@ def command(args: argparse.Namespace, service: Candidates):
         print(result.model_dump_json(exclude_none=True))
         return 0
     except FeedbackMissing:
-        code = "FEEDBACK_NOT_FOUND"
+        code = (
+            "FEEDBACK_NOT_FOUND"
+            if args.action == "from-feedback"
+            else "CANDIDATE_NOT_FOUND"
+        )
     except FeedbackConflict as exc:
         code = str(exc)
     except (ValueError, RecursionError):

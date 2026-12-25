@@ -16,6 +16,54 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/candidates": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["candidates_api_v1_candidates_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/candidates/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["show_candidate_api_v1_candidates__id__get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/candidates/{id}/review": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["review_candidate_api_v1_candidates__id__review_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/chunks/{id}": {
         parameters: {
             query?: never;
@@ -203,6 +251,22 @@ export interface paths {
         put?: never;
         post?: never;
         delete: operations["delete_feedback_api_v1_feedback__id__delete"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/feedback/{id}/candidate": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["from_feedback_api_v1_feedback__id__candidate_post"];
+        delete?: never;
         options?: never;
         head?: never;
         patch?: never;
@@ -487,6 +551,12 @@ export interface components {
             usage?: components["schemas"]["Usage"] | null;
         };
         AnswerStatus: "complete" | "partial" | "conflicting" | "insufficient" | "error";
+        Approval: {
+            action: "approve";
+            no_answer?: components["schemas"]["ReviewScope"] | null;
+            originals: string[];
+            revision: number;
+        };
         Ask: {
             collection: string;
             filters?: components["schemas"]["SearchFilters"] | null;
@@ -512,6 +582,24 @@ export interface components {
                 [key: string]: number;
             };
             stage_rank: number;
+        };
+        CandidateDetail: {
+            candidate: components["schemas"]["ReviewCandidate"];
+            originals: string[];
+            scope?: components["schemas"]["ReviewScope"] | null;
+            similar: string[];
+        };
+        CandidateDraft: {
+            answerable?: boolean | null;
+            collection: string;
+            filters?: components["schemas"]["SearchFilters"] | null;
+            query?: string | null;
+            ranges: components["schemas"]["Read"][];
+            sources: (components["schemas"]["FeedbackSource"] | components["schemas"]["ModelSource"])[];
+        };
+        CandidatePreview: {
+            confirmation: string;
+            draft: components["schemas"]["CandidateDraft"];
         };
         CandidateReplay: {
             first_drop: string | null;
@@ -639,16 +727,37 @@ export interface components {
             stage: string;
             trace_id: string;
         };
+        Contribution: {
+            answerable?: boolean | null;
+            candidate_id: string;
+            collection: string;
+            filters?: components["schemas"]["SearchFilters"] | null;
+            query?: string | null;
+            ranges: components["schemas"]["Read"][];
+            sources: (components["schemas"]["FeedbackSource"] | components["schemas"]["ModelSource"])[];
+        };
         Correct: {
             evidence_id: components["schemas"]["ReferenceId"];
             kind: "correct";
             span?: components["schemas"]["TextRange"] | null;
+        };
+        Correction: {
+            action: "edit";
+            answerable: boolean;
+            filters: components["schemas"]["SearchFilters"];
+            query: string;
+            ranges: components["schemas"]["Read"][];
+            revision: number;
         };
         DatasetIssue: {
             case_id: string | null;
             line: number | null;
             reason: string;
             status: "invalid" | "stale" | "pending";
+        };
+        Decision: {
+            action: "reject" | "request_info";
+            revision: number;
         };
         Delete: {
             confirm: true;
@@ -678,8 +787,15 @@ export interface components {
             source_key: string;
             title: string;
         };
+        Entry: "manual" | "playground";
         Error: {
             code: string;
+        };
+        EvaluationConsent: {
+            confirm?: string | null;
+            entry: components["schemas"]["Entry"];
+            filters?: components["schemas"]["SearchFilters"] | null;
+            query?: string | null;
         };
         EvaluationRequest: {
             collection: string;
@@ -709,6 +825,14 @@ export interface components {
             evidence_id: components["schemas"]["ReferenceId"] | null;
             kind: "correct" | "irrelevant" | "missing" | "no_answer";
             ranges: components["schemas"]["Read"][];
+            snapshot_id: string;
+            trace_id: string;
+        };
+        FeedbackSource: {
+            entry: components["schemas"]["Entry"];
+            evidence_id?: string | null;
+            feedback_id: string;
+            kind: "feedback";
             snapshot_id: string;
             trace_id: string;
         };
@@ -786,6 +910,12 @@ export interface components {
             concurrency?: number | null;
             warmup?: number | null;
         };
+        Merge: {
+            action: "merge";
+            other_id: string;
+            other_revision: number;
+            revision: number;
+        };
         MetricComparison: {
             baseline: number | null;
             baseline_only: string[];
@@ -819,6 +949,12 @@ export interface components {
         Missing: {
             kind: "missing";
             ranges: components["schemas"]["Read"][];
+        };
+        ModelSource: {
+            batch: number;
+            job_id: string;
+            kind: "model";
+            model_id: string;
         };
         NoAnswer: {
             kind: "no_answer";
@@ -933,6 +1069,28 @@ export interface components {
         Retry: {
             document_id?: string | null;
             file?: components["schemas"]["Upload"] | null;
+        };
+        ReviewCandidate: {
+            answerable?: boolean | null;
+            candidate_id: string;
+            collection: string;
+            conflicts: ("filters" | "answerable" | "ranges")[];
+            contributions: components["schemas"]["Contribution"][];
+            filters?: components["schemas"]["SearchFilters"] | null;
+            inseparable: boolean;
+            query?: string | null;
+            ranges: components["schemas"]["Read"][];
+            revision: number;
+            sources: (components["schemas"]["FeedbackSource"] | components["schemas"]["ModelSource"])[];
+            status: "pending" | "needs_info" | "rejected" | "approved";
+            verified_scope?: components["schemas"]["ReviewScope"] | null;
+        };
+        ReviewScope: {
+            collection: string;
+            filters: components["schemas"]["SearchFilters"];
+            versions: {
+                [key: string]: string;
+            };
         };
         RouteHit: {
             chunk_id: components["schemas"]["ChunkId"];
@@ -1102,6 +1260,239 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["Answer"] | components["schemas"]["RequestFailure"];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    candidates_api_v1_candidates_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ReviewCandidate"][];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    show_candidate_api_v1_candidates__id__get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CandidateDetail"];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    review_candidate_api_v1_candidates__id__review_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["Decision"] | components["schemas"]["Correction"] | components["schemas"]["Approval"] | components["schemas"]["Merge"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ReviewCandidate"];
                 };
             };
             401: {
@@ -2109,6 +2500,87 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["Feedback"];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    from_feedback_api_v1_feedback__id__candidate_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["EvaluationConsent"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CandidatePreview"] | components["schemas"]["ReviewCandidate"];
                 };
             };
             401: {
