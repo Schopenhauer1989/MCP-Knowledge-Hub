@@ -63,21 +63,14 @@ def test_review_rejects_stale_decisions_from_the_other_client(tmp_path):
         assert returned["sources"] == pending["sources"]
 
 
-def seed_model(root, example, *, document_ids=()):
+def seed_model(root, example):
     draft = CandidateDraft.model_validate(
         {
             **{
                 k: example[k]
                 for k in ("collection", "query", "filters", "ranges", "answerable")
             },
-            "sources": [
-                ModelSource(
-                    job_id="generated",
-                    model_id="synthetic",
-                    batch=1,
-                    document_ids=document_ids,
-                )
-            ],
+            "sources": [ModelSource(job_id="generated", model_id="synthetic", batch=1)],
         }
     )
     config = resolve_config(root / "config.yaml", cli={"workspace": str(root / "data")})

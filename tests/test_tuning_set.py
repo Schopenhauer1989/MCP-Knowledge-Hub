@@ -1,5 +1,7 @@
 from tests.test_candidate_review import candidate, submit
 from tests.test_local_api import listening
+from tests.test_question_generation import answer
+from tests.test_question_generation import endpoint as endpoint
 from tests.test_search_snapshot import cli
 from tests.test_stdio import configure, publish
 
@@ -296,25 +298,38 @@ def test_sync_purges_deleted_evidence_across_edits_and_merges(tmp_path):
         )
 
 
-def test_delete_purges_uncited_model_inputs_and_keeps_independent_positive(tmp_path):
-    from tests.test_candidate_review import seed_model
+def test_delete_purges_uncited_model_inputs_and_keeps_independent_positive(
+    tmp_path, endpoint
+):
+    def cite_one(prompt):
+        result = answer(prompt)
+        question = result["questions"][0]
+        question["evidence"] = question["evidence"][:1]
+        return result
 
-    configure(tmp_path)
+    _, handler = endpoint
+    handler.respond = staticmethod(cite_one)
     publish(tmp_path, guide="hello world")
     with listening(tmp_path) as api:
         independent = approve(api, candidate(api))
     publish(tmp_path, notes="uncited")
     with listening(tmp_path) as api:
-        notes = next(
-            d for d in api.get("documents").json() if d["title"] == "notes.txt"
-        )
-    seed_model(
-        tmp_path,
-        dict(independent, query="private model"),
-        document_ids=(notes["document_id"], independent["ranges"][0]["document_id"]),
-    )
-    with listening(tmp_path) as api:
+        docs = sorted(api.get("documents").json(), key=lambda d: d["title"])
+        guide, notes = docs
+        request = {
+            "collection": "demo",
+            "language": "en",
+            "kind": "keyword",
+            "count": 1,
+            "selections": [
+                {k: d[k] for k in ("document_id", "document_version_id")} for d in docs
+            ],
+        }
+        preview = api.post("candidate-generations", json=request).json()
+        request["confirm"] = preview["confirmation"]
+        assert api.post("candidate-generations", json=request).json()["accepted"] == 1
         generated = approve(api, api.get("candidates").json()[-1])
+        assert [r["document_id"] for r in generated["ranges"]] == [guide["document_id"]]
         assert api.get("tuning-set?collection=demo").json()["usable"] == [
             independent,
             generated,
@@ -329,6 +344,7 @@ def test_delete_purges_uncited_model_inputs_and_keeps_independent_positive(tmp_p
             },
         )
         assert result.is_success
+        assert api.post("candidate-generations", json=request).is_error
         assert api.get("candidates").json() == [independent]
         assert api.get("tuning-set?collection=demo").json()["usable"] == [independent]
     assert cli(tmp_path, "candidate", "list") == [independent]
