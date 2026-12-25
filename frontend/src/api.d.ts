@@ -272,6 +272,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/feedback/{id}/diagnosis": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["diagnose_feedback_api_v1_feedback__id__diagnosis_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/ingestions": {
         parameters: {
             query?: never;
@@ -597,6 +613,19 @@ export interface components {
             ranges: components["schemas"]["Read"][];
             sources: (components["schemas"]["FeedbackSource"] | components["schemas"]["ModelSource"])[];
         };
+        CandidatePosition: {
+            chunk_ids: string[];
+            contributions?: {
+                [key: string]: number;
+            } | null;
+            omitted_chunk_ids: string[];
+            original_rank?: number | null;
+            rank: number | null;
+            reason?: string | null;
+            reference: components["schemas"]["EvidenceReference"] | null;
+            retained: boolean;
+            truncated: boolean;
+        };
         CandidatePreview: {
             confirmation: string;
             draft: components["schemas"]["CandidateDraft"];
@@ -763,6 +792,17 @@ export interface components {
             confirm: true;
             document_version_id: string;
             generation: string;
+        };
+        Diagnosis: {
+            scope: "server_retrieval_only";
+            segments: components["schemas"]["SegmentDiagnosis"][];
+            source_readable: boolean;
+            stages: {
+                [key: string]: components["schemas"]["StageDiagnosis"];
+            };
+            status: string;
+            threshold: number;
+            trace_id: string;
         };
         Diagnostics: {
             agent: boolean;
@@ -1125,6 +1165,12 @@ export interface components {
             rerank: boolean;
             top_k?: number | null;
         };
+        SegmentDiagnosis: {
+            stages: {
+                [key: string]: components["schemas"]["StageDiagnosis"];
+            };
+            target: components["schemas"]["Read"];
+        };
         SelectedEvidence: {
             ranges: components["schemas"]["SelectedRange"][];
         };
@@ -1156,6 +1202,15 @@ export interface components {
             end: number;
             page?: number | null;
             start: number;
+        };
+        StageDiagnosis: {
+            candidates: components["schemas"]["CandidatePosition"][];
+            checks: string[];
+            coverage?: number | null;
+            first_rank?: number | null;
+            max_tokens?: number | null;
+            status: string;
+            top_k?: number | null;
         };
         StageResult: {
             hits: components["schemas"]["RankedHit"][];
@@ -2581,6 +2636,85 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["CandidatePreview"] | components["schemas"]["ReviewCandidate"];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    diagnose_feedback_api_v1_feedback__id__diagnosis_get: {
+        parameters: {
+            query?: {
+                threshold?: number;
+            };
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Diagnosis"];
                 };
             };
             401: {
