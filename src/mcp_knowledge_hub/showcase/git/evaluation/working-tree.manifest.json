@@ -1,0 +1,62 @@
+{
+  "en/git-add.md": {
+    "normalized_sha256": "d1834296837e92b76e9e648346002294dee62e8353b94eec16be3f325c0010cf",
+    "relative_path": "en/git-add.md"
+  },
+  "en/git-check-ignore.md": {
+    "normalized_sha256": "f7d6e2f3dbc99ac0cbe5079436556a486c68087e622e00173f9fc5a5881d5562",
+    "relative_path": "en/git-check-ignore.md"
+  },
+  "en/git-diff.md": {
+    "normalized_sha256": "a4b7ef141f653b22132fedf54affec4ce2d99d545a608162b784cd8aba3e51f4",
+    "relative_path": "en/git-diff.md"
+  },
+  "en/git-rm.md": {
+    "normalized_sha256": "6f67cd19a98f7d1ec8f9591bea5fd4b563f377d7f4fe0eb1c5102398fbfe6afd",
+    "relative_path": "en/git-rm.md"
+  },
+  "en/git-status.md": {
+    "normalized_sha256": "f091011848082f407db6140ed4f702cca7ff1971409789ff348f1701cfbe5581",
+    "relative_path": "en/git-status.md"
+  },
+  "ja/git-add.md": {
+    "normalized_sha256": "359fc22ec39f7b090b62caeac2174569f241cf58570c766f244aceac60527974",
+    "relative_path": "ja/git-add.md"
+  },
+  "ja/git-check-ignore.md": {
+    "normalized_sha256": "adf4a1cdb71ecbaf6cf72ed97e7730e900f8cdfabdf7722442ac00c2355bf9fa",
+    "relative_path": "ja/git-check-ignore.md"
+  },
+  "ja/git-diff.md": {
+    "normalized_sha256": "20f771de86e3db2a2b006379b3e7288d397ae94b0fb996f72cb0cf678a11b65f",
+    "relative_path": "ja/git-diff.md"
+  },
+  "ja/git-rm.md": {
+    "normalized_sha256": "a17bd748af8de7e295722a91eb604b2161fca9e454db3cba0415413ad49db58a",
+    "relative_path": "ja/git-rm.md"
+  },
+  "ja/git-status.md": {
+    "normalized_sha256": "9595619755423b85d21bb0e0f4a421c2c77aa8fdff817e1e1259362b02aa72bf",
+    "relative_path": "ja/git-status.md"
+  },
+  "zh-CN/git-add.md": {
+    "normalized_sha256": "5274c5fae3593b46f4edef903a6c4ca2a8a165b1fc40a2ae31f5155e3eecd54c",
+    "relative_path": "zh-CN/git-add.md"
+  },
+  "zh-CN/git-check-ignore.md": {
+    "normalized_sha256": "d49f5268ff3ca79699b7977da09c804cfad400fc871c508a10c0d8a4e8a16a30",
+    "relative_path": "zh-CN/git-check-ignore.md"
+  },
+  "zh-CN/git-diff.md": {
+    "normalized_sha256": "f90f757777e7dd0f90751c6b4f3b9e021d1eef3eddd35b36404d9815fa2a5a74",
+    "relative_path": "zh-CN/git-diff.md"
+  },
+  "zh-CN/git-rm.md": {
+    "normalized_sha256": "717a982c0ce71c66d02d63bd777a6322bbd46c48bf1d2474e3063e1cff470e41",
+    "relative_path": "zh-CN/git-rm.md"
+  },
+  "zh-CN/git-status.md": {
+    "normalized_sha256": "341bc793cdebcc7dbbd832c31f61da454c28d4017a73d3102ff56de35eb30296",
+    "relative_path": "zh-CN/git-status.md"
+  }
+}

@@ -59,7 +59,7 @@ def test_demo_with_no_cache_offers_offline_preparation(tmp_path: Path):
     assert not list(tmp_path.iterdir())
 
 
-def test_offline_demo_replays_both_sources_and_preserves_user_collection(
+def test_offline_micro_demo_replays_both_sources_and_preserves_user_collection(
     tmp_path: Path, local_model: Path
 ):
     profile = tmp_path / "config.yaml"
@@ -69,24 +69,46 @@ def test_offline_demo_replays_both_sources_and_preserves_user_collection(
     invoke(tmp_path, "ingest", "user.md", *collection)
     search = ("search", "重试", *collection)
     before = invoke(tmp_path, *search)
+    corpus = Path(__file__).parents[1] / "examples/corpus"
+    workspaces = set()
     for _ in range(2):
         result = invoke(
-            tmp_path, "demo", XDG_DATA_HOME=str(tmp_path), MKH__PROFILE="cloud"
+            tmp_path,
+            "demo",
+            "--fixture",
+            "micro",
+            XDG_DATA_HOME=str(tmp_path),
+            MKH__PROFILE="cloud",
         )
         workspace = Path(result["workspace"])
         assert workspace.is_relative_to(tmp_path)
+        assert workspace not in workspaces
+        workspaces.add(workspace)
         assert invoke(workspace, "doctor")["profile"] == "demo"
         assert result["ingest"]["loaded"] == 2
-        for answer, expected in zip(
+        for answer, (name, expected) in zip(
             result["answers"],
-            ["最多重试两次", "连续三次探测失败后触发告警"],
+            [
+                ("guide.md", "演示服务发生超时时最多重试两次。"),
+                ("ops.md", "连续三次探测失败后触发告警。"),
+            ],
             strict=True,
         ):
             evidence = answer["evidence"]
+            source = (corpus / name).read_text()
             assert expected in evidence["text"]
+            assert evidence["text"] == "".join(
+                source[span["start"] : span["end"]]
+                for span in evidence["source_ranges"]
+            )
             assert invoke(workspace, "read", evidence["evidence_id"]) == evidence
             trace = invoke(workspace, "trace", "show", answer["trace_id"])
             assert trace["status"] == "success"
+            assert trace["trace_id"] == answer["trace_id"]
+            context = next(e["context"] for e in trace["events"] if "context" in e)
+            reference = context["hits"][0]["reference"]
+            assert reference["evidence_id"] == evidence["evidence_id"]
+            assert reference["document_version_id"] == evidence["document_version_id"]
         after = invoke(tmp_path, *search)
         assert before["context"] == after["context"]
         assert before["snapshot_id"] == after["snapshot_id"]
