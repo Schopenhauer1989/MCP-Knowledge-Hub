@@ -188,6 +188,10 @@ class Usage(Contract):
     output_tokens: NonNegativeInt
     total_tokens: NonNegativeInt | None = None
 
+    @property
+    def budget_tokens(self) -> int:
+        return max(self.input_tokens + self.output_tokens, self.total_tokens or 0)
+
 
 class AnswerProgress(Contract):
     status: Literal["complete", "insufficient", "error"]
