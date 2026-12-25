@@ -16,6 +16,7 @@ from mcp.server.streamable_http_manager import StreamableHTTPSessionManager
 from pydantic import BaseModel
 
 from ..application.catalog import Unavailable
+from ..application.feedback import FeedbackConflict
 from ..application.scheduling import Busy
 from ..contracts.storage import JobError, PartialPublication
 from . import candidates, dashboard, documents, evaluations, feedback, questions
@@ -134,6 +135,10 @@ def management(lifespan=None):
     @app.exception_handler(Unavailable)
     async def missing(request, exc):
         return JSONResponse({"code": "EVIDENCE_UNAVAILABLE"}, 404)
+
+    @app.exception_handler(FeedbackConflict)
+    async def feedback_conflict(request, exc):
+        return JSONResponse({"code": str(exc)}, 409)
 
     @app.exception_handler(JobError)
     async def conflict(request, exc):

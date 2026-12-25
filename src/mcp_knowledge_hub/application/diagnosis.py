@@ -13,6 +13,7 @@ from ..contracts.execution import (
     TraceEvent,
 )
 from ..core.evaluation import evidence_coverage, meets_threshold
+from .stage_results import missing_record
 
 CHECKS = {
     "recall": ("filters", "recall_limit", "index"),
@@ -90,21 +91,6 @@ def positions(event: TraceEvent, refs: Mapping[str, EvidenceReference]):
                 original_rank=hit.original_rank if isinstance(hit, RerankHit) else None,
                 contributions=hit.contributions if isinstance(hit, FusionHit) else None,
             )
-
-
-def missing_record(event: TraceEvent, refs: Mapping[str, EvidenceReference]) -> bool:
-    if event.kind == "start":
-        return True
-    if event.kind != "success":
-        return False
-    if event.route:
-        return event.route.candidate_count != len(event.route.hits) or any(
-            item.chunk_id not in (event.references or {}) for item in event.route.hits
-        )
-    if event.context:
-        return any(item.rank and not item.reference for item in event.context.hits)
-    ranked = event.ranked_hits
-    return ranked is None or any(item.chunk_id not in refs for item in ranked)
 
 
 def observe_stage(

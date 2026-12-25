@@ -78,8 +78,14 @@ export function QuestionSources({ item, refresh }: { item: Candidate; refresh: (
             </button>
           }
         >
-          <code>{impact.contribution_id}</code>
-          <p>{t("review." + impact.reason)}</p>
+          <p>
+            {t(
+              impact.removed_ids.length > 1 && impact.effect === "review" ? "review.joint" : "review." + impact.reason,
+            )}
+          </p>
+          {impact.removed_ids.map((id) => (
+            <code key={id}>{id}</code>
+          ))}
           <p>{t("review.copies")}</p>
           {failure}
         </Confirmation>

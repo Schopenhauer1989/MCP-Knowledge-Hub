@@ -259,3 +259,24 @@ test("M9-12 · after replacement the report retains its snapshot, export require
   await expect(page.getByRole("blockquote")).toHaveCount(0)
   await expect(page.getByText("Original question?")).toHaveCount(0)
 })
+
+test("M9-12 · a withdrawal invalidates the open preview and refreshes the tuning set", async ({ page, api }) => {
+  await upload(page, api, { "guide.txt": "hello" })
+  const item = await candidate(page, api, "Private question?")
+  const review = page.getByRole("button", { name: "Review questions" })
+  await review.click()
+  await approve(page, item.id)
+  await page.getByRole("button", { name: "Personal tuning set" }).click()
+  await page.getByRole("button", { name: "Preview export" }).click()
+  await expect(page.getByRole("dialog")).toContainText("Private question?")
+  const path = api + "candidates/" + item.id + "/withdraw"
+  const headers = { Origin: new URL(api).origin }
+  const data = { contribution_id: item.id }
+  const { confirmation } = await (await page.request.post(path, { headers, data })).json()
+  expect((await page.request.post(path, { headers, data: { ...data, confirm: confirmation } })).ok()).toBeTruthy()
+  await page.getByRole("button", { name: "Download JSONL" }).click()
+  await expect(page.getByRole("alert")).toContainText("PREVIEW_CHANGED")
+  await expect(page.getByText("Private question?")).toHaveCount(0)
+  await page.getByRole("dialog").getByRole("button", { name: "Cancel" }).click()
+  await expect(page.getByText("Usable questions · 0")).toBeVisible()
+})

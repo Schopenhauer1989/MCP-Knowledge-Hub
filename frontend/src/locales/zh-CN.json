@@ -644,6 +644,7 @@
     "batch": "批次",
     "withdraw": "撤回来源授权",
     "confirmWithdrawal": "确认撤回",
+    "joint": "下列来源经共同改写，撤回时将一并移除。剩余题目需重新审核。",
     "independent_sources": "移除此来源及其贡献，剩余题目需重新审核。",
     "only_source": "这是唯一来源。撤回将删除该题。",
     "inseparable": "各来源内容无法分离。撤回将删除整道题。",

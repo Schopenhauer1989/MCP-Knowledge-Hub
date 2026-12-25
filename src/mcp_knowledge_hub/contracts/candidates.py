@@ -61,12 +61,18 @@ class Contribution(CandidateDraft):
     candidate_id: str
 
 
+class JointEdit(CandidateDraft):
+    member_ids: tuple[str, ...] = Field(min_length=2)
+
+
 class ReviewCandidate(Contribution):
+    joint_edits: tuple[JointEdit, ...] = ()
     contributions: tuple[Contribution, ...] = ()
     conflicts: tuple[Literal["filters", "answerable", "ranges"], ...] = ()
     inseparable: bool = False
     verified_scope: ReviewScope | None = None
     revision: Revision = 1
+    consent_revision: Revision = 1
     status: Literal["pending", "needs_info", "rejected", "approved"]
 
 
@@ -101,7 +107,11 @@ class Merge(Contract):
 type Review = Decision | Correction | Approval | Merge
 
 
+ScopeChange = Literal["evidence_changed", "scope_changed"]
+
+
 class CandidateDetail(Contract):
+    invalid_reason: ScopeChange | None = None
     candidate: ReviewCandidate
     similar: tuple[str, ...] = ()
     scope: ReviewScope | None = None
@@ -110,8 +120,7 @@ class CandidateDetail(Contract):
 
 TuningReason = Literal[
     "collection_changed",
-    "evidence_changed",
-    "scope_changed",
+    ScopeChange,
     "source_deleted",
     "pending",
     "needs_info",
@@ -138,6 +147,7 @@ class WithdrawalImpact(Contract):
     candidate_id: str
     revision: Revision
     contribution_id: str
+    removed_ids: tuple[str, ...]
     effect: Literal["delete", "review"]
     reason: Literal["only_source", "inseparable", "independent_sources"]
     manage_exported_copies: Literal[True] = True

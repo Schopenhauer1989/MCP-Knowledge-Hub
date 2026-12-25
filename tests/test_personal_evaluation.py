@@ -258,3 +258,44 @@ def test_packaged_groups_never_consume_the_personal_set(tmp_path):
         assert personal not in report["cases"]
         assert report["showcase"]["split"] == split
         assert len(report["showcase"]["groups"]) == 5
+
+
+def test_withdrawal_stops_pinned_question_before_retrieval(tmp_path, monkeypatch):
+    from threading import Event
+
+    from tests.test_local_api import completed, embedding_service
+    from tests.test_tuning_set import merge
+
+    entered, release = Event(), Event()
+    inputs = []
+
+    def observe(text):
+        inputs.extend(text)
+        if "hold" in text:
+            entered.set()
+            release.wait(10)
+
+    with embedding_service(tmp_path, monkeypatch, observe):
+        publish(tmp_path, guide="hello world")
+        with listening(tmp_path) as api:
+            first = approve(api, candidate(api, query="hold"))["candidate_id"]
+            private = candidate(api, query="withdrawn")
+            key = private["candidate_id"]
+            approve(api, merge(api, private, candidate(api, query="independent")))
+            inputs.clear()
+            request = api.post(
+                "tuning-set/evaluate",
+                json={"collection": "demo", "case_ids": [first, key]},
+            )
+            try:
+                assert entered.wait(5)
+                path = f"candidates/{key}/withdraw"
+                remove = {"contribution_id": key}
+                token = api.post(path, json=remove).json()["confirmation"]
+                assert api.post(path, json=dict(remove, confirm=token)).is_success
+                approve(api, api.get(f"candidates/{key}").json()["candidate"])
+            finally:
+                release.set()
+            job = completed(api, request)
+            assert inputs == ["hold"]
+            assert job["status"] == "failed" and job["error_code"] == "VERSION_CONFLICT"

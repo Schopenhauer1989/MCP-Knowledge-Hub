@@ -1,22 +1,44 @@
 import { Confirmation } from "./Confirmation"
-import { useCandidateAction } from "./candidateAction"
+import { StaleReview, useCandidateAction } from "./candidateAction"
 import { Form } from "./Form"
 import { ListChecks, Play } from "lucide-react"
 import { useState } from "react"
 import { useDisplay } from "./display"
 import { useSubmit } from "./jobs"
-import { Notice, RequestMessage, useResource, type Schema } from "./resource"
+import { Notice, RequestError, RequestMessage, useResource, type Schema } from "./resource"
 
-export function TuningSet({ revision }: { revision: number }) {
+export function TuningSet({ revision, onRefresh }: { revision: number; onRefresh: () => void }) {
   const { t } = useDisplay()
   const [open, toggle] = useState(false)
+  const [stale, setStale] = useState<RequestError>()
   return (
     <section aria-label={t("tuning.title")}>
       <button aria-expanded={open} onClick={() => toggle(!open)}>
         <ListChecks />
         {t("tuning.title")}
       </button>
-      {open && <Collections revision={revision} />}
+      {open && (
+        <StaleReview
+          value={(error) => {
+            setStale(error)
+            onRefresh()
+          }}
+        >
+          <Collections revision={revision} />
+        </StaleReview>
+      )}
+      {stale && (
+        <Confirmation
+          title={t("tuning.preview")}
+          busy={false}
+          cancel={() => setStale(undefined)}
+          action={<button disabled>{t("tuning.download")}</button>}
+        >
+          <div role="alert">
+            <RequestMessage error={stale} />
+          </div>
+        </Confirmation>
+      )}
     </section>
   )
 }
@@ -201,7 +223,7 @@ function Export({ selection, disabled }: { selection: Schema["PersonalExport"]; 
           busy={busy}
           cancel={() => show(undefined)}
           action={
-            <button disabled={busy || !preview.questions.length || error?.status === 409} onClick={request}>
+            <button disabled={busy || !preview.questions.length} onClick={request}>
               {t("tuning.download")}
             </button>
           }

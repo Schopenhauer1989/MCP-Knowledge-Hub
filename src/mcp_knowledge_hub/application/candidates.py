@@ -17,6 +17,7 @@ from ..contracts.candidates import (
     Review,
     ReviewCandidate,
     ReviewScope,
+    ScopeChange,
     TuningExclusion,
     TuningSet,
     Withdrawal,
@@ -25,12 +26,23 @@ from ..contracts.candidates import (
 from ..contracts.documents import Read
 from ..contracts.feedback import Feedback
 from ..contracts.query import SearchFilters
-from ..contracts.storage import Snapshot
-from ..core.candidates import contributions, incomplete, merge_candidates, rebuild
+from ..contracts.storage import JobError, Snapshot
+from ..core.candidates import (
+    contributions,
+    incomplete,
+    joint_edits,
+    merge_candidates,
+    rebuild,
+)
 from ..core.evaluation import evidence_coverage
 from ..infrastructure.workspace import Workspace
 from .catalog import Catalog, Unavailable
-from .feedback import FeedbackConflict, FeedbackMissing
+from .feedback import (
+    FeedbackConflict,
+    FeedbackMissing,
+    access_feedback,
+    authorized_records,
+)
 from .retrieval import searchable_chunks
 
 
@@ -88,6 +100,7 @@ def correct_candidate(item: ReviewCandidate, request: Correction):
             "status": "pending",
             "verified_scope": None,
             "conflicts": (),
+            "joint_edits": () if changed else item.joint_edits,
             "inseparable": item.inseparable or bool(item.contributions and changed),
         }
     )
@@ -119,26 +132,33 @@ def review_scope(
     return ReviewScope(collection=collection, filters=filters, versions=versions)
 
 
+def scope_change(
+    approved: ReviewScope | None, current: ReviewScope | None, ranges: tuple[Read, ...]
+) -> ScopeChange | None:
+    if current and approved == current:
+        return None
+    return "evidence_changed" if ranges else "scope_changed"
+
+
+def current_scope(item: ReviewCandidate, snapshot: Snapshot | None):
+    if snapshot and item.filters is not None and not incomplete(item):
+        return review_scope(snapshot, item.filters, item.ranges)
+
+
 @dataclass(frozen=True)
 class Candidates:
     workspace: Workspace
     authorized: Callable[[str], bool]
 
-    def _visible(self, records: list[ReviewCandidate]):
-        allowed = {c for c in {r.collection for r in records} if self.authorized(c)}
-        return [r for r in records if r.collection in allowed]
-
     def records(self):
         with self.workspace.feedback() as store:
-            return self._visible(store.candidates())
+            return authorized_records(store.candidates(), self.authorized)
 
     def from_feedback(self, feedback_id: str, consent: EvaluationConsent):
-        with self.workspace.feedback() as store:
-            record = store.get(feedback_id)
-            if record is None:
-                raise FeedbackMissing
-            if not self.authorized(record.collection):
-                raise PermissionError
+        with access_feedback(self.workspace, feedback_id, self.authorized) as (
+            store,
+            record,
+        ):
             epoch = store.consent_epoch(feedback_id)
             if epoch is None:
                 raise FeedbackConflict("SOURCE_DELETED")
@@ -159,8 +179,6 @@ class Candidates:
                 != draft.model_dump()
             ):
                 raise FeedbackConflict("FEEDBACK_ALREADY_LINKED")
-            if not self.authorized(record.collection):
-                raise PermissionError
             return candidate
 
     def tuning_set(self, collection: str, snapshot: Snapshot | None = None):
@@ -174,23 +192,18 @@ class Candidates:
                 raise PermissionError
             snapshot = snapshot or self.workspace.manifest.active_snapshot(collection)
             usable, excluded = [], []
-            for item in self._visible(store.candidates()):
+            for item in authorized_records(store.candidates(), self.authorized):
                 if item.collection != collection:
                     reason = "collection_changed"
                 elif item.status != "approved":
                     reason = item.status
-                elif (
-                    incomplete(item)
-                    or snapshot is None
-                    or item.filters is None
-                    or item.verified_scope is None
-                    or item.verified_scope
-                    != review_scope(snapshot, item.filters, item.ranges)
-                ):
-                    reason = "evidence_changed" if item.answerable else "scope_changed"
                 else:
-                    usable.append(item)
-                    continue
+                    reason = scope_change(
+                        item.verified_scope, current_scope(item, snapshot), item.ranges
+                    )
+                    if reason is None:
+                        usable.append(item)
+                        continue
                 excluded.append(
                     TuningExclusion(candidate_id=item.candidate_id, reason=reason)
                 )
@@ -208,13 +221,11 @@ class Candidates:
 
     def _detail(self, item: ReviewCandidate):
         unavailable = CandidateDetail(candidate=item)
-        if incomplete(item) or item.filters is None:
-            return unavailable
         manifest = self.workspace.manifest
         snapshot = manifest.active_snapshot(item.collection)
         if snapshot is None:
             return unavailable
-        scope = review_scope(snapshot, item.filters, item.ranges)
+        scope = current_scope(item, snapshot)
         if not scope or manifest.any_revoked(set(scope.versions.values())):
             return unavailable
         originals = []
@@ -243,10 +254,26 @@ class Candidates:
             if not self.authorized(item.collection):
                 raise PermissionError
 
+    def check_consent(self, candidate_id: str, revision: int):
+        with self.workspace.feedback() as store:
+            item = store.candidate(candidate_id)
+            if item is None or item.consent_revision > revision:
+                raise JobError
+            if not self.authorized(item.collection):
+                raise PermissionError
+
     def withdraw(self, candidate_id: str, request: Withdrawal):
         with self._access(candidate_id) as (store, item):
             parts = contributions(item)
-            remaining = [p for p in parts if p.candidate_id != request.contribution_id]
+            removed = next(
+                (
+                    edit.member_ids
+                    for edit in joint_edits(item)
+                    if request.contribution_id in edit.member_ids
+                ),
+                (request.contribution_id,),
+            )
+            remaining = [p for p in parts if p.candidate_id not in removed]
             if len(remaining) == len(parts):
                 raise FeedbackConflict("SOURCE_CHANGED")
             replacement = rebuild(item, remaining)
@@ -261,11 +288,12 @@ class Candidates:
                 candidate_id=candidate_id,
                 revision=item.revision,
                 contribution_id=request.contribution_id,
+                removed_ids=removed,
                 effect="review" if replacement else "delete",
                 reason="independent_sources"
                 if replacement
                 else "inseparable"
-                if remaining
+                if len(parts) > 1
                 else "only_source",
                 confirmation=token,
                 confirmed=request.confirm is not None,
@@ -280,7 +308,15 @@ class Candidates:
                 and other.collection == item.collection
                 and similar_queries(item.query, other.query)
             )
-            return self._detail(item).model_copy(update={"similar": similar})
+            detail = self._detail(item)
+            reason = (
+                scope_change(item.verified_scope, detail.scope, item.ranges)
+                if item.status == "approved"
+                else None
+            )
+            return detail.model_copy(
+                update={"similar": similar, "invalid_reason": reason}
+            )
 
     def _approve(self, item: ReviewCandidate, request: Approval):
         detail = self._detail(item)

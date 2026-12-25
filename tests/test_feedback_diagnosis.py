@@ -44,11 +44,22 @@ def test_diagnose_correct_span_from_original_search_without_a_question(tmp_path)
             )
 
 
+def known_ranking(doc, monkeypatch, stub_cross_encoder):
+    from chromadb import Collection
+
+    a, b, c, d = (chunk.id for chunk in doc.chunk_set.chunks)
+
+    def query(self, **kwargs):
+        return {"ids": [[a, c, d, b]], "distances": [[0.1, 0.2, 0.3, 0.4]]}
+
+    monkeypatch.setattr(Collection, "query", query)
+    stub_cross_encoder(lambda query, batch: [1.0, 2.0, 3.0])
+    return a, b, c, d
+
+
 def test_diagnose_ranks_and_coverage_through_cutoffs_and_merged_context(
     tmp_path, monkeypatch, stub_cross_encoder
 ):
-    from chromadb import Collection
-
     from mcp_knowledge_hub.bootstrap import Registry, resolve_config
     from tests.test_context import EXAMPLES
     from tests.test_hybrid import hybrid, routes
@@ -74,13 +85,7 @@ def test_diagnose_ranks_and_coverage_through_cutoffs_and_merged_context(
         snapshot = workspace.manifest.active_snapshot("default")
         assert snapshot
         [doc] = snapshot.members
-        a, b, c, d = (chunk.id for chunk in doc.chunk_set.chunks)
-
-        def query(self, **kwargs):
-            return {"ids": [[a, c, d, b]], "distances": [[0.1, 0.2, 0.3, 0.4]]}
-
-        monkeypatch.setattr(Collection, "query", query)
-        stub_cross_encoder(lambda query, batch: [1.0, 2.0, 3.0])
+        _, _, c, d = known_ranking(doc, monkeypatch, stub_cross_encoder)
         search = registry.search(workspace, "absent", "default")
     with listening(tmp_path) as api:
         path = f"traces/{search.trace_id}"

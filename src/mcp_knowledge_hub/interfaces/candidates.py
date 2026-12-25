@@ -54,8 +54,6 @@ def routes(app: Management):
             return service().withdraw(id, request)
         except FeedbackMissing:
             raise HTTPException(404, "CANDIDATE_NOT_FOUND") from None
-        except FeedbackConflict as exc:
-            raise HTTPException(409, str(exc)) from None
 
     @app.post("/api/v1/candidates/{id}/review", response_model_exclude_none=True)
     def review_candidate(
@@ -66,8 +64,6 @@ def routes(app: Management):
             return service().review(id, request)
         except FeedbackMissing:
             raise HTTPException(404, "CANDIDATE_NOT_FOUND") from None
-        except FeedbackConflict as exc:
-            raise HTTPException(409, str(exc)) from None
 
     @app.post("/api/v1/feedback/{id}/candidate", response_model_exclude_none=True)
     def from_feedback(
@@ -78,8 +74,6 @@ def routes(app: Management):
             return service().from_feedback(id, consent)
         except FeedbackMissing:
             raise HTTPException(404, "FEEDBACK_NOT_FOUND") from None
-        except FeedbackConflict as exc:
-            raise HTTPException(409, str(exc)) from None
 
 
 def command(args: argparse.Namespace, service: Candidates):
