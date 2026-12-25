@@ -50,19 +50,21 @@ def selected(ref: EvidenceReference, span: TextRange | None):
     raise ValueError
 
 
-def targets(catalog: Catalog, snapshot: SearchSnapshot, mark: Mark) -> tuple[Read, ...]:
+def targets(
+    catalog: Catalog, snapshot: SearchSnapshot, mark: Mark
+) -> tuple[tuple[Read, ...], str | None]:
     if isinstance(mark, NoAnswer):
-        return ()
+        return (), None
     if isinstance(mark, Missing):
         catalog.selected_texts(snapshot, mark.ranges)
-        return mark.ranges
+        return mark.ranges, None
     ref = visible(snapshot, mark.evidence_id)
     for member in snapshot.members:
         if member.chunk_set.document_version_id != ref.document_version_id:
             continue
         catalog.version(member)
         if isinstance(mark, Irrelevant):
-            return ()
+            return (), member.document.id
         return tuple(
             Read(
                 document_id=member.document.id,
@@ -71,7 +73,7 @@ def targets(catalog: Catalog, snapshot: SearchSnapshot, mark: Mark) -> tuple[Rea
                 end=span.end,
             )
             for span in selected(ref, mark.span)
-        )
+        ), None
     raise Unavailable
 
 
@@ -98,6 +100,7 @@ class LocalFeedback:
         trace = read_trace(self.root, trace_id)
         with self.workspace.feedback() as store:
             with self.catalog.search_snapshot(trace, self.authorized) as snapshot:
+                ranges, irrelevant_document = targets(self.catalog, snapshot, mark)
                 draft = FeedbackDraft(
                     trace_id=trace.trace_id,
                     collection=snapshot.collection,
@@ -106,7 +109,7 @@ class LocalFeedback:
                     evidence_id=mark.evidence_id
                     if isinstance(mark, (Correct, Irrelevant))
                     else None,
-                    ranges=targets(self.catalog, snapshot, mark),
+                    ranges=ranges,
                 )
                 existing = check_marks(draft, store.records(trace.trace_id))
                 if dry_run:
@@ -114,7 +117,7 @@ class LocalFeedback:
                 if existing:
                     return existing
                 record = Feedback(feedback_id=uuid4().hex, **draft.model_dump())
-                store.add(record)
+                store.add(record, irrelevant_document)
         return record
 
     def records(self, trace_id: str | None = None):

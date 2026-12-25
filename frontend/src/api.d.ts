@@ -64,6 +64,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/candidates/{id}/withdraw": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["withdraw_candidate_api_v1_candidates__id__withdraw_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/chunks/{id}": {
         parameters: {
             query?: never;
@@ -522,6 +538,22 @@ export interface paths {
         get?: never;
         put?: never;
         post: operations["search_selection_api_v1_traces__id__selection_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/tuning-set": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["tuning_set_api_v1_tuning_set_get"];
+        put?: never;
+        post?: never;
         delete?: never;
         options?: never;
         head?: never;
@@ -992,6 +1024,7 @@ export interface components {
         };
         ModelSource: {
             batch: number;
+            document_ids: string[];
             job_id: string;
             kind: "model";
             model_id: string;
@@ -1278,6 +1311,14 @@ export interface components {
             timestamp: string;
             trace_id: string;
         };
+        TuningExclusion: {
+            candidate_id: string;
+            reason: "collection_changed" | "evidence_changed" | "scope_changed" | "source_deleted" | "pending" | "needs_info" | "rejected";
+        };
+        TuningSet: {
+            excluded: components["schemas"]["TuningExclusion"][];
+            usable: components["schemas"]["ReviewCandidate"][];
+        };
         Upload: {
             content_base64: string;
             name: string;
@@ -1286,6 +1327,20 @@ export interface components {
             input_tokens: number;
             output_tokens: number;
             total_tokens?: number | null;
+        };
+        Withdrawal: {
+            confirm?: string | null;
+            contribution_id: string;
+        };
+        WithdrawalImpact: {
+            candidate_id: string;
+            confirmation: string;
+            confirmed: boolean;
+            contribution_id: string;
+            effect: "delete" | "review";
+            manage_exported_copies: true;
+            reason: "only_source" | "inseparable" | "independent_sources";
+            revision: number;
         };
     };
     responses: never;
@@ -1548,6 +1603,87 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ReviewCandidate"];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    withdraw_candidate_api_v1_candidates__id__withdraw_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["Withdrawal"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["WithdrawalImpact"];
                 };
             };
             401: {
@@ -3909,6 +4045,83 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["SelectedEvidence"];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    tuning_set_api_v1_tuning_set_get: {
+        parameters: {
+            query: {
+                collection: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TuningSet"];
                 };
             };
             401: {

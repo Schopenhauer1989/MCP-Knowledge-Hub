@@ -226,6 +226,16 @@ def main(*, subscribers: tuple[Subscriber, ...] = ()) -> int:
         dest="action", required=True
     )
     candidate.add_parser("list")
+    withdraw = candidate.add_parser(
+        "withdraw",
+        description="Preview withdrawal. Use the original contribution's candidate ID, "
+        "or repeat the candidate ID for a single source. Cancel by omitting --confirm. "
+        "Delete exported copies separately.",
+    )
+    withdraw.add_argument("candidate_id")
+    withdraw.add_argument("contribution_id")
+    withdraw.add_argument("--confirm")
+    candidate.add_parser("tuning-set").add_argument("--collection", required=True)
     candidate.add_parser("show").add_argument("candidate_id")
     review = candidate.add_parser(
         "review",

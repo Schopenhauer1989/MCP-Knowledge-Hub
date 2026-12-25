@@ -17,8 +17,16 @@ from ..contracts.candidates import (
     Review,
     ReviewCandidate,
     ReviewScope,
+    TuningExclusion,
+    TuningSet,
+    Withdrawal,
+    WithdrawalImpact,
 )
+from ..contracts.documents import Read
 from ..contracts.feedback import Feedback
+from ..contracts.query import SearchFilters
+from ..contracts.storage import Snapshot
+from ..core.candidates import contributions, incomplete, merge_candidates, rebuild
 from ..core.evaluation import evidence_coverage
 from ..infrastructure.workspace import Workspace
 from .catalog import Catalog, Unavailable
@@ -44,15 +52,6 @@ def draft_from_feedback(record: Feedback, consent: EvaluationConsent):
     )
 
 
-def incomplete(draft: CandidateDraft):
-    return (
-        draft.query is None
-        or draft.filters is None
-        or draft.answerable is None
-        or draft.answerable != bool(draft.ranges)
-    )
-
-
 def make_candidate(draft: CandidateDraft):
     return ReviewCandidate(
         status="needs_info" if incomplete(draft) else "pending",
@@ -71,30 +70,6 @@ def similar_queries(first: str | None, second: str | None):
 
     a, b = pairs(first), pairs(second)
     return first == second or bool(a) and 2 * len(a & b) >= 0.75 * (len(a) + len(b))
-
-
-def contributions(item: ReviewCandidate):
-    return item.contributions or (item,)
-
-
-def merge_candidates(item: ReviewCandidate, other: ReviewCandidate):
-    conflicts = tuple(
-        field
-        for field in ("filters", "answerable", "ranges")
-        if field in item.conflicts
-        or field in other.conflicts
-        or getattr(item, field) != getattr(other, field)
-    )
-    return item.model_copy(
-        update={
-            "status": "needs_info" if conflicts or incomplete(item) else "pending",
-            "verified_scope": None,
-            "conflicts": conflicts,
-            "inseparable": item.inseparable or other.inseparable,
-            "sources": item.sources + other.sources,
-            "contributions": contributions(item) + contributions(other),
-        }
-    )
 
 
 def correct_candidate(item: ReviewCandidate, request: Correction):
@@ -118,16 +93,44 @@ def correct_candidate(item: ReviewCandidate, request: Correction):
     )
 
 
+def review_scope(
+    snapshot: Snapshot, filters: SearchFilters, ranges: tuple[Read, ...]
+) -> ReviewScope | None:
+    collection = snapshot.build.collection_id
+    chunks = searchable_chunks(snapshot, collection, filters)
+    if not chunks:
+        return None
+    members = {m.document.id: m for m, _ in chunks.values()}
+    versions = {
+        key: member.chunk_set.document_version_id for key, member in members.items()
+    }
+    if ranges:
+        for span in ranges:
+            if versions.get(span.document_id) != span.document_version_id:
+                return None
+            allowed = [
+                chunk
+                for chunk in members[span.document_id].chunk_set.chunks
+                if chunk.id in chunks
+            ]
+            if evidence_coverage(span, allowed) < 1:
+                return None
+        versions = {span.document_id: span.document_version_id for span in ranges}
+    return ReviewScope(collection=collection, filters=filters, versions=versions)
+
+
 @dataclass(frozen=True)
 class Candidates:
     workspace: Workspace
     authorized: Callable[[str], bool]
 
-    def records(self):
-        with self.workspace.feedback() as store:
-            records = store.candidates()
+    def _visible(self, records: list[ReviewCandidate]):
         allowed = {c for c in {r.collection for r in records} if self.authorized(c)}
         return [r for r in records if r.collection in allowed]
+
+    def records(self):
+        with self.workspace.feedback() as store:
+            return self._visible(store.candidates())
 
     def from_feedback(self, feedback_id: str, consent: EvaluationConsent):
         with self.workspace.feedback() as store:
@@ -136,9 +139,12 @@ class Candidates:
                 raise FeedbackMissing
             if not self.authorized(record.collection):
                 raise PermissionError
+            epoch = store.consent_epoch(feedback_id)
+            if epoch is None:
+                raise FeedbackConflict("SOURCE_DELETED")
             draft = draft_from_feedback(record, consent)
             token = sha256(
-                draft.model_dump_json(exclude_none=True).encode()
+                (epoch + draft.model_dump_json(exclude_none=True)).encode()
             ).hexdigest()
             if consent.confirm is None:
                 return CandidatePreview(draft=draft, confirmation=token)
@@ -157,6 +163,40 @@ class Candidates:
                 raise PermissionError
             return candidate
 
+    def tuning_set(self, collection: str):
+        with self.workspace.feedback() as store:
+            if not self.authorized(collection):
+                raise PermissionError
+            snapshot = self.workspace.manifest.active_snapshot(collection)
+            usable, excluded = [], []
+            for item in self._visible(store.candidates()):
+                if item.collection != collection:
+                    reason = "collection_changed"
+                elif item.status != "approved":
+                    reason = item.status
+                elif (
+                    incomplete(item)
+                    or snapshot is None
+                    or item.filters is None
+                    or item.verified_scope is None
+                    or item.verified_scope
+                    != review_scope(snapshot, item.filters, item.ranges)
+                ):
+                    reason = "evidence_changed" if item.answerable else "scope_changed"
+                else:
+                    usable.append(item)
+                    continue
+                excluded.append(
+                    TuningExclusion(candidate_id=item.candidate_id, reason=reason)
+                )
+            if not self.authorized(collection):
+                raise PermissionError
+            excluded.extend(
+                TuningExclusion(candidate_id=key, reason="source_deleted")
+                for key in store.deleted_candidates(collection)
+            )
+            return TuningSet(usable=tuple(usable), excluded=tuple(excluded))
+
     def _detail(self, item: ReviewCandidate):
         unavailable = CandidateDetail(candidate=item)
         if incomplete(item) or item.filters is None:
@@ -165,40 +205,21 @@ class Candidates:
         snapshot = manifest.active_snapshot(item.collection)
         if snapshot is None:
             return unavailable
-        chunks = searchable_chunks(snapshot, item.collection, item.filters)
-        members = {m.document.id: m for m, _ in chunks.values()}
-        versions = {
-            key: member.chunk_set.document_version_id for key, member in members.items()
-        }
+        scope = review_scope(snapshot, item.filters, item.ranges)
+        if not scope or manifest.any_revoked(set(scope.versions.values())):
+            return unavailable
         originals = []
         if item.answerable:
+            members = {m.document.id: m for m in snapshot.members}
             catalog = Catalog(manifest, [item.collection], Event())
-            texts: dict[str, str] = {}
             try:
-                for span in item.ranges:
-                    if versions.get(span.document_id) != span.document_version_id:
-                        return unavailable
-                    member = members[span.document_id]
-                    allowed = [
-                        chunk for chunk in member.chunk_set.chunks if chunk.id in chunks
-                    ]
-                    if evidence_coverage(span, allowed) < 1:
-                        return unavailable
-                    if span.document_id not in texts:
-                        texts[span.document_id] = catalog.version(
-                            member
-                        ).normalized_text
-                    originals.append(span.read(texts[span.document_id]))
+                texts = {
+                    key: catalog.version(members[key]).normalized_text
+                    for key in scope.versions
+                }
+                originals = [span.read(texts[span.document_id]) for span in item.ranges]
             except (Unavailable, ValueError):
                 return unavailable
-            versions = {
-                span.document_id: span.document_version_id for span in item.ranges
-            }
-        if not versions or manifest.any_revoked(set(versions.values())):
-            return unavailable
-        scope = ReviewScope(
-            collection=item.collection, filters=item.filters, versions=versions
-        )
         return CandidateDetail(candidate=item, scope=scope, originals=tuple(originals))
 
     @contextmanager
@@ -212,6 +233,34 @@ class Candidates:
             yield store, item
             if not self.authorized(item.collection):
                 raise PermissionError
+
+    def withdraw(self, candidate_id: str, request: Withdrawal):
+        with self._access(candidate_id) as (store, item):
+            parts = contributions(item)
+            remaining = [p for p in parts if p.candidate_id != request.contribution_id]
+            if len(remaining) == len(parts):
+                raise FeedbackConflict("SOURCE_CHANGED")
+            replacement = rebuild(item, remaining)
+            token = sha256(
+                f"{candidate_id}:{item.revision}:{request.contribution_id}".encode()
+            ).hexdigest()
+            if request.confirm is not None:
+                if token != request.confirm:
+                    raise FeedbackConflict("PREVIEW_CHANGED")
+                store.revoke(item, replacement)
+            return WithdrawalImpact(
+                candidate_id=candidate_id,
+                revision=item.revision,
+                contribution_id=request.contribution_id,
+                effect="review" if replacement else "delete",
+                reason="independent_sources"
+                if replacement
+                else "inseparable"
+                if remaining
+                else "only_source",
+                confirmation=token,
+                confirmed=request.confirm is not None,
+            )
 
     def show(self, candidate_id: str):
         with self._access(candidate_id) as (store, item):

@@ -14,6 +14,9 @@ from ..contracts.candidates import (
     EvaluationConsent,
     Review,
     ReviewCandidate,
+    TuningSet,
+    Withdrawal,
+    WithdrawalImpact,
 )
 from .jobs import Management
 
@@ -21,6 +24,11 @@ from .jobs import Management
 def routes(app: Management):
     def service():
         return Candidates(app.jobs.workspace, app.jobs.authorized)
+
+    @app.get("/api/v1/tuning-set", response_model_exclude_none=True)
+    def tuning_set(collection: str, response: Response) -> TuningSet:
+        response.headers["Cache-Control"] = "no-store"
+        return service().tuning_set(collection)
 
     @app.get("/api/v1/candidates", response_model_exclude_none=True)
     def candidates(response: Response) -> list[ReviewCandidate]:
@@ -34,6 +42,18 @@ def routes(app: Management):
             return service().show(id)
         except FeedbackMissing:
             raise HTTPException(404, "CANDIDATE_NOT_FOUND") from None
+
+    @app.post("/api/v1/candidates/{id}/withdraw")
+    def withdraw_candidate(
+        id: str, request: Withdrawal, response: Response
+    ) -> WithdrawalImpact:
+        response.headers["Cache-Control"] = "no-store"
+        try:
+            return service().withdraw(id, request)
+        except FeedbackMissing:
+            raise HTTPException(404, "CANDIDATE_NOT_FOUND") from None
+        except FeedbackConflict as exc:
+            raise HTTPException(409, str(exc)) from None
 
     @app.post("/api/v1/candidates/{id}/review", response_model_exclude_none=True)
     def review_candidate(
@@ -61,10 +81,19 @@ def routes(app: Management):
 
 
 def command(args: argparse.Namespace, service: Candidates):
+    if args.action == "tuning-set":
+        print(service.tuning_set(args.collection).model_dump_json(exclude_none=True))
+        return 0
     if args.action == "list":
         print(json.dumps([r.model_dump(exclude_none=True) for r in service.records()]))
         return 0
     try:
+        if args.action == "withdraw":
+            withdrawal = Withdrawal(
+                contribution_id=args.contribution_id, confirm=args.confirm
+            )
+            print(service.withdraw(args.candidate_id, withdrawal).model_dump_json())
+            return 0
         if args.action == "show":
             print(service.show(args.candidate_id).model_dump_json(exclude_none=True))
             return 0

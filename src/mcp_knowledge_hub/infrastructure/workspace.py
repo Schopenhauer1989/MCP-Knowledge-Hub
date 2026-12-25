@@ -34,6 +34,7 @@ class Workspace:
     ):
         self._forget = forget
         self._root = root
+        self._feedback_path = root / "feedback.sqlite3" if root else None
         self._writer = writer
         self._client = client
         self._memory: dict[str, MemoryIndex] = {}
@@ -43,6 +44,7 @@ class Workspace:
             writer,
             root if client is not None else None,
             inspect_only=inspect_only,
+            feedback_path=self._feedback_path,
         )
         self.sparse = self.manifest.sparse
         self.warnings: tuple[str, ...] = ()
@@ -63,9 +65,9 @@ class Workspace:
 
     @contextmanager
     def feedback(self) -> Iterator[FeedbackStore]:
-        if self._root is None:
+        path = self._feedback_path
+        if path is None:
             raise ValueError("Feedback requires a local workspace")
-        path = self._root / "feedback.sqlite3"
         if path.is_symlink():
             raise PermissionError
         with self._writer.access(), closing(sqlite3.connect(path)) as db, db:

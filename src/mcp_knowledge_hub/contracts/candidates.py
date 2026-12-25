@@ -31,6 +31,7 @@ class ModelSource(Contract):
     job_id: str = Field(pattern=r"\S")
     batch: PositiveInt
     model_id: str = Field(pattern=r"\S")
+    document_ids: tuple[str, ...] = ()
 
 
 Source = Annotated[FeedbackSource | ModelSource, Field(discriminator="kind")]
@@ -105,3 +106,37 @@ class CandidateDetail(Contract):
     similar: tuple[str, ...] = ()
     scope: ReviewScope | None = None
     originals: tuple[str, ...] = ()
+
+
+class TuningExclusion(Contract):
+    candidate_id: str
+    reason: Literal[
+        "collection_changed",
+        "evidence_changed",
+        "scope_changed",
+        "source_deleted",
+        "pending",
+        "needs_info",
+        "rejected",
+    ]
+
+
+class TuningSet(Contract):
+    usable: tuple[ReviewCandidate, ...]
+    excluded: tuple[TuningExclusion, ...]
+
+
+class Withdrawal(Contract):
+    contribution_id: str
+    confirm: str | None = None
+
+
+class WithdrawalImpact(Contract):
+    candidate_id: str
+    revision: Revision
+    contribution_id: str
+    effect: Literal["delete", "review"]
+    reason: Literal["only_source", "inseparable", "independent_sources"]
+    manage_exported_copies: Literal[True] = True
+    confirmation: str
+    confirmed: bool

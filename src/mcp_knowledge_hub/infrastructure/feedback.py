@@ -1,23 +1,124 @@
 import sqlite3
+from contextlib import contextmanager
+from pathlib import Path
+from uuid import uuid4
 
-from ..contracts.candidates import ReviewCandidate
+from ..contracts.candidates import CandidateDraft, FeedbackSource, ReviewCandidate
 from ..contracts.feedback import Feedback
+from ..core.candidates import contributions, rebuild
+
+
+@contextmanager
+def attached_feedback(db: sqlite3.Connection, path: Path | None):
+    if path is None or not path.exists():
+        yield None
+        return
+    if path.is_symlink():
+        raise PermissionError
+    db.execute("ATTACH DATABASE ? AS consent", (str(path),))
+    try:
+        yield FeedbackStore(db, attached=True)
+    finally:
+        db.execute("DETACH DATABASE consent")
 
 
 class FeedbackStore:
-    def __init__(self, db: sqlite3.Connection):
+    def __init__(self, db: sqlite3.Connection, *, attached: bool = False):
         self.db = db
-        db.execute("""
-            CREATE TABLE IF NOT EXISTS feedback (
+        schema = "consent" if attached else "main"
+        db.execute(f"""
+            CREATE TABLE IF NOT EXISTS {schema}.feedback (
                 feedback_id TEXT PRIMARY KEY, trace_id TEXT NOT NULL, data TEXT NOT NULL
             )
         """)
 
-        db.execute("""
-            CREATE TABLE IF NOT EXISTS candidates (
+        db.execute(f"""
+            CREATE TABLE IF NOT EXISTS {schema}.candidates (
                 candidate_id TEXT PRIMARY KEY, data TEXT NOT NULL
             )
         """)
+
+        self.db.execute(f"""
+            CREATE TABLE IF NOT EXISTS {schema}.consent_epochs (
+                feedback_id TEXT PRIMARY KEY, epoch TEXT, irrelevant_document TEXT
+            )
+        """)
+
+        db.execute(f"""
+            CREATE TABLE IF NOT EXISTS {schema}.deleted_candidates (
+                candidate_id TEXT PRIMARY KEY, collection TEXT NOT NULL
+            )
+        """)
+
+    def deleted_candidates(self, collection: str):
+        rows = self.db.execute(
+            "SELECT candidate_id FROM deleted_candidates WHERE collection = ?",
+            (collection,),
+        )
+        return [key for (key,) in rows]
+
+    def forget_documents(self, removed: frozenset[str]):
+        blocked = {
+            record.feedback_id
+            for record in self.records()
+            if any(span.document_id in removed for span in record.ranges)
+        }
+        blocked.update(
+            key
+            for key, document in self.db.execute(
+                "SELECT feedback_id, irrelevant_document FROM consent_epochs"
+            )
+            if document in removed
+        )
+
+        def affected(part: CandidateDraft):
+            return any(span.document_id in removed for span in part.ranges) or any(
+                source.feedback_id in blocked
+                if isinstance(source, FeedbackSource)
+                else not removed.isdisjoint(source.document_ids)
+                for source in part.sources
+            )
+
+        for item in self.candidates():
+            parts = contributions(item)
+            kept = [part for part in parts if not affected(part)]
+            if len(kept) == len(parts) and not affected(item):
+                continue
+            replacement = rebuild(item, kept)
+            self.revoke(item, replacement)
+            if replacement is None and item.status == "approved":
+                self.db.execute(
+                    "INSERT INTO deleted_candidates VALUES (?, ?)",
+                    (item.candidate_id, item.collection),
+                )
+        self.db.executemany(
+            "INSERT OR REPLACE INTO consent_epochs(feedback_id, epoch) VALUES (?, NULL)",
+            ((key,) for key in blocked),
+        )
+
+    def consent_epoch(self, feedback_id: str):
+        row = self.db.execute(
+            "SELECT epoch FROM consent_epochs WHERE feedback_id = ?", (feedback_id,)
+        ).fetchone()
+        return row[0] if row else ""
+
+    def revoke(self, item: ReviewCandidate, replacement: ReviewCandidate | None):
+        self.db.executemany(
+            """
+            INSERT INTO consent_epochs(feedback_id, epoch) VALUES (?, ?)
+            ON CONFLICT(feedback_id) DO UPDATE SET epoch = excluded.epoch
+            """,
+            (
+                (source.feedback_id, uuid4().hex)
+                for source in item.sources
+                if isinstance(source, FeedbackSource)
+                and (not replacement or source not in replacement.sources)
+            ),
+        )
+        if replacement:
+            self.update_candidate(replacement)
+        else:
+            self.delete_candidate(item.candidate_id)
 
     def records(self, trace_id: str | None = None):
         rows = self.db.execute(
@@ -26,11 +127,17 @@ class FeedbackStore:
         )
         return [Feedback.model_validate_json(data) for (data,) in rows]
 
-    def add(self, record: Feedback):
+    def add(self, record: Feedback, irrelevant_document: str | None = None):
         self.db.execute(
             "INSERT INTO feedback VALUES (?, ?, ?)",
             (record.feedback_id, record.trace_id, record.model_dump_json()),
         )
+
+        if irrelevant_document:
+            self.db.execute(
+                "INSERT INTO consent_epochs VALUES (?, '', ?)",
+                (record.feedback_id, irrelevant_document),
+            )
 
     def get(self, feedback_id: str):
         row = self.db.execute(
@@ -39,6 +146,9 @@ class FeedbackStore:
         return Feedback.model_validate_json(row[0]) if row else None
 
     def delete(self, feedback_id: str):
+        self.db.execute(
+            "DELETE FROM consent_epochs WHERE feedback_id = ?", (feedback_id,)
+        )
         self.db.execute("DELETE FROM feedback WHERE feedback_id = ?", (feedback_id,))
 
     def candidates(self):
