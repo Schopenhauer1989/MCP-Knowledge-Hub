@@ -18,6 +18,7 @@ from ..infrastructure.workspace import writer_lock
 from ..observability import TraceHistory
 from ..observability.events import Subscriber, read_trace
 from ..observability.replay import replay
+from ..showcase import DATASETS, DEFAULT_DATASET, DEFAULT_LANGUAGE, LANGUAGES
 
 PROFILE = Path("config.yaml")
 DEFAULT_PROFILE = """profile: local
@@ -92,12 +93,12 @@ def main(*, subscribers: tuple[Subscriber, ...] = ()) -> int:
     commands.add_parser("init")
     demo_parser = commands.add_parser("demo", allow_abbrev=False)
     demo_parser.add_argument(
-        "--dataset", choices=["git", "kubernetes"], help="Corpus (default: git)"
+        "--dataset", choices=DATASETS, help=f"Corpus (default: {DEFAULT_DATASET})"
     )
     demo_parser.add_argument(
         "--lang",
-        choices=["en", "zh-CN", "ja", "all"],
-        help="Language or a shared trilingual library (default: en)",
+        choices=(*LANGUAGES, "all"),
+        help=f"Language or a shared trilingual library (default: {DEFAULT_LANGUAGE})",
     )
     demo_parser.add_argument(
         "--fixture",
@@ -212,7 +213,9 @@ def main(*, subscribers: tuple[Subscriber, ...] = ()) -> int:
 
             if args.fixture:
                 return demo(None)
-            return demo(Showcase(args.dataset or "git", args.lang or "en"))
+            return demo(
+                Showcase(args.dataset or DEFAULT_DATASET, args.lang or DEFAULT_LANGUAGE)
+            )
         if args.command == "prepare-model":
             return prepare_model(MODELS[args.model], args.cache_dir, args.mode)
         if args.command == "init":

@@ -15,9 +15,18 @@ from mcp_knowledge_hub.plugins.loaders import Loader
 ROOT = Path(__file__).parents[1] / "src/mcp_knowledge_hub/showcase"
 LANGUAGES = ("en", "zh-CN", "ja")
 TYPES = ("exact", "natural", "contrast", "multi", "unanswerable")
-GROUPS = sorted(
-    {ROOT / "git/evaluation/working-tree.jsonl", *ROOT.glob("*/evaluation/*.jsonl")}
-)
+GROUPS = sorted(ROOT.glob("*/evaluation/*.jsonl"))
+
+
+def test_showcase_includes_all_six_annotation_groups():
+    assert {(path.parents[1].name, path.stem) for path in GROUPS} == {
+        ("git", "working-tree"),
+        ("git", "history"),
+        ("git", "remotes"),
+        ("kubernetes", "selection"),
+        ("kubernetes", "updates"),
+        ("kubernetes", "jobs"),
+    }
 
 
 @pytest.mark.parametrize("path", GROUPS, ids=lambda path: path.stem)
