@@ -545,7 +545,7 @@ export interface components {
         };
         DatasetIssue: {
             case_id: string | null;
-            line: number;
+            line: number | null;
             reason: string;
             status: "invalid" | "stale" | "pending";
         };

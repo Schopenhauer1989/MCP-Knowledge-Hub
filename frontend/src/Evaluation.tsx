@@ -238,8 +238,8 @@ function Exclusions({
       </h2>
       {issues.map((issue) => (
         <p key={JSON.stringify(issue)}>
-          {t("evaluation.line", { index: number(issue.line) })} · {issue.case_id} · {describe("status", issue.status)} ·{" "}
-          {issueReason(issue.reason)}
+          {issue.line !== null && <>{t("evaluation.line", { index: number(issue.line) })} · </>}
+          {issue.case_id} · {describe("status", issue.status)} · {issueReason(issue.reason)}
         </p>
       ))}
       {Object.entries(reasons).map(([id, reason]) => (

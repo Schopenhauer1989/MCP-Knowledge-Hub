@@ -486,6 +486,7 @@
       "invalid_json": "JSON 格式无效",
       "duplicate_id": "题目 ID 重复",
       "needs_review": "需要复核",
+      "missing_case": "缺少已审核的题目",
       "missing_target": "可回答题缺少参考目标",
       "unexpected_target": "不可回答题不应有参考目标",
       "duplicate_candidate_label": "候选标注重复",

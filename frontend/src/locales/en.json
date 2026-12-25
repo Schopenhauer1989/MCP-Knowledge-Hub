@@ -486,6 +486,7 @@
       "invalid_json": "Invalid JSON",
       "duplicate_id": "Duplicate case ID",
       "needs_review": "Review required",
+      "missing_case": "Reviewed question missing",
       "missing_target": "Missing reference for an answerable case",
       "unexpected_target": "Unexpected reference for an unanswerable case",
       "duplicate_candidate_label": "Duplicate candidate label",

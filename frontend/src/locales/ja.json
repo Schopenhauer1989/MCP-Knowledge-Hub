@@ -486,6 +486,7 @@
       "invalid_json": "無効な JSON",
       "duplicate_id": "ケース ID が重複しています",
       "needs_review": "要確認",
+      "missing_case": "確認済みの質問が見つかりません",
       "missing_target": "回答可能なケースに参照先がありません",
       "unexpected_target": "回答不能なケースに参照先があります",
       "duplicate_candidate_label": "候補のラベルが重複しています",
