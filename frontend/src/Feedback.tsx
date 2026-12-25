@@ -1,3 +1,4 @@
+import { Consent } from "./Consent"
 import { Confirmation } from "./Confirmation"
 import "./feedback.css"
 import { Diagnosis } from "./Diagnosis"
@@ -6,9 +7,9 @@ import { SnapshotBrowser, ResultPicker, type Excerpt } from "./Selection"
 import { useState } from "react"
 import { MessageSquareText } from "lucide-react"
 import { useDisplay } from "./display"
-import { useApi, useResource, Notice, RequestError, RequestMessage, type Schema } from "./resource"
+import { AccessBoundary, useApi, useResource, Notice, RequestError, RequestMessage, type Schema } from "./resource"
 
-type Search = { id: string; results: Schema["EvidenceReference"][] }
+type Search = { input?: Schema["SearchRequest"]; id: string; results: Schema["EvidenceReference"][] }
 
 export function SearchFeedback(props: Search | { id?: undefined }) {
   const { t } = useDisplay()
@@ -45,23 +46,32 @@ function Records({ search, onUnavailable }: { search?: Search } & SourceAccess) 
       {!records.error && records.data?.length === 0 && <p>{t("feedback.empty")}</p>}
       {!records.error &&
         records.data?.map((record) => (
-          <RecordView key={record.feedback_id} record={record} refresh={records.retry} history={!search} />
+          <RecordView
+            input={search?.input}
+            key={record.feedback_id}
+            record={record}
+            refresh={records.retry}
+            history={!search}
+          />
         ))}
     </>
   )
 }
 
 function RecordView({
+  input,
   record,
   refresh,
   history,
 }: {
   record: Schema["Feedback"]
   refresh: () => void
+  input?: Schema["SearchRequest"]
   history: boolean
 }) {
   const { t } = useDisplay()
   const api = useApi()
+  const [consent, openConsent] = useState(false)
   const [active, setActive] = useState(false)
   const [confirm, setConfirm] = useState(false)
   const [busy, setBusy] = useState(false)
@@ -103,6 +113,9 @@ function RecordView({
         <button aria-expanded={active} onClick={() => setActive(!active)}>
           {t("feedback.diagnose")}
         </button>
+        <button aria-expanded={consent} onClick={() => openConsent(!consent)}>
+          {t("review.use")}
+        </button>
         <button
           onClick={() => {
             setError(undefined)
@@ -112,6 +125,11 @@ function RecordView({
           {t("feedback.delete")}
         </button>
       </div>
+      {consent && (
+        <AccessBoundary>
+          <Consent input={input} record={record} />
+        </AccessBoundary>
+      )}
       {active && <Diagnosis record={record} />}
       {confirm && (
         <Confirmation

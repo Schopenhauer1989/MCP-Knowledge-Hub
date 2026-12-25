@@ -33,21 +33,20 @@ export function SnapshotBrowser({
   )
 }
 
-function Document({
+export function Document({
   trace,
   doc,
   add,
   onUnavailable,
-}: SourceAccess & {
-  trace: string
+}: Partial<SourceAccess> & {
+  trace?: string
   doc: Schema["DocumentSummary"]
   add: (part: Passage) => void
 }) {
   const { t } = useDisplay()
   const { document_id, document_version_id } = doc
   const resource = useSource<Schema["DocumentDetail"]>(
-    "/traces/" +
-      encodeURIComponent(trace) +
+    (trace ? "/traces/" + encodeURIComponent(trace) : "") +
       "/documents/" +
       encodeURIComponent(document_id) +
       "?" +
@@ -57,7 +56,10 @@ function Document({
   if (resource.data && !matchesDocument(resource.data, doc)) {
     return (
       <div role="alert">
-        {t("traces.unavailable")} <button onClick={resource.retry}>{t("common.retry")}</button>
+        {t("traces.unavailable")}{" "}
+        <button type="button" onClick={resource.retry}>
+          {t("common.retry")}
+        </button>
       </div>
     )
   }
@@ -113,7 +115,9 @@ function PassagePicker({ text, base = 0, add }: { text: string; base?: number; a
   return (
     <>
       <textarea aria-label={t("feedback.original")} ref={input} rows={6} readOnly value={text} />
-      <button onClick={choose}>{t("feedback.add")}</button>
+      <button type="button" onClick={choose}>
+        {t("feedback.add")}
+      </button>
       {invalid && <p role="alert">{t("feedback.invalid")}</p>}
     </>
   )

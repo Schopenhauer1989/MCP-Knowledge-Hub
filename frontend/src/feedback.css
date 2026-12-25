@@ -82,3 +82,54 @@ main > .feedback {
     box-shadow: 1px 0 var(--line);
   }
 }
+
+.question-bank {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 12px;
+}
+.question-bank h2 {
+  margin-right: auto;
+}
+.question-bank section {
+  min-width: 0;
+  max-width: 100%;
+}
+.question-bank section:has(> button[aria-expanded="true"]) {
+  flex-basis: 100%;
+}
+.question-bank button[aria-expanded] {
+  color: var(--accent);
+  font-weight: 600;
+}
+.question-bank button[aria-expanded="true"] {
+  background: #eff2fb;
+  border-color: #ccd4fa;
+}
+.question-bank .row {
+  flex-wrap: wrap;
+}
+.question-bank .approve:enabled,
+.question-bank .impact .job-actions button:last-child:enabled:not(.danger) {
+  color: white;
+  background: var(--accent);
+}
+.question-bank .impact:has(.prompt) {
+  width: min(94%, 780px);
+}
+.question-bank .prompt {
+  display: block;
+  padding: 10px;
+  white-space: pre-wrap;
+}
+.question-bank .query,
+.question-bank .query p {
+  margin-bottom: 0;
+}
+.question-bank .query fieldset {
+  gap: 12px;
+}
+.question-bank [role="status"] code {
+  display: block;
+}

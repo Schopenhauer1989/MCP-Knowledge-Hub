@@ -1,6 +1,7 @@
 import json
 import subprocess
 from concurrent.futures import ThreadPoolExecutor
+from contextlib import contextmanager
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from threading import Event, Thread
 
@@ -15,6 +16,12 @@ from tests.test_stdio import configure, publish
 
 @pytest.fixture
 def endpoint(tmp_path):
+    with model_endpoint(tmp_path) as service:
+        yield service
+
+
+@contextmanager
+def model_endpoint(tmp_path):
     calls = []
 
     class Handler(BaseHTTPRequestHandler):

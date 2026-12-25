@@ -5,10 +5,11 @@ import { expect, test as base, type Page } from "@playwright/test"
 import type { Schema } from "../src/resource"
 
 type Workspace = { url: string; command: (action: string) => Promise<string> }
-export const test = base.extend<{ api: string; workspace: Workspace }>({
+export const test = base.extend<{ model: boolean; api: string; workspace: Workspace }>({
+  model: [false, { option: true }],
   api: async ({ workspace }, use) => use(workspace.url),
-  workspace: async ({ page }, use) => {
-    const hub = spawn("uv", ["run", "--locked", "python", "-m", "tests.dashboard"], {
+  workspace: async ({ page, model }, use) => {
+    const hub = spawn("uv", ["run", "--locked", "python", "-m", "tests.dashboard", ...(model ? ["--model"] : [])], {
       cwd: "..",
       env: Object.fromEntries(Object.entries(process.env).filter(([key]) => !key.startsWith("MKH__"))),
       stdio: ["pipe", "pipe", "inherit"],

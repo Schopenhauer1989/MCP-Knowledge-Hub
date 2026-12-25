@@ -1,11 +1,15 @@
 import json
+import os
 import sys
 from pathlib import Path
 from tempfile import TemporaryDirectory
+from threading import Event
 
 import yaml
 
+from tests.test_candidate_review import review
 from tests.test_local_api import listening, record_plugin
+from tests.test_question_generation import answer, model_endpoint, profile
 from tests.test_search_snapshot import cli
 from tests.test_stdio import configure, status, stdio
 
@@ -33,7 +37,7 @@ def serve(root: Path):
                 if command == "limited":
                     limited = True
                     break
-                if command == "review":
+                if command in {"approve", "review"} or command.startswith("stale "):
                     break
                 if command.startswith("compact "):
                     tools = client.request("tools/list")["tools"]
@@ -70,6 +74,14 @@ def serve(root: Path):
                     raise ValueError(command)
             else:
                 return
+        if command == "approve":
+            approve_pending(root)
+            return
+        if command.startswith("stale "):
+            _, key, revision = command.split()
+            item = {"candidate_id": key, "revision": int(revision)}
+            print(json.dumps(review(root, item, "request_info", 1)), flush=True)
+            return
         if command == "review":
             print(json.dumps(review_feedback(root)), flush=True)
             return
@@ -99,6 +111,64 @@ def review_feedback(root: Path):
     return result
 
 
+def serve_model(root: Path):
+    release = Event()
+    with model_endpoint(root) as (calls, handler):
+        config = profile(root)
+        os.environ["QUESTIONS_KEY"] = "fixture"
+        config["providers"]["llm"]["chat"].update(
+            provider="openai", api_key_env="QUESTIONS_KEY"
+        )
+        config["allow_network"] = True
+        profile(root, **config)
+
+        def respond(prompt):
+            if len(calls) == 2:
+                release.wait(timeout=30)
+            result = answer(prompt)
+            result["questions"][0]["query"] = '<img src=x onerror="document.title=123">'
+            if len(result["questions"]) > 1:
+                result["questions"][-1]["evidence"] = []
+            return result
+
+        handler.respond = staticmethod(respond)
+        try:
+            with listening(root) as api:
+                print(api.base_url, flush=True)
+                for line in sys.stdin:
+                    command = line.strip()
+                    if command == "calls":
+                        print(len(calls), flush=True)
+                    elif command in {"revoke", "restore"}:
+                        config["retrieval"]["allowed_collections"] = (
+                            ["other"] if command == "revoke" else ["demo"]
+                        )
+                        profile(root, **config)
+                        release.set()
+                        print("ok", flush=True)
+                    elif command == "approve":
+                        break
+                    else:
+                        raise ValueError(command)
+                else:
+                    release.set()
+                    return
+        finally:
+            release.set()
+        approve_pending(root)
+
+
+def approve_pending(root: Path):
+    result = []
+    for candidate in cli(root, "candidate", "list"):
+        detail = cli(root, "candidate", "show", candidate["candidate_id"])
+        if candidate["status"] == "pending":
+            result.append(
+                review(root, candidate, "approve", originals=detail["originals"])
+            )
+    print(json.dumps(result), flush=True)
+
+
 if __name__ == "__main__":
     with TemporaryDirectory() as directory:
-        serve(Path(directory))
+        (serve_model if "--model" in sys.argv else serve)(Path(directory))

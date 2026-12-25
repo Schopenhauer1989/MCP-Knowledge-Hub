@@ -1,10 +1,12 @@
+import { GenerateQuestions } from "./GenerateQuestions"
+import { ReviewQuestions } from "./ReviewQuestions"
 import { useDisplay, retrievalStages } from "./display"
 import { useTranslation } from "react-i18next"
 import "./evaluation.css"
 import { Form, FileInput } from "./Form"
 import { useRef, useState } from "react"
 import { ChartNoAxesCombined, Play, ListFilter } from "lucide-react"
-import { type Schema, Notice, useResource } from "./resource"
+import { type Schema, AccessBoundary, Notice, useResource } from "./resource"
 import { finished, jobStatuses, useSubmit } from "./jobs"
 
 const statuses = {
@@ -31,6 +33,13 @@ export function Evaluation() {
           <button>{t("jobs.view")}</button>
         </Form>
       </header>
+      <AccessBoundary>
+        <section className="card feedback question-bank">
+          <h2>{t("review.bank")}</h2>
+          <ReviewQuestions />
+          <GenerateQuestions />
+        </section>
+      </AccessBoundary>
       <Form
         className="card query"
         onSubmit={(event) => {

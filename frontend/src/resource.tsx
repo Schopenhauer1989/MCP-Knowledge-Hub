@@ -1,4 +1,4 @@
-import { createContext, useCallback, useContext, useEffect, useState } from "react"
+import { type ReactNode, createContext, useCallback, useContext, useEffect, useState } from "react"
 import { useDisplay } from "./display"
 import type { components, InterfaceVersion } from "./api"
 
@@ -20,7 +20,19 @@ export class RequestError extends Error {
 
 export const Connection = createContext<{ workspace: string; disconnect: (code: string) => void } | null>(null)
 
+const Denied = createContext<((error: RequestError) => void) | null>(null)
+
+export function AccessBoundary({ children }: { children: ReactNode }) {
+  const [error, deny] = useState<RequestError>()
+  return error ? (
+    <Notice resource={{ path: "", error, retry: () => deny(undefined) }} />
+  ) : (
+    <Denied value={deny}>{children}</Denied>
+  )
+}
+
 export function useApi() {
+  const deny = useContext(Denied)
   const connection = useContext(Connection)
   return useCallback(
     async (path: string, init: RequestInit) => {
@@ -37,11 +49,13 @@ export function useApi() {
         const code = typeof body?.code === "string" ? body.code : undefined
         if (response.status === 409 && (code === "WORKSPACE_MISMATCH" || code === "INTERFACE_MISMATCH"))
           connection?.disconnect(code)
-        throw new RequestError(response.status, code)
+        const error = new RequestError(response.status, code)
+        if (response.status === 403) deny?.(error)
+        throw error
       }
       return response
     },
-    [connection],
+    [connection, deny],
   )
 }
 
@@ -122,7 +136,9 @@ export function Notice({ resource }: { resource: Sample<unknown> & { retry: () =
   return (
     <div role="alert">
       <RequestMessage error={error} updated={updated} />
-      <button onClick={retry}>{t("common.retry")}</button>
+      <button type="button" onClick={retry}>
+        {t("common.retry")}
+      </button>
     </div>
   )
 }
