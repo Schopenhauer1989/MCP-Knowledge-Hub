@@ -1089,13 +1089,16 @@ export interface components {
             batches: components["schemas"]["Batch"][];
             calls: number;
             confirmation: string;
+            context_tokens?: number | null;
             deployment?: string | null;
             endpoint: string;
             input_tokens: number;
             job_id: string;
+            material_bytes: number;
             model: string;
             output_schema?: string | null;
             output_tokens: number;
+            prompt_bytes: number;
             provider: string;
             ranges: components["schemas"]["Read"][];
             remote: boolean;

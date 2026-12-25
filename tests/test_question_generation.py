@@ -19,6 +19,7 @@ def endpoint(tmp_path):
 
     class Handler(BaseHTTPRequestHandler):
         respond = staticmethod(answer)
+        usage: dict[str, int] | None = None
 
         def do_POST(self):
             assert self.path == "/v1/chat/completions"
@@ -28,7 +29,9 @@ def endpoint(tmp_path):
             self.send_response(200)
             self.end_headers()
             try:
-                self.wfile.write(reply(None, content=json.dumps(result)).content)
+                self.wfile.write(
+                    reply(None, usage=self.usage, content=json.dumps(result)).content
+                )
             except BrokenPipeError:
                 pass
 
@@ -147,6 +150,10 @@ def test_confirmed_languages_and_kinds_use_only_selected_text(tmp_path, endpoint
             assert candidate["query"] == f"{language} 0?"
             assert candidate["status"] == "pending" and candidate["answerable"]
             assert candidate["ranges"] == preview["ranges"]
+            detail = api.get(f"candidates/{candidate['candidate_id']}").json()
+            assert detail["originals"] == (
+                ["Tokyo", "Edo"] if kind == "multi_evidence" else ["Tokyo"]
+            )
             [source] = candidate["sources"]
             assert source["job_id"] == result.json()["job_id"]
             assert source["kind"] == "model" and source["batch"] == 1
@@ -504,3 +511,51 @@ def test_killed_cli_and_restarted_api_share_committed_batches(tmp_path, endpoint
         result = api.post("candidate-generations", json=approved)
         assert result.json()["accepted"] == 6
         assert len(calls) == 3
+
+
+def test_model_context_includes_schema_and_reserved_output(tmp_path, endpoint):
+    calls, _ = endpoint
+    publish(tmp_path, guide="東京")
+    config = profile(tmp_path, question_generation={"output_tokens": 128})
+    model = config["providers"]["llm"]["chat"]
+    model["capabilities"] = {"structured_output": True}
+    profile(tmp_path, **config)
+    with listening(tmp_path) as api:
+        request = task(api, count=1)
+        preview = api.post("candidate-generations", json=request).json()
+        assert preview["material_bytes"] == 6
+        assert preview["prompt_bytes"] > len(preview["output_schema"].encode())
+        assert preview.get("context_tokens") is None
+    model["context_tokens"] = preview["prompt_bytes"] + 127
+    profile(tmp_path, **config)
+    with listening(tmp_path) as api:
+        assert api.post("candidate-generations", json=request).json() == {
+            "code": "SPLIT_MATERIALS"
+        }
+    model["context_tokens"] += 1
+    profile(tmp_path, **config)
+    with listening(tmp_path) as api:
+        plan = api.post("candidate-generations", json=request).json()
+        assert plan["context_tokens"] == preview["prompt_bytes"] + 128
+        assert calls == []
+
+
+def test_reported_context_overrun_stops_further_batches(tmp_path, endpoint):
+    calls, handler = endpoint
+    publish(tmp_path, guide="Tokyo")
+    config = profile(tmp_path)
+    config["providers"]["llm"]["chat"]["context_tokens"] = 8192
+    profile(tmp_path, **config)
+    with listening(tmp_path) as api:
+        for prompt, total in [(8192, 8193), (1000, 8193)]:
+            handler.usage = {
+                "prompt_tokens": prompt,
+                "completion_tokens": 1,
+                "total_tokens": total,
+            }
+            approved, _ = confirm(api, task(api, count=6))
+            assert api.post("candidate-generations", json=approved).json() == {
+                "code": "SPLIT_MATERIALS"
+            }
+        assert len(calls) == 2
+        assert api.get("candidates").json() == []

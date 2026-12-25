@@ -37,12 +37,21 @@ class ToolCall(Contract):
     arguments: str
 
 
-class GenerationRequest(Contract):
+class GenerationPrompt(Contract):
     messages: tuple[Message, ...] = Field(min_length=1)
-    model_alias: str
-    generation_options: GenerationOptions
     tool_specs: tuple[ToolSpec, ...] = ()
     output_schema: FrozenMap[FrozenJson] | None = None
+
+    @property
+    def prompt_bytes(self) -> int:
+        return len(
+            self.model_dump_json(include=set(GenerationPrompt.model_fields)).encode()
+        )
+
+
+class GenerationRequest(GenerationPrompt):
+    model_alias: str
+    generation_options: GenerationOptions
     context: ExecutionContext
     timeout_ms: PositiveInt
 

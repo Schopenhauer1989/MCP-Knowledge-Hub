@@ -30,6 +30,9 @@ class Batch(Contract):
 
 
 class QuestionPlan(Contract):
+    material_bytes: int
+    prompt_bytes: int
+    context_tokens: int | None = None
     output_schema: str | None = None
     timeout_ms: int
     input_tokens: int

@@ -11,6 +11,7 @@ from ..bootstrap import ConfigError, build_llm
 from ..bootstrap.schema import Config
 from ..contracts import ExecutionContext
 from ..contracts.documents import Read
+from ..contracts.generation import GenerationPrompt
 from ..contracts.questions import (
     QuestionPlan,
     QuestionPreview,
@@ -133,27 +134,33 @@ def make_plan(
     count = task.count or budget.default_count
     if count > budget.max_count:
         raise HTTPException(422, "SPLIT_TASK")
-    if sum(len(item["text"].encode()) for item in data) > budget.input_tokens:
+    material_bytes = sum(len(item["text"].encode()) for item in data)
+    if material_bytes > budget.input_tokens:
         raise HTTPException(422, "SPLIT_MATERIALS")
     batches = tuple(
         batch(task, data, min(budget.batch_size, count - i), i)
         for i in range(0, count, budget.batch_size)
     )
-    if backend.context_tokens is not None:
-        prompt_size = max(
-            sum(len(m.content.encode()) for m in b.messages) for b in batches
-        )
-        if prompt_size + budget.output_tokens + 128 > backend.context_tokens:
-            raise HTTPException(422, "SPLIT_MATERIALS")
-    schema = None
+    spec = None
     if backend.capabilities.structured_output:
         spec = Questions.model_json_schema()
         spec["$defs"]["Citation"]["properties"]["source"]["enum"] = [
             item["source"] for item in data
         ]
-        schema = json.dumps(spec, ensure_ascii=False)
+    prompt_bytes = max(
+        GenerationPrompt(messages=b.messages, output_schema=spec).prompt_bytes
+        for b in batches
+    )
+    if (
+        backend.context_tokens is not None
+        and prompt_bytes + budget.output_tokens > backend.context_tokens
+    ):
+        raise HTTPException(422, "SPLIT_MATERIALS")
     return QuestionPlan(
-        output_schema=schema,
+        context_tokens=backend.context_tokens,
+        material_bytes=material_bytes,
+        prompt_bytes=prompt_bytes,
+        output_schema=json.dumps(spec, ensure_ascii=False) if spec else None,
         input_tokens=budget.input_tokens,
         output_tokens=budget.output_tokens,
         timeout_ms=budget.timeout_ms,

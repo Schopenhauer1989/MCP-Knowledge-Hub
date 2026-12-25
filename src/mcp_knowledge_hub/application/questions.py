@@ -278,11 +278,14 @@ class QuestionSession:
         )
         if not isinstance(result, GenerationResult):
             raise GenerationFailure(result.code)
-        if (
-            result.finish_reason != "stop"
-            or result.tool_calls
-            or result.usage
-            and result.usage.output_tokens > plan.output_tokens
-        ):
+        if result.finish_reason != "stop" or result.tool_calls:
             raise GenerationFailure("INVALID_OUTPUT")
+        if usage := result.usage:
+            if usage.output_tokens > plan.output_tokens:
+                raise GenerationFailure("INVALID_OUTPUT")
+            if (
+                plan.context_tokens is not None
+                and usage.budget_tokens > plan.context_tokens
+            ):
+                raise GenerationFailure("SPLIT_MATERIALS")
         return result.text
