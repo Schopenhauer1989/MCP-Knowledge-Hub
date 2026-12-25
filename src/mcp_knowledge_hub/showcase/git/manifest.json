@@ -1,0 +1,1075 @@
+{
+  "repository": "https://github.com/tldr-pages/tldr",
+  "commit": "a81f2cd4c93ff079a7f28b1b1902dbd8910a2e6f",
+  "license": "CC BY 4.0",
+  "attribution": "Copyright © 2014—present the tldr-pages team and contributors.",
+  "selection": "The selection includes git.md and every git-*.md shared by pages/common,\npages.zh/common and pages.ja/common. The Markdown is unchanged. The directories\nare named en, zh-CN and ja respectively in this package.",
+  "aliases": {
+    "git-continue.md": "git-abort.md",
+    "git-stage.md": "git-add.md"
+  },
+  "files": [
+    {
+      "path": "en/git-add.md",
+      "source": "pages/common/git-add.md",
+      "source_sha256": "d1834296837e92b76e9e648346002294dee62e8353b94eec16be3f325c0010cf",
+      "sha256": "d1834296837e92b76e9e648346002294dee62e8353b94eec16be3f325c0010cf"
+    },
+    {
+      "path": "en/git-am.md",
+      "source": "pages/common/git-am.md",
+      "source_sha256": "2b86af4cd12da6876c9907b53c7337bb47d5bf35476646e19514d81091dea79a",
+      "sha256": "2b86af4cd12da6876c9907b53c7337bb47d5bf35476646e19514d81091dea79a"
+    },
+    {
+      "path": "en/git-annotate.md",
+      "source": "pages/common/git-annotate.md",
+      "source_sha256": "0e8bf23a1d23e1236a766a341c0192b4260295d3920fd622e261b9ee6b04f475",
+      "sha256": "0e8bf23a1d23e1236a766a341c0192b4260295d3920fd622e261b9ee6b04f475"
+    },
+    {
+      "path": "en/git-apply.md",
+      "source": "pages/common/git-apply.md",
+      "source_sha256": "121d52897445a2a0a8ededfbb970d95e9ace38243c5bc12f9475c9a0975b0ad8",
+      "sha256": "121d52897445a2a0a8ededfbb970d95e9ace38243c5bc12f9475c9a0975b0ad8"
+    },
+    {
+      "path": "en/git-archive.md",
+      "source": "pages/common/git-archive.md",
+      "source_sha256": "d8716583c795fb0a4d7f44ada7b75a2c45dcb043fc734b7fc3d15f9a44f964e7",
+      "sha256": "d8716583c795fb0a4d7f44ada7b75a2c45dcb043fc734b7fc3d15f9a44f964e7"
+    },
+    {
+      "path": "en/git-bisect.md",
+      "source": "pages/common/git-bisect.md",
+      "source_sha256": "3f92ef62addddd752726778a22435163f776af11a7b465f41465c83eb66f2fb8",
+      "sha256": "3f92ef62addddd752726778a22435163f776af11a7b465f41465c83eb66f2fb8"
+    },
+    {
+      "path": "en/git-blame.md",
+      "source": "pages/common/git-blame.md",
+      "source_sha256": "3cfc842392e667b2beab45892030bbec93419e317900763356a9e9ac37b95557",
+      "sha256": "3cfc842392e667b2beab45892030bbec93419e317900763356a9e9ac37b95557"
+    },
+    {
+      "path": "en/git-bugreport.md",
+      "source": "pages/common/git-bugreport.md",
+      "source_sha256": "c648d7116615adea2d1ee550329fc86b422561a1273b18bd7d078416af7f48a3",
+      "sha256": "c648d7116615adea2d1ee550329fc86b422561a1273b18bd7d078416af7f48a3"
+    },
+    {
+      "path": "en/git-bundle.md",
+      "source": "pages/common/git-bundle.md",
+      "source_sha256": "516d367ed47a83e51995a59fc4fb4a2a05bdcacba6742c34f6ae2ddf9c5f6b34",
+      "sha256": "516d367ed47a83e51995a59fc4fb4a2a05bdcacba6742c34f6ae2ddf9c5f6b34"
+    },
+    {
+      "path": "en/git-cat-file.md",
+      "source": "pages/common/git-cat-file.md",
+      "source_sha256": "4fd8f4356462073812224c0d67526b49f2b43429f329f2e79e263c9ecbb31758",
+      "sha256": "4fd8f4356462073812224c0d67526b49f2b43429f329f2e79e263c9ecbb31758"
+    },
+    {
+      "path": "en/git-check-attr.md",
+      "source": "pages/common/git-check-attr.md",
+      "source_sha256": "e03afcd18c6b4fe6af1dc00f163cada53b77758daa11a9a12b59940a28c0ac3d",
+      "sha256": "e03afcd18c6b4fe6af1dc00f163cada53b77758daa11a9a12b59940a28c0ac3d"
+    },
+    {
+      "path": "en/git-check-ignore.md",
+      "source": "pages/common/git-check-ignore.md",
+      "source_sha256": "f7d6e2f3dbc99ac0cbe5079436556a486c68087e622e00173f9fc5a5881d5562",
+      "sha256": "f7d6e2f3dbc99ac0cbe5079436556a486c68087e622e00173f9fc5a5881d5562"
+    },
+    {
+      "path": "en/git-check-mailmap.md",
+      "source": "pages/common/git-check-mailmap.md",
+      "source_sha256": "f0b72490cbe41c3aec71aaccb7993026e01e7f230ffaaa22be72e79c7f888395",
+      "sha256": "f0b72490cbe41c3aec71aaccb7993026e01e7f230ffaaa22be72e79c7f888395"
+    },
+    {
+      "path": "en/git-check-ref-format.md",
+      "source": "pages/common/git-check-ref-format.md",
+      "source_sha256": "784176ba0c5e19147aee03f1d36ad30f76c4269c1472f1e35bd1107d8e8f6742",
+      "sha256": "784176ba0c5e19147aee03f1d36ad30f76c4269c1472f1e35bd1107d8e8f6742"
+    },
+    {
+      "path": "en/git-checkout-index.md",
+      "source": "pages/common/git-checkout-index.md",
+      "source_sha256": "9f1fb7ee825f68aa46a4c5372e12cce59bdea77ee9d17bad029d86e8cfe17a37",
+      "sha256": "9f1fb7ee825f68aa46a4c5372e12cce59bdea77ee9d17bad029d86e8cfe17a37"
+    },
+    {
+      "path": "en/git-checkout.md",
+      "source": "pages/common/git-checkout.md",
+      "source_sha256": "74224adba9c7a289b1943c26f71d51cc444f7d0de9c98a26870270703761f583",
+      "sha256": "74224adba9c7a289b1943c26f71d51cc444f7d0de9c98a26870270703761f583"
+    },
+    {
+      "path": "en/git-cherry-pick.md",
+      "source": "pages/common/git-cherry-pick.md",
+      "source_sha256": "1e53feea1b837b83ee4c1d903f4758882b8bfac106c58969c6d4915b3522f00f",
+      "sha256": "1e53feea1b837b83ee4c1d903f4758882b8bfac106c58969c6d4915b3522f00f"
+    },
+    {
+      "path": "en/git-cherry.md",
+      "source": "pages/common/git-cherry.md",
+      "source_sha256": "216fa7aa326e819ec2108757018be1236c1bc2fa0c409ad970911205650b5f35",
+      "sha256": "216fa7aa326e819ec2108757018be1236c1bc2fa0c409ad970911205650b5f35"
+    },
+    {
+      "path": "en/git-clean.md",
+      "source": "pages/common/git-clean.md",
+      "source_sha256": "80cc7cdcb0c9f4343e2336ac1ce31f5990c67c7c603939df13e11553de252167",
+      "sha256": "80cc7cdcb0c9f4343e2336ac1ce31f5990c67c7c603939df13e11553de252167"
+    },
+    {
+      "path": "en/git-clone.md",
+      "source": "pages/common/git-clone.md",
+      "source_sha256": "8d5062037965bb4c95ea7012e09919f45c52b45fa0faae093f37dbcc24d5ddde",
+      "sha256": "8d5062037965bb4c95ea7012e09919f45c52b45fa0faae093f37dbcc24d5ddde"
+    },
+    {
+      "path": "en/git-column.md",
+      "source": "pages/common/git-column.md",
+      "source_sha256": "958878486cfaa622d1e9fb47f77752f81bf33f77e3a1f98ba4ead601bb6c824b",
+      "sha256": "958878486cfaa622d1e9fb47f77752f81bf33f77e3a1f98ba4ead601bb6c824b"
+    },
+    {
+      "path": "en/git-commit-graph.md",
+      "source": "pages/common/git-commit-graph.md",
+      "source_sha256": "faa718b54fa5d07e43747364556052f636f7aea56566acb7f49f040970b92a09",
+      "sha256": "faa718b54fa5d07e43747364556052f636f7aea56566acb7f49f040970b92a09"
+    },
+    {
+      "path": "en/git-commit-tree.md",
+      "source": "pages/common/git-commit-tree.md",
+      "source_sha256": "537caec3139c3392863bc3a447fe6e6893c2fdfdd17d125c31a5b67309f41e41",
+      "sha256": "537caec3139c3392863bc3a447fe6e6893c2fdfdd17d125c31a5b67309f41e41"
+    },
+    {
+      "path": "en/git-commit.md",
+      "source": "pages/common/git-commit.md",
+      "source_sha256": "7cf29ac50eb7af7dcbe92da88a3ba9b799f0acd36e05d94baab0ea0d76e94f7c",
+      "sha256": "7cf29ac50eb7af7dcbe92da88a3ba9b799f0acd36e05d94baab0ea0d76e94f7c"
+    },
+    {
+      "path": "en/git-config.md",
+      "source": "pages/common/git-config.md",
+      "source_sha256": "868154bfc1bca2b14b7d2fbb830999e8349f3fd5fcf99d30d10294188c81690a",
+      "sha256": "868154bfc1bca2b14b7d2fbb830999e8349f3fd5fcf99d30d10294188c81690a"
+    },
+    {
+      "path": "en/git-continue.md",
+      "source": "pages/common/git-continue.md",
+      "source_sha256": "76787aac11f6bc19f38b5c5b3d19843fa5bad567cd231b9f19e5ad8ba092ac39",
+      "sha256": "76787aac11f6bc19f38b5c5b3d19843fa5bad567cd231b9f19e5ad8ba092ac39"
+    },
+    {
+      "path": "en/git-count-objects.md",
+      "source": "pages/common/git-count-objects.md",
+      "source_sha256": "f33c739f44e1fa31f9ea4540c80f5a775e218b5515e9219575b161ee40a162ac",
+      "sha256": "f33c739f44e1fa31f9ea4540c80f5a775e218b5515e9219575b161ee40a162ac"
+    },
+    {
+      "path": "en/git-credential-cache.md",
+      "source": "pages/common/git-credential-cache.md",
+      "source_sha256": "dd0c20d057db49deaa927706d331ad488686f28b012be07d76a7c3197025358f",
+      "sha256": "dd0c20d057db49deaa927706d331ad488686f28b012be07d76a7c3197025358f"
+    },
+    {
+      "path": "en/git-credential-store.md",
+      "source": "pages/common/git-credential-store.md",
+      "source_sha256": "88f12aae8697e6a30aeae9653091899f89d0285ae145892e3ffaabb5202f3d6d",
+      "sha256": "88f12aae8697e6a30aeae9653091899f89d0285ae145892e3ffaabb5202f3d6d"
+    },
+    {
+      "path": "en/git-credential.md",
+      "source": "pages/common/git-credential.md",
+      "source_sha256": "1aa8f5111430410055b63fdd598919b3b9244a5628770e98cb8548d9b2231cf1",
+      "sha256": "1aa8f5111430410055b63fdd598919b3b9244a5628770e98cb8548d9b2231cf1"
+    },
+    {
+      "path": "en/git-describe.md",
+      "source": "pages/common/git-describe.md",
+      "source_sha256": "c943b9bf5706a83d55e699817c1aa1c949334fe8e703717c145100a06f939ba1",
+      "sha256": "c943b9bf5706a83d55e699817c1aa1c949334fe8e703717c145100a06f939ba1"
+    },
+    {
+      "path": "en/git-diff.md",
+      "source": "pages/common/git-diff.md",
+      "source_sha256": "a4b7ef141f653b22132fedf54affec4ce2d99d545a608162b784cd8aba3e51f4",
+      "sha256": "a4b7ef141f653b22132fedf54affec4ce2d99d545a608162b784cd8aba3e51f4"
+    },
+    {
+      "path": "en/git-fetch.md",
+      "source": "pages/common/git-fetch.md",
+      "source_sha256": "1e9d44d11e62ade345a20dfb810b7de20a4d5d5267f3dede18c77f9230ab065a",
+      "sha256": "1e9d44d11e62ade345a20dfb810b7de20a4d5d5267f3dede18c77f9230ab065a"
+    },
+    {
+      "path": "en/git-for-each-ref.md",
+      "source": "pages/common/git-for-each-ref.md",
+      "source_sha256": "465672634619a4bf07ee6bfcccd950203420ef120cd2a6977bd050ba8b5dc810",
+      "sha256": "465672634619a4bf07ee6bfcccd950203420ef120cd2a6977bd050ba8b5dc810"
+    },
+    {
+      "path": "en/git-help.md",
+      "source": "pages/common/git-help.md",
+      "source_sha256": "1e845911bde972c4b59531c83bbdd0bf5a3f74518e58edcd76fc54aa049a7172",
+      "sha256": "1e845911bde972c4b59531c83bbdd0bf5a3f74518e58edcd76fc54aa049a7172"
+    },
+    {
+      "path": "en/git-init.md",
+      "source": "pages/common/git-init.md",
+      "source_sha256": "24bafc7806ce91b3affe1145175919219a88a8a989bbaa74aed016542d9d7ef1",
+      "sha256": "24bafc7806ce91b3affe1145175919219a88a8a989bbaa74aed016542d9d7ef1"
+    },
+    {
+      "path": "en/git-log.md",
+      "source": "pages/common/git-log.md",
+      "source_sha256": "7f6416882fc8544e3ff2d5bbd09d1cf0ce2fbebd90c3e8618296e2ffb86b4651",
+      "sha256": "7f6416882fc8544e3ff2d5bbd09d1cf0ce2fbebd90c3e8618296e2ffb86b4651"
+    },
+    {
+      "path": "en/git-ls-files.md",
+      "source": "pages/common/git-ls-files.md",
+      "source_sha256": "cb6c93a705d072a7f4e4251094093c5904851bed86b4e6d0aacacd8a804fd4e9",
+      "sha256": "cb6c93a705d072a7f4e4251094093c5904851bed86b4e6d0aacacd8a804fd4e9"
+    },
+    {
+      "path": "en/git-ls-remote.md",
+      "source": "pages/common/git-ls-remote.md",
+      "source_sha256": "954deace935eb686143e381a14971f6f8b6f37bb53f39d329d19d02932305a66",
+      "sha256": "954deace935eb686143e381a14971f6f8b6f37bb53f39d329d19d02932305a66"
+    },
+    {
+      "path": "en/git-merge-base.md",
+      "source": "pages/common/git-merge-base.md",
+      "source_sha256": "720a5b3617de653378281ae42de599ccb4bc434d4f1ed3ba7d839925aeda2a2b",
+      "sha256": "720a5b3617de653378281ae42de599ccb4bc434d4f1ed3ba7d839925aeda2a2b"
+    },
+    {
+      "path": "en/git-merge.md",
+      "source": "pages/common/git-merge.md",
+      "source_sha256": "e44a0793a39005e0ab0d68d91c5d2e91ef17fa046bbfd1fda2c31315b65e5886",
+      "sha256": "e44a0793a39005e0ab0d68d91c5d2e91ef17fa046bbfd1fda2c31315b65e5886"
+    },
+    {
+      "path": "en/git-mv.md",
+      "source": "pages/common/git-mv.md",
+      "source_sha256": "ef17ca1680ed19006123bce1eab3b76d59b0c105c782aafb9fb11bef3f05f669",
+      "sha256": "ef17ca1680ed19006123bce1eab3b76d59b0c105c782aafb9fb11bef3f05f669"
+    },
+    {
+      "path": "en/git-pull.md",
+      "source": "pages/common/git-pull.md",
+      "source_sha256": "d813c17d919d608cb0109b509cab2bb042592034a2dc2c41e9ba563235ca95ff",
+      "sha256": "d813c17d919d608cb0109b509cab2bb042592034a2dc2c41e9ba563235ca95ff"
+    },
+    {
+      "path": "en/git-push.md",
+      "source": "pages/common/git-push.md",
+      "source_sha256": "17cc3e47633fbaf8fbe222beaf031fa4cf2b875d3d0f2980ce888be5103f7b68",
+      "sha256": "17cc3e47633fbaf8fbe222beaf031fa4cf2b875d3d0f2980ce888be5103f7b68"
+    },
+    {
+      "path": "en/git-rebase.md",
+      "source": "pages/common/git-rebase.md",
+      "source_sha256": "8e0ad98063b5a1c739c626ba688e198ea4d7b61590cae8b6d6daebdce2e83808",
+      "sha256": "8e0ad98063b5a1c739c626ba688e198ea4d7b61590cae8b6d6daebdce2e83808"
+    },
+    {
+      "path": "en/git-remote.md",
+      "source": "pages/common/git-remote.md",
+      "source_sha256": "b9a332c359bb4f5951360b1fdd6b7d6a39ae1de080262489f36faa0a69e47061",
+      "sha256": "b9a332c359bb4f5951360b1fdd6b7d6a39ae1de080262489f36faa0a69e47061"
+    },
+    {
+      "path": "en/git-reset.md",
+      "source": "pages/common/git-reset.md",
+      "source_sha256": "bc8fe608d82705a66a0a2bab798418cc73c37f94c8ebb9bb6c484092b238c069",
+      "sha256": "bc8fe608d82705a66a0a2bab798418cc73c37f94c8ebb9bb6c484092b238c069"
+    },
+    {
+      "path": "en/git-restore.md",
+      "source": "pages/common/git-restore.md",
+      "source_sha256": "3849a21d162571f923e1ab517a11bbe074de1655adc788837c8612707cff9331",
+      "sha256": "3849a21d162571f923e1ab517a11bbe074de1655adc788837c8612707cff9331"
+    },
+    {
+      "path": "en/git-rev-list.md",
+      "source": "pages/common/git-rev-list.md",
+      "source_sha256": "9b9668cb6139e8181fcc36d51079b8eed522515509207a5bb979f975bcd6e5d7",
+      "sha256": "9b9668cb6139e8181fcc36d51079b8eed522515509207a5bb979f975bcd6e5d7"
+    },
+    {
+      "path": "en/git-rev-parse.md",
+      "source": "pages/common/git-rev-parse.md",
+      "source_sha256": "6d7cf1460c33f3dc3a3cc5fcfc700867ed1b30dfc29adafa6391dfb8e5bafdc3",
+      "sha256": "6d7cf1460c33f3dc3a3cc5fcfc700867ed1b30dfc29adafa6391dfb8e5bafdc3"
+    },
+    {
+      "path": "en/git-rm.md",
+      "source": "pages/common/git-rm.md",
+      "source_sha256": "6f67cd19a98f7d1ec8f9591bea5fd4b563f377d7f4fe0eb1c5102398fbfe6afd",
+      "sha256": "6f67cd19a98f7d1ec8f9591bea5fd4b563f377d7f4fe0eb1c5102398fbfe6afd"
+    },
+    {
+      "path": "en/git-show.md",
+      "source": "pages/common/git-show.md",
+      "source_sha256": "2ad4743a6ca4770ff9ee6df8f81eb41f6fc16e12893ce8e634bbf7ac44f02526",
+      "sha256": "2ad4743a6ca4770ff9ee6df8f81eb41f6fc16e12893ce8e634bbf7ac44f02526"
+    },
+    {
+      "path": "en/git-sparse-checkout.md",
+      "source": "pages/common/git-sparse-checkout.md",
+      "source_sha256": "112a7fa91d18eea5dcd18d252b17b1f7e24a687a36ebb21f22013c03141ac31a",
+      "sha256": "112a7fa91d18eea5dcd18d252b17b1f7e24a687a36ebb21f22013c03141ac31a"
+    },
+    {
+      "path": "en/git-stage.md",
+      "source": "pages/common/git-stage.md",
+      "source_sha256": "8e1a625c964551029b880a3a42abebf74ed6bbafc1781afdd6c351915f137a1f",
+      "sha256": "8e1a625c964551029b880a3a42abebf74ed6bbafc1781afdd6c351915f137a1f"
+    },
+    {
+      "path": "en/git-stash.md",
+      "source": "pages/common/git-stash.md",
+      "source_sha256": "9e32051721be5a79a97efd2fe9e6cfdd98181bb3744eb883dd54797b246368d2",
+      "sha256": "9e32051721be5a79a97efd2fe9e6cfdd98181bb3744eb883dd54797b246368d2"
+    },
+    {
+      "path": "en/git-status.md",
+      "source": "pages/common/git-status.md",
+      "source_sha256": "f091011848082f407db6140ed4f702cca7ff1971409789ff348f1701cfbe5581",
+      "sha256": "f091011848082f407db6140ed4f702cca7ff1971409789ff348f1701cfbe5581"
+    },
+    {
+      "path": "en/git-switch.md",
+      "source": "pages/common/git-switch.md",
+      "source_sha256": "6678c8fb187bdd7cbf97eb18dc9c79b9552771276de9270ad0ecf713f351d442",
+      "sha256": "6678c8fb187bdd7cbf97eb18dc9c79b9552771276de9270ad0ecf713f351d442"
+    },
+    {
+      "path": "en/git-tag.md",
+      "source": "pages/common/git-tag.md",
+      "source_sha256": "c517e99bb87ecdd9c0768444e9710b2063ae9ab1e446255f1345d340a9b8a5f6",
+      "sha256": "c517e99bb87ecdd9c0768444e9710b2063ae9ab1e446255f1345d340a9b8a5f6"
+    },
+    {
+      "path": "en/git.md",
+      "source": "pages/common/git.md",
+      "source_sha256": "5cc833305da2df33386f2085fa907385d5d29d82d8f7f2dc87476d760c9e5b25",
+      "sha256": "5cc833305da2df33386f2085fa907385d5d29d82d8f7f2dc87476d760c9e5b25"
+    },
+    {
+      "path": "zh-CN/git-add.md",
+      "source": "pages.zh/common/git-add.md",
+      "source_sha256": "5274c5fae3593b46f4edef903a6c4ca2a8a165b1fc40a2ae31f5155e3eecd54c",
+      "sha256": "5274c5fae3593b46f4edef903a6c4ca2a8a165b1fc40a2ae31f5155e3eecd54c"
+    },
+    {
+      "path": "zh-CN/git-am.md",
+      "source": "pages.zh/common/git-am.md",
+      "source_sha256": "0187efe6971ed2b8c5542685e28ed0337f05b671fe691ea70a1a902d0c7dc931",
+      "sha256": "0187efe6971ed2b8c5542685e28ed0337f05b671fe691ea70a1a902d0c7dc931"
+    },
+    {
+      "path": "zh-CN/git-annotate.md",
+      "source": "pages.zh/common/git-annotate.md",
+      "source_sha256": "e194010e7c565b4a1bcf0f97249d48f23d67fccf06c560ca35928f1520b847ec",
+      "sha256": "e194010e7c565b4a1bcf0f97249d48f23d67fccf06c560ca35928f1520b847ec"
+    },
+    {
+      "path": "zh-CN/git-apply.md",
+      "source": "pages.zh/common/git-apply.md",
+      "source_sha256": "0a8de6f2ddfa14cdf719c18063333883bc83425a0fdaf3e1933a8803fc4e119c",
+      "sha256": "0a8de6f2ddfa14cdf719c18063333883bc83425a0fdaf3e1933a8803fc4e119c"
+    },
+    {
+      "path": "zh-CN/git-archive.md",
+      "source": "pages.zh/common/git-archive.md",
+      "source_sha256": "4ee5907ad5097b9b530c9e6c996cfc22f7198b3ee0f5aa3d24cc6b54cf4d3d4b",
+      "sha256": "4ee5907ad5097b9b530c9e6c996cfc22f7198b3ee0f5aa3d24cc6b54cf4d3d4b"
+    },
+    {
+      "path": "zh-CN/git-bisect.md",
+      "source": "pages.zh/common/git-bisect.md",
+      "source_sha256": "92505dd4453d93b5b3a35a3a5f7487bc91e96bf0f17491334c6b6a8b02dd9845",
+      "sha256": "92505dd4453d93b5b3a35a3a5f7487bc91e96bf0f17491334c6b6a8b02dd9845"
+    },
+    {
+      "path": "zh-CN/git-blame.md",
+      "source": "pages.zh/common/git-blame.md",
+      "source_sha256": "d637e2065bdd64c745f0de9cbe8768b1ac755e0cfb2bfce7ed33be7e59b22e13",
+      "sha256": "d637e2065bdd64c745f0de9cbe8768b1ac755e0cfb2bfce7ed33be7e59b22e13"
+    },
+    {
+      "path": "zh-CN/git-bugreport.md",
+      "source": "pages.zh/common/git-bugreport.md",
+      "source_sha256": "bc7d8357a260e71c539490984069194b72298cde4665f13ba38638a56773074c",
+      "sha256": "bc7d8357a260e71c539490984069194b72298cde4665f13ba38638a56773074c"
+    },
+    {
+      "path": "zh-CN/git-bundle.md",
+      "source": "pages.zh/common/git-bundle.md",
+      "source_sha256": "424a7405ec25c394f972220dd6bb32e901f739753c233ec6f6e7d42eb27d5cff",
+      "sha256": "424a7405ec25c394f972220dd6bb32e901f739753c233ec6f6e7d42eb27d5cff"
+    },
+    {
+      "path": "zh-CN/git-cat-file.md",
+      "source": "pages.zh/common/git-cat-file.md",
+      "source_sha256": "cec7329a0cde222e5119afae943156b397e45f2fc14e1bbcf12c69f3c627b5b6",
+      "sha256": "cec7329a0cde222e5119afae943156b397e45f2fc14e1bbcf12c69f3c627b5b6"
+    },
+    {
+      "path": "zh-CN/git-check-attr.md",
+      "source": "pages.zh/common/git-check-attr.md",
+      "source_sha256": "aa398209a997a49bd5d3172b7ec11f00c7dab866989251fd8dd93248ef6550d7",
+      "sha256": "aa398209a997a49bd5d3172b7ec11f00c7dab866989251fd8dd93248ef6550d7"
+    },
+    {
+      "path": "zh-CN/git-check-ignore.md",
+      "source": "pages.zh/common/git-check-ignore.md",
+      "source_sha256": "d49f5268ff3ca79699b7977da09c804cfad400fc871c508a10c0d8a4e8a16a30",
+      "sha256": "d49f5268ff3ca79699b7977da09c804cfad400fc871c508a10c0d8a4e8a16a30"
+    },
+    {
+      "path": "zh-CN/git-check-mailmap.md",
+      "source": "pages.zh/common/git-check-mailmap.md",
+      "source_sha256": "f0ee6450cc765e3c581f6f1636694370e4f4b89a9e5a6363d56089847f4e5562",
+      "sha256": "f0ee6450cc765e3c581f6f1636694370e4f4b89a9e5a6363d56089847f4e5562"
+    },
+    {
+      "path": "zh-CN/git-check-ref-format.md",
+      "source": "pages.zh/common/git-check-ref-format.md",
+      "source_sha256": "8b538de021b3f04768909417756b4f918ff177fefb564d7604759c838662a01e",
+      "sha256": "8b538de021b3f04768909417756b4f918ff177fefb564d7604759c838662a01e"
+    },
+    {
+      "path": "zh-CN/git-checkout-index.md",
+      "source": "pages.zh/common/git-checkout-index.md",
+      "source_sha256": "278de4a142d49e40b9814c74e861ea1cb73af03758bead21d12e66017b4c633c",
+      "sha256": "278de4a142d49e40b9814c74e861ea1cb73af03758bead21d12e66017b4c633c"
+    },
+    {
+      "path": "zh-CN/git-checkout.md",
+      "source": "pages.zh/common/git-checkout.md",
+      "source_sha256": "b5a05531a6bb86c6ab1d72d4aa62657471a6f87e9894b576f0bcd46d4fa12de7",
+      "sha256": "b5a05531a6bb86c6ab1d72d4aa62657471a6f87e9894b576f0bcd46d4fa12de7"
+    },
+    {
+      "path": "zh-CN/git-cherry-pick.md",
+      "source": "pages.zh/common/git-cherry-pick.md",
+      "source_sha256": "58cfc694162d082a9ace2a70cc2b0791d64f20513d754ebcef9db5097f1dcba9",
+      "sha256": "58cfc694162d082a9ace2a70cc2b0791d64f20513d754ebcef9db5097f1dcba9"
+    },
+    {
+      "path": "zh-CN/git-cherry.md",
+      "source": "pages.zh/common/git-cherry.md",
+      "source_sha256": "d88036379f7e707542a3a9bf02ba1035665926339d4772b3116fb5991182ee52",
+      "sha256": "d88036379f7e707542a3a9bf02ba1035665926339d4772b3116fb5991182ee52"
+    },
+    {
+      "path": "zh-CN/git-clean.md",
+      "source": "pages.zh/common/git-clean.md",
+      "source_sha256": "0b7387f7472e775005f71d5b0d268c82383b1f4c2b90ff46593ed0c21974b4ff",
+      "sha256": "0b7387f7472e775005f71d5b0d268c82383b1f4c2b90ff46593ed0c21974b4ff"
+    },
+    {
+      "path": "zh-CN/git-clone.md",
+      "source": "pages.zh/common/git-clone.md",
+      "source_sha256": "e8a70df2a84ead2411243728e6e441025c09718c162c9254f459e33942160cd8",
+      "sha256": "e8a70df2a84ead2411243728e6e441025c09718c162c9254f459e33942160cd8"
+    },
+    {
+      "path": "zh-CN/git-column.md",
+      "source": "pages.zh/common/git-column.md",
+      "source_sha256": "b3da0efdb202719938f53a9d0800e8bb2cacb9cd1c56dfa0ee3f70efb005650e",
+      "sha256": "b3da0efdb202719938f53a9d0800e8bb2cacb9cd1c56dfa0ee3f70efb005650e"
+    },
+    {
+      "path": "zh-CN/git-commit-graph.md",
+      "source": "pages.zh/common/git-commit-graph.md",
+      "source_sha256": "63da45f5061f4c6a0748e2fe1367ed4c2af500ec1edf6b9e5d8eb935a3a4177d",
+      "sha256": "63da45f5061f4c6a0748e2fe1367ed4c2af500ec1edf6b9e5d8eb935a3a4177d"
+    },
+    {
+      "path": "zh-CN/git-commit-tree.md",
+      "source": "pages.zh/common/git-commit-tree.md",
+      "source_sha256": "c3f0f0541fa75ac6d143348e9ccf40f2313c0c7a02bd636f18de7dcbc4e03ff7",
+      "sha256": "c3f0f0541fa75ac6d143348e9ccf40f2313c0c7a02bd636f18de7dcbc4e03ff7"
+    },
+    {
+      "path": "zh-CN/git-commit.md",
+      "source": "pages.zh/common/git-commit.md",
+      "source_sha256": "4ef2200d9fab9b7bfa0edb5a0a41240c16016f7e052969c0535bf7b247aee96c",
+      "sha256": "4ef2200d9fab9b7bfa0edb5a0a41240c16016f7e052969c0535bf7b247aee96c"
+    },
+    {
+      "path": "zh-CN/git-config.md",
+      "source": "pages.zh/common/git-config.md",
+      "source_sha256": "074a3e2696469047edbe3a7080406c1a6903f0701081c3154338656061fbc776",
+      "sha256": "074a3e2696469047edbe3a7080406c1a6903f0701081c3154338656061fbc776"
+    },
+    {
+      "path": "zh-CN/git-continue.md",
+      "source": "pages.zh/common/git-continue.md",
+      "source_sha256": "184817885d7717bcfd4f1ccf656ed643a209556358881e6f7bc1737ced15b1fc",
+      "sha256": "184817885d7717bcfd4f1ccf656ed643a209556358881e6f7bc1737ced15b1fc"
+    },
+    {
+      "path": "zh-CN/git-count-objects.md",
+      "source": "pages.zh/common/git-count-objects.md",
+      "source_sha256": "1edc407d7ebf6a071046a6777cff5b704da449dc090254eaf9801d4591d30420",
+      "sha256": "1edc407d7ebf6a071046a6777cff5b704da449dc090254eaf9801d4591d30420"
+    },
+    {
+      "path": "zh-CN/git-credential-cache.md",
+      "source": "pages.zh/common/git-credential-cache.md",
+      "source_sha256": "6e7e1e89899455b2fa06692c2408576e42bf3d49fcdbbca014d8234f3f4505f5",
+      "sha256": "6e7e1e89899455b2fa06692c2408576e42bf3d49fcdbbca014d8234f3f4505f5"
+    },
+    {
+      "path": "zh-CN/git-credential-store.md",
+      "source": "pages.zh/common/git-credential-store.md",
+      "source_sha256": "6d011144211ca6d5714fc1a9a51421bb289eb4e02bcc92ffa873f427aef7fd9e",
+      "sha256": "6d011144211ca6d5714fc1a9a51421bb289eb4e02bcc92ffa873f427aef7fd9e"
+    },
+    {
+      "path": "zh-CN/git-credential.md",
+      "source": "pages.zh/common/git-credential.md",
+      "source_sha256": "716d0fc53f3c01d8dbd4318a15fa11e825be8eea840e00134c054cb1ecf68a1e",
+      "sha256": "716d0fc53f3c01d8dbd4318a15fa11e825be8eea840e00134c054cb1ecf68a1e"
+    },
+    {
+      "path": "zh-CN/git-describe.md",
+      "source": "pages.zh/common/git-describe.md",
+      "source_sha256": "b1376f90e3c36e71e36cd13089957cd08cf543edc9b30d207ada0baf03ea63e7",
+      "sha256": "b1376f90e3c36e71e36cd13089957cd08cf543edc9b30d207ada0baf03ea63e7"
+    },
+    {
+      "path": "zh-CN/git-diff.md",
+      "source": "pages.zh/common/git-diff.md",
+      "source_sha256": "f90f757777e7dd0f90751c6b4f3b9e021d1eef3eddd35b36404d9815fa2a5a74",
+      "sha256": "f90f757777e7dd0f90751c6b4f3b9e021d1eef3eddd35b36404d9815fa2a5a74"
+    },
+    {
+      "path": "zh-CN/git-fetch.md",
+      "source": "pages.zh/common/git-fetch.md",
+      "source_sha256": "3c8a0aa863c0b951bc84ab4e8bf89929eefe54776a43c21f94122c917d06241f",
+      "sha256": "3c8a0aa863c0b951bc84ab4e8bf89929eefe54776a43c21f94122c917d06241f"
+    },
+    {
+      "path": "zh-CN/git-for-each-ref.md",
+      "source": "pages.zh/common/git-for-each-ref.md",
+      "source_sha256": "1c7fb25c24017c59ecb19e20217cdc7fdd82cce961d8b515d0eaef96fa451e6c",
+      "sha256": "1c7fb25c24017c59ecb19e20217cdc7fdd82cce961d8b515d0eaef96fa451e6c"
+    },
+    {
+      "path": "zh-CN/git-help.md",
+      "source": "pages.zh/common/git-help.md",
+      "source_sha256": "3538c4f93efd9d1596edc9ef7a34c1474810e049f115e43b0e1712830f8904eb",
+      "sha256": "3538c4f93efd9d1596edc9ef7a34c1474810e049f115e43b0e1712830f8904eb"
+    },
+    {
+      "path": "zh-CN/git-init.md",
+      "source": "pages.zh/common/git-init.md",
+      "source_sha256": "28efa62d39ef4e104117591327ff683f962cc07a12c05232dd895a62e0246a7a",
+      "sha256": "28efa62d39ef4e104117591327ff683f962cc07a12c05232dd895a62e0246a7a"
+    },
+    {
+      "path": "zh-CN/git-log.md",
+      "source": "pages.zh/common/git-log.md",
+      "source_sha256": "19b8981fb3ee5e3399f3664346612f783abdcba75a44b41f49ea835cbd254802",
+      "sha256": "19b8981fb3ee5e3399f3664346612f783abdcba75a44b41f49ea835cbd254802"
+    },
+    {
+      "path": "zh-CN/git-ls-files.md",
+      "source": "pages.zh/common/git-ls-files.md",
+      "source_sha256": "0baf7a41910ac47c6ce816eba419806b2168c6b3213342401bc1542f143b2082",
+      "sha256": "0baf7a41910ac47c6ce816eba419806b2168c6b3213342401bc1542f143b2082"
+    },
+    {
+      "path": "zh-CN/git-ls-remote.md",
+      "source": "pages.zh/common/git-ls-remote.md",
+      "source_sha256": "8de58251f42d7af96f892ad9c0756d30a4f75d961879e0e51ba477824d601181",
+      "sha256": "8de58251f42d7af96f892ad9c0756d30a4f75d961879e0e51ba477824d601181"
+    },
+    {
+      "path": "zh-CN/git-merge-base.md",
+      "source": "pages.zh/common/git-merge-base.md",
+      "source_sha256": "281d660f37e14f46cb29fb7ac8a4d97d6a0664f0e855350ab3a5ba382d409ea6",
+      "sha256": "281d660f37e14f46cb29fb7ac8a4d97d6a0664f0e855350ab3a5ba382d409ea6"
+    },
+    {
+      "path": "zh-CN/git-merge.md",
+      "source": "pages.zh/common/git-merge.md",
+      "source_sha256": "02835aeecb861efdc9ef315b6093be273979f9ad2ac03408d25a0ac15b90f1f4",
+      "sha256": "02835aeecb861efdc9ef315b6093be273979f9ad2ac03408d25a0ac15b90f1f4"
+    },
+    {
+      "path": "zh-CN/git-mv.md",
+      "source": "pages.zh/common/git-mv.md",
+      "source_sha256": "914813226ed92b33eaf7da7b3fb38e5e4381902ff4fa4827a97caf5f4646bdd8",
+      "sha256": "914813226ed92b33eaf7da7b3fb38e5e4381902ff4fa4827a97caf5f4646bdd8"
+    },
+    {
+      "path": "zh-CN/git-pull.md",
+      "source": "pages.zh/common/git-pull.md",
+      "source_sha256": "1510984947f9ab9254d00e437ef067f8aeefd05b17965607df3a532e1ba38906",
+      "sha256": "1510984947f9ab9254d00e437ef067f8aeefd05b17965607df3a532e1ba38906"
+    },
+    {
+      "path": "zh-CN/git-push.md",
+      "source": "pages.zh/common/git-push.md",
+      "source_sha256": "1c5ec2ca90bdd89f4725b6490e9cf0c80d395e3ada48342d3b76c57b5dd47e58",
+      "sha256": "1c5ec2ca90bdd89f4725b6490e9cf0c80d395e3ada48342d3b76c57b5dd47e58"
+    },
+    {
+      "path": "zh-CN/git-rebase.md",
+      "source": "pages.zh/common/git-rebase.md",
+      "source_sha256": "f72824e79a76bcccf4214dbb152328d3bba10f453aa9019d1ef0e086c79ffebc",
+      "sha256": "f72824e79a76bcccf4214dbb152328d3bba10f453aa9019d1ef0e086c79ffebc"
+    },
+    {
+      "path": "zh-CN/git-remote.md",
+      "source": "pages.zh/common/git-remote.md",
+      "source_sha256": "abd2325a1452349c01bb726dd4c3cf2c33e8f867bf91ceab474b476063057bcb",
+      "sha256": "abd2325a1452349c01bb726dd4c3cf2c33e8f867bf91ceab474b476063057bcb"
+    },
+    {
+      "path": "zh-CN/git-reset.md",
+      "source": "pages.zh/common/git-reset.md",
+      "source_sha256": "bc9d726a725e0184ed0ea71410a8bb5393bf2f4960b6c56a7f342a8a88a44202",
+      "sha256": "bc9d726a725e0184ed0ea71410a8bb5393bf2f4960b6c56a7f342a8a88a44202"
+    },
+    {
+      "path": "zh-CN/git-restore.md",
+      "source": "pages.zh/common/git-restore.md",
+      "source_sha256": "19e5d2de912a7986951470a0e7a27b6da784f62858b453545d34a725d3789aa0",
+      "sha256": "19e5d2de912a7986951470a0e7a27b6da784f62858b453545d34a725d3789aa0"
+    },
+    {
+      "path": "zh-CN/git-rev-list.md",
+      "source": "pages.zh/common/git-rev-list.md",
+      "source_sha256": "9f4ab09fefed68e8a94222a5fcd52bf23fad108d0d6cfc80a25517fa38f481b2",
+      "sha256": "9f4ab09fefed68e8a94222a5fcd52bf23fad108d0d6cfc80a25517fa38f481b2"
+    },
+    {
+      "path": "zh-CN/git-rev-parse.md",
+      "source": "pages.zh/common/git-rev-parse.md",
+      "source_sha256": "b5f16b4d305451c76d504fb7d70535416fd72d91ea6de01894fc316faee97d13",
+      "sha256": "b5f16b4d305451c76d504fb7d70535416fd72d91ea6de01894fc316faee97d13"
+    },
+    {
+      "path": "zh-CN/git-rm.md",
+      "source": "pages.zh/common/git-rm.md",
+      "source_sha256": "717a982c0ce71c66d02d63bd777a6322bbd46c48bf1d2474e3063e1cff470e41",
+      "sha256": "717a982c0ce71c66d02d63bd777a6322bbd46c48bf1d2474e3063e1cff470e41"
+    },
+    {
+      "path": "zh-CN/git-show.md",
+      "source": "pages.zh/common/git-show.md",
+      "source_sha256": "e424e129eb307c1d480039f84c34c172d7d6bae1f66278eb2d23c718ab81df3a",
+      "sha256": "e424e129eb307c1d480039f84c34c172d7d6bae1f66278eb2d23c718ab81df3a"
+    },
+    {
+      "path": "zh-CN/git-sparse-checkout.md",
+      "source": "pages.zh/common/git-sparse-checkout.md",
+      "source_sha256": "708d806d70265977394004cb71a246432a9f1938f04668848eaa439d86fecc28",
+      "sha256": "708d806d70265977394004cb71a246432a9f1938f04668848eaa439d86fecc28"
+    },
+    {
+      "path": "zh-CN/git-stage.md",
+      "source": "pages.zh/common/git-stage.md",
+      "source_sha256": "5f16bd1e0590f1c3d1dd212487796c0d2fae0a70cb26abdcae6263faa329c58b",
+      "sha256": "5f16bd1e0590f1c3d1dd212487796c0d2fae0a70cb26abdcae6263faa329c58b"
+    },
+    {
+      "path": "zh-CN/git-stash.md",
+      "source": "pages.zh/common/git-stash.md",
+      "source_sha256": "91fb3dc9fb61be69fb18502bb697242295fda7fbb17813108b56c9409cd8a4f0",
+      "sha256": "91fb3dc9fb61be69fb18502bb697242295fda7fbb17813108b56c9409cd8a4f0"
+    },
+    {
+      "path": "zh-CN/git-status.md",
+      "source": "pages.zh/common/git-status.md",
+      "source_sha256": "341bc793cdebcc7dbbd832c31f61da454c28d4017a73d3102ff56de35eb30296",
+      "sha256": "341bc793cdebcc7dbbd832c31f61da454c28d4017a73d3102ff56de35eb30296"
+    },
+    {
+      "path": "zh-CN/git-switch.md",
+      "source": "pages.zh/common/git-switch.md",
+      "source_sha256": "8807188dd8af5d2fd67dffae9972226183d4e708b484be23adcae2ed0c1d8ebd",
+      "sha256": "8807188dd8af5d2fd67dffae9972226183d4e708b484be23adcae2ed0c1d8ebd"
+    },
+    {
+      "path": "zh-CN/git-tag.md",
+      "source": "pages.zh/common/git-tag.md",
+      "source_sha256": "253754e59f2f32f01710092ee850ec7537c3b4cdfb77bcfcb2a155533e214e46",
+      "sha256": "253754e59f2f32f01710092ee850ec7537c3b4cdfb77bcfcb2a155533e214e46"
+    },
+    {
+      "path": "zh-CN/git.md",
+      "source": "pages.zh/common/git.md",
+      "source_sha256": "e3ee873594173a1ac79343135f26512da43fd600871431aae2d3e7ea215dd64a",
+      "sha256": "e3ee873594173a1ac79343135f26512da43fd600871431aae2d3e7ea215dd64a"
+    },
+    {
+      "path": "ja/git-add.md",
+      "source": "pages.ja/common/git-add.md",
+      "source_sha256": "359fc22ec39f7b090b62caeac2174569f241cf58570c766f244aceac60527974",
+      "sha256": "359fc22ec39f7b090b62caeac2174569f241cf58570c766f244aceac60527974"
+    },
+    {
+      "path": "ja/git-am.md",
+      "source": "pages.ja/common/git-am.md",
+      "source_sha256": "84cb2c1fbe0c7ef13ce515559f653d670a6e29be7d284dbce1eaabd0eba7bad1",
+      "sha256": "84cb2c1fbe0c7ef13ce515559f653d670a6e29be7d284dbce1eaabd0eba7bad1"
+    },
+    {
+      "path": "ja/git-annotate.md",
+      "source": "pages.ja/common/git-annotate.md",
+      "source_sha256": "6ddc426b41490ee07b3572bd92ef34f6c2cb83055682f5b795c76572127b459b",
+      "sha256": "6ddc426b41490ee07b3572bd92ef34f6c2cb83055682f5b795c76572127b459b"
+    },
+    {
+      "path": "ja/git-apply.md",
+      "source": "pages.ja/common/git-apply.md",
+      "source_sha256": "d90e3dc8a48aa1f4be29031bb90fd298f2a70501b85aa370ff0bcc853bc92e12",
+      "sha256": "d90e3dc8a48aa1f4be29031bb90fd298f2a70501b85aa370ff0bcc853bc92e12"
+    },
+    {
+      "path": "ja/git-archive.md",
+      "source": "pages.ja/common/git-archive.md",
+      "source_sha256": "19830ce351602d0de0af8be1adfcb30d9e51a0de20c8b043695e6814f40acecd",
+      "sha256": "19830ce351602d0de0af8be1adfcb30d9e51a0de20c8b043695e6814f40acecd"
+    },
+    {
+      "path": "ja/git-bisect.md",
+      "source": "pages.ja/common/git-bisect.md",
+      "source_sha256": "1ee6d629963f771cdd3d05bbc82e36b82e9840b632e82559f231f67b55927101",
+      "sha256": "1ee6d629963f771cdd3d05bbc82e36b82e9840b632e82559f231f67b55927101"
+    },
+    {
+      "path": "ja/git-blame.md",
+      "source": "pages.ja/common/git-blame.md",
+      "source_sha256": "2df4377be81d4b77bfced7c6b0a1061384a4de21e43ddf9644f964d24101c7a6",
+      "sha256": "2df4377be81d4b77bfced7c6b0a1061384a4de21e43ddf9644f964d24101c7a6"
+    },
+    {
+      "path": "ja/git-bugreport.md",
+      "source": "pages.ja/common/git-bugreport.md",
+      "source_sha256": "2321d58441a9de68bdb63df01a613a11fb98ac9a26f865c2256bca4a15ae7efc",
+      "sha256": "2321d58441a9de68bdb63df01a613a11fb98ac9a26f865c2256bca4a15ae7efc"
+    },
+    {
+      "path": "ja/git-bundle.md",
+      "source": "pages.ja/common/git-bundle.md",
+      "source_sha256": "ed1934a05defa75322b32cc3e0560393bb8e050efe55c67e0d293074c7ccc54a",
+      "sha256": "ed1934a05defa75322b32cc3e0560393bb8e050efe55c67e0d293074c7ccc54a"
+    },
+    {
+      "path": "ja/git-cat-file.md",
+      "source": "pages.ja/common/git-cat-file.md",
+      "source_sha256": "49cba47c8a77ef54577684ef0eb2e806ff2b668105caae04cbe543cc10656ce2",
+      "sha256": "49cba47c8a77ef54577684ef0eb2e806ff2b668105caae04cbe543cc10656ce2"
+    },
+    {
+      "path": "ja/git-check-attr.md",
+      "source": "pages.ja/common/git-check-attr.md",
+      "source_sha256": "254fadb37c6076fe0327303aaaf7ec96e6831685435e0617e1754cad57be73b8",
+      "sha256": "254fadb37c6076fe0327303aaaf7ec96e6831685435e0617e1754cad57be73b8"
+    },
+    {
+      "path": "ja/git-check-ignore.md",
+      "source": "pages.ja/common/git-check-ignore.md",
+      "source_sha256": "adf4a1cdb71ecbaf6cf72ed97e7730e900f8cdfabdf7722442ac00c2355bf9fa",
+      "sha256": "adf4a1cdb71ecbaf6cf72ed97e7730e900f8cdfabdf7722442ac00c2355bf9fa"
+    },
+    {
+      "path": "ja/git-check-mailmap.md",
+      "source": "pages.ja/common/git-check-mailmap.md",
+      "source_sha256": "e23f1af4e1ef6b2742530ca1c8c898a1ff11fec24049a87de5b8f2f0503993be",
+      "sha256": "e23f1af4e1ef6b2742530ca1c8c898a1ff11fec24049a87de5b8f2f0503993be"
+    },
+    {
+      "path": "ja/git-check-ref-format.md",
+      "source": "pages.ja/common/git-check-ref-format.md",
+      "source_sha256": "2bf1499ac13132840724cf46aeee722ae2d8ed43433256f3d7d244b2d576feba",
+      "sha256": "2bf1499ac13132840724cf46aeee722ae2d8ed43433256f3d7d244b2d576feba"
+    },
+    {
+      "path": "ja/git-checkout-index.md",
+      "source": "pages.ja/common/git-checkout-index.md",
+      "source_sha256": "4be520d3a4727d2aecf49f57dd56de3d0684d4062f208eb8e1bfc7cc2450adea",
+      "sha256": "4be520d3a4727d2aecf49f57dd56de3d0684d4062f208eb8e1bfc7cc2450adea"
+    },
+    {
+      "path": "ja/git-checkout.md",
+      "source": "pages.ja/common/git-checkout.md",
+      "source_sha256": "017bdef565687e59e33e207c8c5380821e108376926da423e3853a52dd0512eb",
+      "sha256": "017bdef565687e59e33e207c8c5380821e108376926da423e3853a52dd0512eb"
+    },
+    {
+      "path": "ja/git-cherry-pick.md",
+      "source": "pages.ja/common/git-cherry-pick.md",
+      "source_sha256": "19b53ce2888b3dd4b08c68bce18b0e593903e3f31e0196da1ded911861b6b78b",
+      "sha256": "19b53ce2888b3dd4b08c68bce18b0e593903e3f31e0196da1ded911861b6b78b"
+    },
+    {
+      "path": "ja/git-cherry.md",
+      "source": "pages.ja/common/git-cherry.md",
+      "source_sha256": "a67c890098d19284ffe2bef3196ecc2e734c6ce54d2bf50a534d56e3a0be195b",
+      "sha256": "a67c890098d19284ffe2bef3196ecc2e734c6ce54d2bf50a534d56e3a0be195b"
+    },
+    {
+      "path": "ja/git-clean.md",
+      "source": "pages.ja/common/git-clean.md",
+      "source_sha256": "a7829ab18897b3bf06511e1030b2ffe8b69797b4a0e704a5e1ab33855257c11d",
+      "sha256": "a7829ab18897b3bf06511e1030b2ffe8b69797b4a0e704a5e1ab33855257c11d"
+    },
+    {
+      "path": "ja/git-clone.md",
+      "source": "pages.ja/common/git-clone.md",
+      "source_sha256": "f109b6c28f859a9619a4fc9dc86456e776c6215270a8ca123faff54fa1a4eda5",
+      "sha256": "f109b6c28f859a9619a4fc9dc86456e776c6215270a8ca123faff54fa1a4eda5"
+    },
+    {
+      "path": "ja/git-column.md",
+      "source": "pages.ja/common/git-column.md",
+      "source_sha256": "e07c8997a5f3a80fff995eb6a040b8e01b4fed128d75b5b150c337e0fb54e399",
+      "sha256": "e07c8997a5f3a80fff995eb6a040b8e01b4fed128d75b5b150c337e0fb54e399"
+    },
+    {
+      "path": "ja/git-commit-graph.md",
+      "source": "pages.ja/common/git-commit-graph.md",
+      "source_sha256": "45c5a57a505f2440f13b71220b50bc33bcc9dec449c1dcdea6ce2381eb98c24a",
+      "sha256": "45c5a57a505f2440f13b71220b50bc33bcc9dec449c1dcdea6ce2381eb98c24a"
+    },
+    {
+      "path": "ja/git-commit-tree.md",
+      "source": "pages.ja/common/git-commit-tree.md",
+      "source_sha256": "59e9bb0c8855c2c082c8595702f69fc6b0f43e84df05ef8bbfaefa143f75a7d8",
+      "sha256": "59e9bb0c8855c2c082c8595702f69fc6b0f43e84df05ef8bbfaefa143f75a7d8"
+    },
+    {
+      "path": "ja/git-commit.md",
+      "source": "pages.ja/common/git-commit.md",
+      "source_sha256": "2d83786a707ba1b7ba86bf23bf014ced47fea003f3c2449a0f5f0d12f0ae7437",
+      "sha256": "2d83786a707ba1b7ba86bf23bf014ced47fea003f3c2449a0f5f0d12f0ae7437"
+    },
+    {
+      "path": "ja/git-config.md",
+      "source": "pages.ja/common/git-config.md",
+      "source_sha256": "4d5664832880f815d1c3385f916338dc0e7f04a5cf838acf2acf3ed8f8c69a58",
+      "sha256": "4d5664832880f815d1c3385f916338dc0e7f04a5cf838acf2acf3ed8f8c69a58"
+    },
+    {
+      "path": "ja/git-continue.md",
+      "source": "pages.ja/common/git-continue.md",
+      "source_sha256": "9882a492d013acc264d4828574af149455e239a4370239ccd544c22b7c3ae6f1",
+      "sha256": "9882a492d013acc264d4828574af149455e239a4370239ccd544c22b7c3ae6f1"
+    },
+    {
+      "path": "ja/git-count-objects.md",
+      "source": "pages.ja/common/git-count-objects.md",
+      "source_sha256": "77ef00ec1c7f4321075f9f02cca76e7b55d1aa6504e0f17325f5fc5b21bb5afc",
+      "sha256": "77ef00ec1c7f4321075f9f02cca76e7b55d1aa6504e0f17325f5fc5b21bb5afc"
+    },
+    {
+      "path": "ja/git-credential-cache.md",
+      "source": "pages.ja/common/git-credential-cache.md",
+      "source_sha256": "3093a198defe4889906665d37fdfc27c37abc35db82b15b3943972029aceac01",
+      "sha256": "3093a198defe4889906665d37fdfc27c37abc35db82b15b3943972029aceac01"
+    },
+    {
+      "path": "ja/git-credential-store.md",
+      "source": "pages.ja/common/git-credential-store.md",
+      "source_sha256": "996f7ab73bd5e5f3c250b511fc57767895cf27c6427ee4fd2179e45a4f73b3a9",
+      "sha256": "996f7ab73bd5e5f3c250b511fc57767895cf27c6427ee4fd2179e45a4f73b3a9"
+    },
+    {
+      "path": "ja/git-credential.md",
+      "source": "pages.ja/common/git-credential.md",
+      "source_sha256": "f15fab927967305cd23178afac0214693c0e17ae7382f1f5e1ad3dfe4e83273b",
+      "sha256": "f15fab927967305cd23178afac0214693c0e17ae7382f1f5e1ad3dfe4e83273b"
+    },
+    {
+      "path": "ja/git-describe.md",
+      "source": "pages.ja/common/git-describe.md",
+      "source_sha256": "7336464ee1bba5f0560ad34a3ead59ba52a45f9663b94c139491e03f37b72c72",
+      "sha256": "7336464ee1bba5f0560ad34a3ead59ba52a45f9663b94c139491e03f37b72c72"
+    },
+    {
+      "path": "ja/git-diff.md",
+      "source": "pages.ja/common/git-diff.md",
+      "source_sha256": "20f771de86e3db2a2b006379b3e7288d397ae94b0fb996f72cb0cf678a11b65f",
+      "sha256": "20f771de86e3db2a2b006379b3e7288d397ae94b0fb996f72cb0cf678a11b65f"
+    },
+    {
+      "path": "ja/git-fetch.md",
+      "source": "pages.ja/common/git-fetch.md",
+      "source_sha256": "29af528f2c348bfef95dab5e9270b09042e743ccdbf1a90c5f2f01682941d249",
+      "sha256": "29af528f2c348bfef95dab5e9270b09042e743ccdbf1a90c5f2f01682941d249"
+    },
+    {
+      "path": "ja/git-for-each-ref.md",
+      "source": "pages.ja/common/git-for-each-ref.md",
+      "source_sha256": "f2510f143fd2a8a177fecf57e4c11b46b156ae301cbc984416825d22dd52bc62",
+      "sha256": "f2510f143fd2a8a177fecf57e4c11b46b156ae301cbc984416825d22dd52bc62"
+    },
+    {
+      "path": "ja/git-help.md",
+      "source": "pages.ja/common/git-help.md",
+      "source_sha256": "db2787ce9939b8cfdef581643ea700ae636822002055536a338110e89499b259",
+      "sha256": "db2787ce9939b8cfdef581643ea700ae636822002055536a338110e89499b259"
+    },
+    {
+      "path": "ja/git-init.md",
+      "source": "pages.ja/common/git-init.md",
+      "source_sha256": "f084448cfa9cc223b96eae6c08978318c9fe727226bcdab9b69957e99dcea322",
+      "sha256": "f084448cfa9cc223b96eae6c08978318c9fe727226bcdab9b69957e99dcea322"
+    },
+    {
+      "path": "ja/git-log.md",
+      "source": "pages.ja/common/git-log.md",
+      "source_sha256": "3080fcb561bea5656b95b3a0e9ce6f38cfe48a7b59718d935b268d2cc90df20a",
+      "sha256": "3080fcb561bea5656b95b3a0e9ce6f38cfe48a7b59718d935b268d2cc90df20a"
+    },
+    {
+      "path": "ja/git-ls-files.md",
+      "source": "pages.ja/common/git-ls-files.md",
+      "source_sha256": "7c381c5ea9fe92e19db743a9312d2154e367cba841db2f704eff9166f1e31b82",
+      "sha256": "7c381c5ea9fe92e19db743a9312d2154e367cba841db2f704eff9166f1e31b82"
+    },
+    {
+      "path": "ja/git-ls-remote.md",
+      "source": "pages.ja/common/git-ls-remote.md",
+      "source_sha256": "5dc7ee37730102b11404f658a72822b0fea216bdf9850f894974bab1d0946a7d",
+      "sha256": "5dc7ee37730102b11404f658a72822b0fea216bdf9850f894974bab1d0946a7d"
+    },
+    {
+      "path": "ja/git-merge-base.md",
+      "source": "pages.ja/common/git-merge-base.md",
+      "source_sha256": "d1e6f6b309d2ee392067fef3eb4e8b67ac95981433a8dce71fdcf33ae2465c99",
+      "sha256": "d1e6f6b309d2ee392067fef3eb4e8b67ac95981433a8dce71fdcf33ae2465c99"
+    },
+    {
+      "path": "ja/git-merge.md",
+      "source": "pages.ja/common/git-merge.md",
+      "source_sha256": "fa7191842aafd4d09c3dc7e310d90f031c73dce4a5f23a6b7d9df2ad6c19dca7",
+      "sha256": "fa7191842aafd4d09c3dc7e310d90f031c73dce4a5f23a6b7d9df2ad6c19dca7"
+    },
+    {
+      "path": "ja/git-mv.md",
+      "source": "pages.ja/common/git-mv.md",
+      "source_sha256": "a7e334ed24dfd137beff9f14acbef0ad368c7f0a3f0db1da92ab9e525add4a48",
+      "sha256": "a7e334ed24dfd137beff9f14acbef0ad368c7f0a3f0db1da92ab9e525add4a48"
+    },
+    {
+      "path": "ja/git-pull.md",
+      "source": "pages.ja/common/git-pull.md",
+      "source_sha256": "61b5ddbf3e794d8ae7c697a68b1072552f4f597e1a9378da2d4093dc698a1b96",
+      "sha256": "61b5ddbf3e794d8ae7c697a68b1072552f4f597e1a9378da2d4093dc698a1b96"
+    },
+    {
+      "path": "ja/git-push.md",
+      "source": "pages.ja/common/git-push.md",
+      "source_sha256": "ff5d314b8f311320df60295589035fd3db26d71f6aea02f4cdc5888b32d98e83",
+      "sha256": "ff5d314b8f311320df60295589035fd3db26d71f6aea02f4cdc5888b32d98e83"
+    },
+    {
+      "path": "ja/git-rebase.md",
+      "source": "pages.ja/common/git-rebase.md",
+      "source_sha256": "73fe5fe299a9f1873a27d19455cab694c8dd6ca432036b76a925b358f3c37375",
+      "sha256": "73fe5fe299a9f1873a27d19455cab694c8dd6ca432036b76a925b358f3c37375"
+    },
+    {
+      "path": "ja/git-remote.md",
+      "source": "pages.ja/common/git-remote.md",
+      "source_sha256": "7d720daadd9592a5373991dddaf209e7d4e1b8ca55f6a1dd6953ebe1cb607693",
+      "sha256": "7d720daadd9592a5373991dddaf209e7d4e1b8ca55f6a1dd6953ebe1cb607693"
+    },
+    {
+      "path": "ja/git-reset.md",
+      "source": "pages.ja/common/git-reset.md",
+      "source_sha256": "a6c03787d2f09180e08060aaa52572331a1ba6cf786aa76e24a0b30cff157f7c",
+      "sha256": "a6c03787d2f09180e08060aaa52572331a1ba6cf786aa76e24a0b30cff157f7c"
+    },
+    {
+      "path": "ja/git-restore.md",
+      "source": "pages.ja/common/git-restore.md",
+      "source_sha256": "d0ce390e812ad03ed2d1d3fa1b72a2c1efabbe188533308a1c61ac517511f595",
+      "sha256": "d0ce390e812ad03ed2d1d3fa1b72a2c1efabbe188533308a1c61ac517511f595"
+    },
+    {
+      "path": "ja/git-rev-list.md",
+      "source": "pages.ja/common/git-rev-list.md",
+      "source_sha256": "8a636b04ca3333933ad6f3633c84858ae82be7034e04a6f98873e6cdf3d81946",
+      "sha256": "8a636b04ca3333933ad6f3633c84858ae82be7034e04a6f98873e6cdf3d81946"
+    },
+    {
+      "path": "ja/git-rev-parse.md",
+      "source": "pages.ja/common/git-rev-parse.md",
+      "source_sha256": "a45ebda93f3e49b6bbaf3c368d54ceded1eea5268e72109cd3a59a8e13491f0f",
+      "sha256": "a45ebda93f3e49b6bbaf3c368d54ceded1eea5268e72109cd3a59a8e13491f0f"
+    },
+    {
+      "path": "ja/git-rm.md",
+      "source": "pages.ja/common/git-rm.md",
+      "source_sha256": "a17bd748af8de7e295722a91eb604b2161fca9e454db3cba0415413ad49db58a",
+      "sha256": "a17bd748af8de7e295722a91eb604b2161fca9e454db3cba0415413ad49db58a"
+    },
+    {
+      "path": "ja/git-show.md",
+      "source": "pages.ja/common/git-show.md",
+      "source_sha256": "7ae7c8321ebc736fa95378a7aab444714cb72e998c0d88b926b6ff71dfbe050e",
+      "sha256": "7ae7c8321ebc736fa95378a7aab444714cb72e998c0d88b926b6ff71dfbe050e"
+    },
+    {
+      "path": "ja/git-sparse-checkout.md",
+      "source": "pages.ja/common/git-sparse-checkout.md",
+      "source_sha256": "7660827ddb1e9b6f3a4a8d29bc9445fd678542252749d0f8bc231e7aa0a125b5",
+      "sha256": "7660827ddb1e9b6f3a4a8d29bc9445fd678542252749d0f8bc231e7aa0a125b5"
+    },
+    {
+      "path": "ja/git-stage.md",
+      "source": "pages.ja/common/git-stage.md",
+      "source_sha256": "ecab08a5b508626279a5bb89b12a778e2fb4f5c4722971dc327004815e8bfe55",
+      "sha256": "ecab08a5b508626279a5bb89b12a778e2fb4f5c4722971dc327004815e8bfe55"
+    },
+    {
+      "path": "ja/git-stash.md",
+      "source": "pages.ja/common/git-stash.md",
+      "source_sha256": "17b3974cc30f13694114282411c3a06a0a6a350926440ea3bef8b49fe1a43db7",
+      "sha256": "17b3974cc30f13694114282411c3a06a0a6a350926440ea3bef8b49fe1a43db7"
+    },
+    {
+      "path": "ja/git-status.md",
+      "source": "pages.ja/common/git-status.md",
+      "source_sha256": "9595619755423b85d21bb0e0f4a421c2c77aa8fdff817e1e1259362b02aa72bf",
+      "sha256": "9595619755423b85d21bb0e0f4a421c2c77aa8fdff817e1e1259362b02aa72bf"
+    },
+    {
+      "path": "ja/git-switch.md",
+      "source": "pages.ja/common/git-switch.md",
+      "source_sha256": "e3f7fd2d329400b1a79273573b7f5dc138185d515fef91de66ff051570a6fcc7",
+      "sha256": "e3f7fd2d329400b1a79273573b7f5dc138185d515fef91de66ff051570a6fcc7"
+    },
+    {
+      "path": "ja/git-tag.md",
+      "source": "pages.ja/common/git-tag.md",
+      "source_sha256": "9e1c9b7a4c7ae2d34d33ff2f613b800719805def6198a7c88fcc99467f205a16",
+      "sha256": "9e1c9b7a4c7ae2d34d33ff2f613b800719805def6198a7c88fcc99467f205a16"
+    },
+    {
+      "path": "ja/git.md",
+      "source": "pages.ja/common/git.md",
+      "source_sha256": "d289b75a5252b76a2acaba149ccec04f5d5da1b2766f6adaf0d0c8213c6fc65f",
+      "sha256": "d289b75a5252b76a2acaba149ccec04f5d5da1b2766f6adaf0d0c8213c6fc65f"
+    }
+  ]
+}
