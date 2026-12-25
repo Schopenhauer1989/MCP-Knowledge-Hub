@@ -230,6 +230,15 @@ def main(*, subscribers: tuple[Subscriber, ...] = ()) -> int:
         dest="action", required=True
     )
     candidate.add_parser("list")
+    export = candidate.add_parser(
+        "export",
+        allow_abbrev=False,
+        description="Preview personal JSONL. Repeat with --confirm TOKEN to create a private copy. Manage exported copies separately after withdrawal.",
+    )
+    export.add_argument("path", type=Path)
+    export.add_argument("--collection", required=True)
+    export.add_argument("--case-id", action="append")
+    export.add_argument("--confirm")
     withdraw = candidate.add_parser(
         "withdraw",
         description="Preview withdrawal. Use the original contribution's candidate ID, "
@@ -317,6 +326,14 @@ def main(*, subscribers: tuple[Subscriber, ...] = ()) -> int:
     inputs = batch.add_mutually_exclusive_group(required=True)
     inputs.add_argument("--dataset", type=Path)
     inputs.add_argument(
+        "--personal",
+        action="store_true",
+        help="Run retrieval only on the reviewed personal tuning set",
+    )
+    batch.add_argument(
+        "--case-id", action="append", help="Select a personal question (repeatable)"
+    )
+    inputs.add_argument(
         "--showcase",
         choices=("tuning", "acceptance"),
         help="Evaluate the matching real Demo set in this workspace",
@@ -349,6 +366,11 @@ def main(*, subscribers: tuple[Subscriber, ...] = ()) -> int:
         help="fail if cached files are missing or invalid",
     )
     args = parser.parse_args()
+    if args.command == "evaluate":
+        if args.personal and args.manifest:
+            batch.error("--personal cannot use a manifest")
+        if args.case_id and not args.personal:
+            batch.error("--case-id requires --personal")
     if args.command == "evaluate" and args.source_lang and not args.showcase:
         batch.error("--source-lang requires --showcase")
     if args.command in ("mcp", "start", "core-status"):
@@ -394,7 +416,7 @@ def main(*, subscribers: tuple[Subscriber, ...] = ()) -> int:
         if args.command in ("trace", "feedback", "candidate"):
             history = TraceHistory(config.workspace)
             try:
-                if args.action == "export":
+                if args.command == "trace" and args.action == "export":
                     print(
                         json.dumps(
                             {
@@ -437,6 +459,7 @@ def main(*, subscribers: tuple[Subscriber, ...] = ()) -> int:
             if args.command == "evaluate":
                 from ..application.catalog import Unavailable
                 from ..application.comparison import Report, compare
+                from ..application.personal import PersonalRun
                 from ..bootstrap.benchmark import benchmark
                 from ..bootstrap.showcase import Selection
                 from ..observability.redaction import identifier
@@ -452,6 +475,10 @@ def main(*, subscribers: tuple[Subscriber, ...] = ()) -> int:
                     return 2
                 try:
                     selection = None
+                    if args.personal:
+                        args.dataset = PersonalRun(
+                            tuple(args.case_id) if args.case_id else None
+                        )
                     if args.showcase:
                         if args.manifest or args.collection not in (None, "demo"):
                             batch.error(

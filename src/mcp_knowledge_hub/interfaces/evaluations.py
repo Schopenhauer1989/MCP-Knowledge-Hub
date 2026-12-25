@@ -1,10 +1,10 @@
-from pathlib import Path
-from tempfile import TemporaryDirectory
-
-from fastapi import HTTPException
+from fastapi import HTTPException, Response
 from pydantic import BaseModel, Field, PositiveInt
 
+from ..application.candidates import Candidates
 from ..application.comparison import Report, compare
+from ..application.feedback import FeedbackConflict
+from ..application.personal import ExportFile, ExportPreview, PersonalRun, export
 from ..bootstrap.benchmark import benchmark
 from ..contracts.dataset import DatasetIssue
 from ..contracts.execution import ContractError
@@ -13,12 +13,32 @@ from .jobs import Job, Jobs, Management, Submitted
 from .mcp import Input
 
 
-class EvaluationRequest(Input):
+class EvaluationOptions(Input):
     collection: str
-    dataset: str = Field(max_length=4 * 1024 * 1024)
-    manifest: str | None = None
     top_k: PositiveInt | None = None
     variant_id: str = Field(default="default", pattern="^[a-zA-Z0-9_-]{1,64}$")
+
+
+class EvaluationRequest(EvaluationOptions):
+    dataset: str = Field(max_length=4 * 1024 * 1024)
+    manifest: str | None = None
+
+
+class PersonalSelection(Input):
+    collection: str
+    case_ids: list[str] | None = Field(default=None, min_length=1)
+
+    @property
+    def selection(self):
+        return tuple(self.case_ids) if self.case_ids else None
+
+
+class PersonalEvaluation(EvaluationOptions, PersonalSelection):
+    pass
+
+
+class PersonalExport(PersonalSelection):
+    confirm: str | None = None
 
 
 class Change(BaseModel):
@@ -66,7 +86,12 @@ class Comparison(BaseModel):
     metrics: dict[str, MetricComparison]
 
 
-def run(jobs: Jobs, job: Job, request: EvaluationRequest):
+def run(
+    jobs: Jobs,
+    job: Job,
+    request: EvaluationRequest | PersonalEvaluation,
+    personal: PersonalRun | None,
+):
     registry, config = jobs.registry.with_context_limit(
         request.top_k or jobs.config.retrieval.context.top_k
     )
@@ -78,26 +103,27 @@ def run(jobs: Jobs, job: Job, request: EvaluationRequest):
         jobs.authorize(request.collection)
 
     progress(0)
-    with TemporaryDirectory() as directory:
-        path = Path(directory) / "dataset.jsonl"
-        path.write_text(request.dataset)
-        manifest = None
+    manifest = None
+    if isinstance(request, EvaluationRequest):
+        dataset = request.dataset.encode()
         if request.manifest:
-            manifest = Path(directory) / "manifest.json"
-            manifest.write_text(request.manifest)
-        report = benchmark(
-            registry,
-            config,
-            path,
-            manifest,
-            request.collection,
-            (),
-            request.variant_id,
-            False,
-            None,
-            opened=jobs.workspace,
-            progress=progress,
-        )
+            manifest = request.manifest.encode()
+    else:
+        assert personal is not None
+        dataset = personal
+    report = benchmark(
+        registry,
+        config,
+        dataset,
+        manifest,
+        request.collection,
+        (),
+        request.variant_id,
+        False,
+        None,
+        opened=jobs.workspace,
+        progress=progress,
+    )
     progress(job.evaluated)
     if isinstance(report, ContractError):
         job.error_code = report.code
@@ -109,13 +135,42 @@ def run(jobs: Jobs, job: Job, request: EvaluationRequest):
 
 
 def routes(app: Management):
-    @app.post("/api/v1/evaluations", status_code=202)
-    def evaluate(request: EvaluationRequest) -> Submitted:
+    def enqueue(request: EvaluationRequest | PersonalEvaluation):
         if request.top_k and request.top_k > app.jobs.config.retrieval.context.top_k:
             raise HTTPException(422, "INVALID_ARGUMENT")
+        personal = None
+        if isinstance(request, PersonalEvaluation):
+            personal = PersonalRun.prepare(
+                Candidates(app.jobs.workspace, app.jobs.authorized),
+                request.collection,
+                request.selection,
+            )
         return app.jobs.enqueue(
-            request.collection, lambda job: run(app.jobs, job, request)
+            request.collection, lambda job: run(app.jobs, job, request, personal)
         )
+
+    @app.post("/api/v1/evaluations", status_code=202)
+    def evaluate(request: EvaluationRequest) -> Submitted:
+        return enqueue(request)
+
+    @app.post("/api/v1/tuning-set/evaluate", status_code=202)
+    def evaluate_personal(request: PersonalEvaluation) -> Submitted:
+        return enqueue(request)
+
+    @app.post("/api/v1/tuning-set/export", response_model_exclude_none=True)
+    def export_personal(
+        request: PersonalExport, response: Response
+    ) -> ExportPreview | ExportFile:
+        response.headers["Cache-Control"] = "no-store"
+        try:
+            return export(
+                Candidates(app.jobs.workspace, app.jobs.authorized),
+                request.collection,
+                request.selection,
+                request.confirm,
+            )
+        except FeedbackConflict as exc:
+            raise HTTPException(409, str(exc)) from None
 
     @app.get("/api/v1/evaluations/{id}")
     def report(id: str) -> Report:

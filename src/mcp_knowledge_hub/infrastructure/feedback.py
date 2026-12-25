@@ -1,3 +1,4 @@
+import secrets
 import sqlite3
 from contextlib import contextmanager
 from pathlib import Path
@@ -56,6 +57,19 @@ class FeedbackStore:
                 job_id TEXT PRIMARY KEY, digest TEXT NOT NULL, report TEXT NOT NULL
             )
         """)
+
+    def export_key(self, *, create: bool = False) -> bytes | None:
+        self.db.execute(
+            "CREATE TABLE IF NOT EXISTS personal_export_key (key BLOB NOT NULL)"
+        )
+        row = self.db.execute("SELECT key FROM personal_export_key").fetchone()
+        if row:
+            return row[0]
+        if create:
+            key = secrets.token_bytes(32)
+            self.db.execute("INSERT INTO personal_export_key VALUES (?)", (key,))
+            return key
+        return None
 
     def deleted_candidates(self, collection: str):
         rows = self.db.execute(
