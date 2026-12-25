@@ -225,6 +225,9 @@ def test_document_and_chunk_targets_have_no_invented_ranges(cli, experiment):
     assert cases["better"]["documents"] == [hit["document_version_id"]]
     assert cases["same"]["chunks"] == hit["chunks"]
     assert cases["broken"]["failure"] == "recall"
+    assert cases["broken"]["checks"] == ["filters", "recall_limit", "index"]
+    assert cases["better"]["checks"] == ["context_budget", "merged_ranges"]
+    assert cases["same"]["checks"] == []
 
 
 def test_final_retry_and_exclusions_do_not_hide_missing_history(

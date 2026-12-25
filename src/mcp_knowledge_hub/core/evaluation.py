@@ -43,22 +43,24 @@ def target_coverage(target: Target, hits: tuple[RankedHit, ...]) -> float:
     return any(target == hit.document_version_id for hit in hits)
 
 
+def meets_threshold(value: float, threshold: float) -> bool:
+    return value > 0 and value >= threshold
+
+
 def scores(
     targets: tuple[Target, ...], hits: tuple[RankedHit, ...], threshold: float
 ) -> dict[str, float]:
     coverage = [target_coverage(target, hits) for target in targets]
 
-    def reached(value: float) -> bool:
-        return value > 0 and value >= threshold
-
-    count = sum(map(reached, coverage))
+    count = sum(meets_threshold(value, threshold) for value in coverage)
     reciprocal = 0.0
     if count:
         rank = bisect_left(
             range(len(hits) + 1),
             True,
             key=lambda end: any(
-                reached(target_coverage(target, hits[:end])) for target in targets
+                meets_threshold(target_coverage(target, hits[:end]), threshold)
+                for target in targets
             ),
         )
         reciprocal = 1 / rank
@@ -70,7 +72,7 @@ def scores(
         "recall": count / len(targets),
         "mrr": reciprocal,
     }
-    if isinstance(targets[0], Evidence):
+    if isinstance(targets[0], (Evidence, Read)):
         scores["evidence_coverage"] = fmean(coverage)
     return scores
 

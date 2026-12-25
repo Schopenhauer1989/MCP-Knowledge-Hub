@@ -6,7 +6,7 @@ from ..contracts.dataset import ChunkTarget, DatasetIssue, issue_statuses
 from ..contracts.evaluation import EvaluationStatus, StageResult
 from ..contracts.execution import Trace
 from ..contracts.storage import SnapshotMember
-from ..core.evaluation import target_coverage
+from ..core.evaluation import meets_threshold, target_coverage
 from ..observability.events import read_trace
 from ..observability.redaction import identifier
 from .comparison import (
@@ -18,8 +18,8 @@ from .comparison import (
     fingerprint,
     request_fingerprint,
 )
-from .dataset import Dataset
-from .diagnosis import Diagnosis, diagnose
+from .dataset import Case, Dataset
+from .diagnosis import CHECKS, Diagnosis, diagnose
 from .stage_results import retained_stages
 
 Failure = Literal["recall", "fusion", "rerank", "context", "insufficient"]
@@ -32,6 +32,7 @@ class CaseDiagnosis(Contract):
     exclusion: Exclusion | Literal["unscored"] | None
     full_hit: bool | None
     failure: Failure | None
+    checks: tuple[str, ...]
     target_status: Literal["recorded", "matched", "missing", "mismatch"]
     documents: tuple[str, ...]
     chunks: tuple[ChunkTarget, ...]
@@ -50,6 +51,30 @@ class RunDiagnosis(Contract):
     exclusions: dict[str, int]
     issues: tuple[DatasetIssue, ...]
     cases: dict[str, CaseDiagnosis]
+
+
+def _targets(
+    report: Report,
+    key: str,
+    row: CaseResult,
+    labels: dict[str, Case] | None,
+    versions: dict[str, str],
+):
+    if row.targets:
+        if row.target_fingerprint == row.target_identity(
+            report.run_id, report.snapshot_id, report.dataset_hash, key
+        ):
+            return row.targets, "recorded"
+        return None, "mismatch"
+    if labels is None:
+        return None, "missing"
+    case = labels.get(key)
+    if case and (
+        request_fingerprint(case) == row.request
+        and fingerprint(case.annotation.model_dump(mode="json")) == row.annotation
+    ):
+        return Targets.resolve(case.annotation, versions), "matched"
+    return None, "mismatch"
 
 
 def _full_hit(report: Report, key: str) -> bool | None:
@@ -73,8 +98,7 @@ def _failure(
     )
 
     def covered(target, hits):
-        value = target_coverage(target, hits)
-        return value > 0 and value >= report.evidence_threshold
+        return meets_threshold(target_coverage(target, hits), report.evidence_threshold)
 
     missing = [
         target
@@ -145,35 +169,19 @@ def diagnose_run(
     dataset: Dataset | None = None,
 ):
     versions = {m.chunk_set.document_version_id: m.document.id for m in members}
-    labels = (
-        {identifier(c.id): c for c in dataset.cases}
-        if dataset and dataset.dataset_hash == report.dataset_hash
-        else {}
-    )
+    labels = None
+    if dataset:
+        labels = (
+            {identifier(c.id): c for c in dataset.cases}
+            if dataset.dataset_hash == report.dataset_hash
+            else {}
+        )
     counts = Counter()
     exclusions = Counter(issue_statuses(report.issues).values())
     cases = {}
     n_valid = 0
     for key, row in report.cases.items():
-        targets = row.targets
-        status = "recorded" if targets else "missing"
-        if targets and row.target_fingerprint != row.target_identity(
-            report.run_id, report.snapshot_id, report.dataset_hash, key
-        ):
-            targets = None
-            status = "mismatch"
-        elif targets is None and dataset is not None:
-            case = labels.get(key)
-            if (
-                case
-                and request_fingerprint(case) == row.request
-                and fingerprint(case.annotation.model_dump(mode="json"))
-                == row.annotation
-            ):
-                targets = Targets.resolve(case.annotation, versions)
-                status = "matched"
-            else:
-                status = "mismatch"
+        targets, status = _targets(report, key, row, labels, versions)
         exclusion = report.quality_exclusions.get(key)
         full_hit = None if exclusion else _full_hit(report, key)
         failure = None
@@ -186,7 +194,10 @@ def diagnose_run(
             if not full_hit:
                 failure = (
                     _failure(report, stages, targets)
-                    if targets and trace and trace.status != "mismatch"
+                    if targets
+                    and trace
+                    and trace.status not in ("mismatch", "agent")
+                    and row.agent_coverage is None
                     else "insufficient"
                 )
                 counts[failure] += 1
@@ -208,6 +219,7 @@ def diagnose_run(
             exclusion=exclusion,
             full_hit=full_hit,
             failure=failure,
+            checks=CHECKS.get(failure, ()) if failure else (),
             documents=targets.documents if targets else (),
             chunks=targets.chunks if targets else (),
             target_status=status,

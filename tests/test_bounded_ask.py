@@ -479,6 +479,17 @@ def test_evaluate_uses_visible_union_for_agent_coverage(tmp_path, chat):
             == expected
         )
 
+    (tmp_path / "report.json").write_text(json.dumps(report))
+    summary = json.loads(
+        subprocess.check_output(
+            ["knowledge-hub", "diagnose", "report.json"], cwd=tmp_path
+        )
+    )
+    assert summary["n_valid"] == 2 and summary["counts"] == {"insufficient": 2}
+    [segment] = summary["cases"]["gain"]["diagnosis"]["segments"]
+    assert segment["stages"]["context"]["coverage"] == 7 / 8
+    assert len(calls) == 6
+
 
 def test_basic_without_agent(tmp_path, chat, monkeypatch):
 

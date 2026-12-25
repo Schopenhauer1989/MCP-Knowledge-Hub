@@ -12,7 +12,14 @@ from ..contracts.execution import (
     Trace,
     TraceEvent,
 )
-from ..core.evaluation import evidence_coverage
+from ..core.evaluation import evidence_coverage, meets_threshold
+
+CHECKS = {
+    "recall": ("filters", "recall_limit", "index"),
+    "fusion": ("route_contributions", "fusion_limit"),
+    "rerank": ("rerank_order",),
+    "context": ("context_budget", "merged_ranges"),
+}
 
 
 class CandidatePosition(Contract):
@@ -120,7 +127,13 @@ def inspect_stage(
     refs: Mapping[str, EvidenceReference],
     target: Read,
     threshold: float,
+    retained: StageResult | None = None,
 ):
+    if retained is not None and stage.status in ("missing_record", "not_executed"):
+        coverage, first = _coverage(
+            target, retained.hits, range(1, len(retained.hits) + 1), threshold
+        )
+        return StageDiagnosis(status="report_only", coverage=coverage, first_rank=first)
     if stage.status != "success":
         return stage.model_copy(update={"candidates": ()})
     candidates = []
@@ -139,19 +152,19 @@ def inspect_stage(
             visible.extend(after)
             ranks.append(hit.rank)
         if name == "fusion" and not hit.retained:
-            checks = ("route_contributions", "fusion_limit")
+            checks = CHECKS["fusion"]
         if (
             hit.original_rank
             and hit.rank
             and (hit.original_rank < hit.rank or not hit.retained)
         ):
-            checks = ("rerank_order",)
+            checks = CHECKS["rerank"]
         if name == "context" and hit.reason and kept < prior:
-            checks = ("context_budget", "merged_ranges")
+            checks = CHECKS["context"]
 
     coverage, first = _coverage(target, visible, ranks, threshold)
     if name in ("dense", "bm25") and not coverage:
-        checks = ("filters", "recall_limit", "index")
+        checks = CHECKS["recall"]
     return StageDiagnosis(
         status=stage.status,
         top_k=stage.top_k,
@@ -166,23 +179,14 @@ def inspect_stage(
 def _coverage(target, visible, ranks, threshold):
     def reached(end: int):
         value = evidence_coverage(target, visible[:end])
-        return value > 0 and value >= threshold
+        return meets_threshold(value, threshold)
 
     coverage = evidence_coverage(target, visible)
     first = None
-    if coverage > 0 and coverage >= threshold:
+    if meets_threshold(coverage, threshold):
         index = bisect_left(range(len(visible) + 1), True, key=reached)
         first = ranks[index - 1]
     return coverage, first
-
-
-def _segment_stage(name, stage, refs, target, threshold, retained: StageResult | None):
-    if retained is not None and stage.status in ("missing_record", "not_executed"):
-        coverage, first = _coverage(
-            target, retained.hits, range(1, len(retained.hits) + 1), threshold
-        )
-        return StageDiagnosis(status="report_only", coverage=coverage, first_rank=first)
-    return inspect_stage(name, stage, refs, target, threshold)
 
 
 def diagnose(
@@ -209,7 +213,7 @@ def diagnose(
         SegmentDiagnosis(
             target=target,
             stages={
-                name: _segment_stage(
+                name: inspect_stage(
                     name, stage, refs, target, threshold, (retained or {}).get(name)
                 )
                 for name, stage in stages.items()

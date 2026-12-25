@@ -760,6 +760,7 @@ export interface components {
         };
         CaseDiagnosis: {
             attempts: components["schemas"]["Attempt"][];
+            checks: string[];
             chunks: components["schemas"]["ChunkTarget"][];
             diagnosis: components["schemas"]["Diagnosis"] | null;
             documents: string[];
