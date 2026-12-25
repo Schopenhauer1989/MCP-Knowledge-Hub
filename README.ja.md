@@ -289,6 +289,7 @@ knowledge-hub diagnose personal.json --case-id ID
 
 - フィードバックは削除するまでローカルに残ります。トレースの期限が切れると確認できる内容が限られます。根拠の版が変わると承認済みの設問が使えなくなることがあります。回答なしの設問は対象範囲の資料が変わったら再審査します。
 - `knowledge-hub candidate export tuning.jsonl --collection demo --case-id ID` で、質問、絞り込み条件、根拠の位置を含むコピーの内容を確認します。保存する場合は、そのプレビューの確認値を使って `--confirm TOKEN` を付けて再実行します。シェルの履歴、レポート、ダウンロードしたファイルは保護し、コピーは自分で削除してください。
+- 元のワークスペースで `knowledge-hub evaluate --dataset tuning.jsonl --collection demo` を実行して再評価します。読み込み時に各行の署名を検証するため、元のフィードバックデータベースが必要です。コレクションと根拠も再確認します。
 - 設問に使ったフィードバックを削除するには、審査画面で「提供元の許可を取り消す」を選びます。提供元が 1 つのこの例では `knowledge-hub candidate withdraw ID ID` でも操作できます。影響を確認してから「取り消しを確定」を押すか、今回の `--confirm TOKEN` を付けて再実行します。この設問は削除されます。統合した設問は再審査になる場合があります。元の記録は別途「フィードバックを削除」または `knowledge-hub feedback delete MARK` で削除します。
 
 ### モデルによる質問の生成（任意）

@@ -289,6 +289,7 @@ knowledge-hub diagnose personal.json --case-id ID
 
 - 反馈留在本地直到删除，Trace 过期后复盘受限。证据变版可能使已通过的题目失效。检索范围内的资料发生变化后需重审无答案题。
 - 用 `knowledge-hub candidate export tuning.jsonl --collection demo --case-id ID` 预览包含问句、筛选条件和证据位置的个人副本。决定保存时，在原命令后加 `--confirm TOKEN`，使用本次预览的确认值。请保护终端历史、报告和下载文件，自行删除副本。
+- 回到原工作区，运行 `knowledge-hub evaluate --dataset tuning.jsonl --collection demo` 重新评估。加载时需要原反馈数据库来逐行验签，并会重新核对集合和证据。
 - 删除已转题的反馈前，先在审核页点「撤回来源授权」，或对本例的单来源题运行 `knowledge-hub candidate withdraw ID ID`。查看影响后再点「确认撤回」，或在原命令后加本次的 `--confirm TOKEN`。本例将删除该题，合并题可能重新待审。原标记需另点「删除反馈」或运行 `knowledge-hub feedback delete MARK`。
 
 ### 可选的模型出题

@@ -289,6 +289,7 @@ Expect one incomplete positive case. The summary counts each once at the earlies
 
 - Feedback stays local until deleted. Trace expiry limits replay. Approved questions can become unusable when evidence changes. Recheck no-answer cases when the searched scope changes.
 - `knowledge-hub candidate export tuning.jsonl --collection demo --case-id ID` previews a private copy including the question, filters and evidence locations. To create it, repeat with `--confirm TOKEN` from that preview. Protect shell history, reports and downloads. Remove copies yourself.
+- Run `knowledge-hub evaluate --dataset tuning.jsonl --collection demo` in the original workspace. Reloading requires its original feedback database to verify the signed rows. The collection and evidence are checked again.
 - Before deleting a linked mark, choose **Withdraw source** in review or run `knowledge-hub candidate withdraw ID ID` for this single source. Check the impact before **Confirm withdrawal** or repeating with its own `--confirm TOKEN`. This deletes the question. A merged question may return to review. Separately use **Delete feedback** or `knowledge-hub feedback delete MARK`.
 
 ### Optional model-generated questions
