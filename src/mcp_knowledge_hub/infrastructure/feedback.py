@@ -1,3 +1,4 @@
+import secrets
 import sqlite3
 from contextlib import contextmanager
 from pathlib import Path
@@ -65,8 +66,6 @@ class FeedbackStore:
         if row:
             return row[0]
         if create:
-            import secrets
-
             key = secrets.token_bytes(32)
             self.db.execute("INSERT INTO personal_export_key VALUES (?)", (key,))
             return key

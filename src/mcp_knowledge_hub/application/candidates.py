@@ -194,8 +194,6 @@ class Candidates:
                 excluded.append(
                     TuningExclusion(candidate_id=item.candidate_id, reason=reason)
                 )
-            if not self.authorized(collection):
-                raise PermissionError
             excluded.extend(
                 TuningExclusion(candidate_id=key, reason="source_deleted")
                 for key in store.deleted_candidates(collection)

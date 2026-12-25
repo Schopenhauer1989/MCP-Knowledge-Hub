@@ -1,6 +1,6 @@
 import hmac
 from collections import Counter
-from collections.abc import Callable
+from collections.abc import Callable, Iterable
 from dataclasses import dataclass
 from typing import Literal
 
@@ -13,7 +13,7 @@ from ..contracts.storage import JobError, Snapshot
 from ..infrastructure.workspace import Workspace
 from .candidates import Candidates, review_scope
 from .comparison import fingerprint
-from .dataset import Case, Dataset
+from .dataset import Case, Dataset, InputRows
 from .feedback import FeedbackConflict
 
 
@@ -41,12 +41,14 @@ class PersonalQuestion(Contract):
         )
 
 
+def dataset_hash(questions: Iterable[PersonalQuestion]):
+    fields = set(PersonalQuestion.model_fields)
+    return fingerprint([q.model_dump(mode="json", include=fields) for q in questions])
+
+
 class PersonalSet(Contract):
     questions: tuple[PersonalQuestion, ...]
     issues: tuple[DatasetIssue, ...]
-
-    def digest(self):
-        return fingerprint([q.model_dump(mode="json") for q in self.questions])
 
     def version(self, snapshot: Snapshot | None):
         generation = snapshot.build.generation if snapshot else None
@@ -54,7 +56,7 @@ class PersonalSet(Contract):
 
     def dataset(self):
         return Dataset(
-            self.digest(),
+            dataset_hash(self.questions),
             tuple(q.case() for q in self.questions),
             self.issues,
             {},
@@ -86,11 +88,12 @@ def select(tuning: TuningSet, ids: tuple[str, ...] | None):
             )
         else:
             reason = excluded.get(key, "missing_case")
-            status = (
-                "pending"
-                if reason in {"pending", "needs_info", "rejected"}
-                else "stale"
-            )
+            if reason in {"pending", "needs_info"}:
+                status = "pending"
+            elif reason in {"rejected", "missing_case"}:
+                status = "invalid"
+            else:
+                status = "stale"
             issues.append(DatasetIssue(line, key, reason, status))
     return PersonalSet(questions=tuple(questions), issues=tuple(issues))
 
@@ -147,14 +150,9 @@ def export(
 ):
     with candidates.tuning_view(collection) as (store, tuning, _):
         selected = select(tuning, ids)
-        digest = selected.digest()
+        digest = dataset_hash(selected.questions)
         confirmation = fingerprint(
-            [
-                destination,
-                collection,
-                digest,
-                selected.model_dump(mode="json")["issues"],
-            ]
+            [destination, collection, selected.model_dump(mode="json")]
         )
         if confirm is None:
             return ExportPreview(
@@ -184,9 +182,7 @@ def export(
         return ExportFile(dataset_hash=digest, dataset="\n".join(lines) + "\n")
 
 
-def reload_personal(
-    workspace: Workspace, snapshot: Snapshot, rows: dict[int, dict[str, object] | None]
-):
+def reload_personal(workspace: Workspace, snapshot: Snapshot, rows: InputRows):
     with workspace.feedback() as store:
         key = store.export_key()
     counts = Counter(
@@ -222,10 +218,6 @@ def reload_personal(
             cases.append(item.case())
             continue
         issues.append(DatasetIssue(number, case_id, reason, "stale"))
-    digest = fingerprint(
-        [
-            item.model_dump(mode="json", include=set(PersonalQuestion.model_fields))
-            for item in questions
-        ]
+    return Dataset(
+        dataset_hash(questions), tuple(cases), tuple(issues), {}, personal=True
     )
-    return Dataset(digest, tuple(cases), tuple(issues), {}, personal=True)

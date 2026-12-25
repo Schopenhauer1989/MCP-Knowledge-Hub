@@ -108,17 +108,20 @@ class CandidateDetail(Contract):
     originals: tuple[str, ...] = ()
 
 
+TuningReason = Literal[
+    "collection_changed",
+    "evidence_changed",
+    "scope_changed",
+    "source_deleted",
+    "pending",
+    "needs_info",
+    "rejected",
+]
+
+
 class TuningExclusion(Contract):
     candidate_id: str
-    reason: Literal[
-        "collection_changed",
-        "evidence_changed",
-        "scope_changed",
-        "source_deleted",
-        "pending",
-        "needs_info",
-        "rejected",
-    ]
+    reason: TuningReason
 
 
 class TuningSet(Contract):

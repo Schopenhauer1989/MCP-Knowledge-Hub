@@ -4,11 +4,12 @@ from dataclasses import dataclass
 from hashlib import sha256
 from pathlib import Path
 from types import MappingProxyType
-from typing import Literal, Protocol
+from typing import Literal, Protocol, get_args
 
 from pydantic import StrictBool, TypeAdapter, ValidationError
 
 from ..contracts.base import Contract, decode_json
+from ..contracts.candidates import TuningReason
 from ..contracts.dataset import (
     Annotation,
     CandidateLabel,
@@ -128,13 +129,7 @@ def safe_issue_reason(reason: str) -> str:
         "unreviewed_equivalent",
         "ambiguous_equivalent",
         "needs_review",
-        "scope_changed",
-        "evidence_changed",
-        "collection_changed",
-        "source_deleted",
-        "pending",
-        "needs_info",
-        "rejected",
+        *get_args(TuningReason),
         "missing_target",
         "unexpected_target",
         "duplicate_candidate_label",
@@ -183,6 +178,8 @@ def read_row(line: bytes) -> dict[str, object] | None:
 class _Stale(ValueError):
     pass
 
+
+type InputRows = dict[int, dict[str, object] | None]
 
 type Versions = Mapping[str, DocumentVersion] | Iterator[tuple[str, DocumentVersion]]
 
@@ -277,7 +274,7 @@ def load_dataset(
     *,
     versions: Versions,
     manifest: Path | bytes | None = None,
-    personal: Callable[[dict[int, dict[str, object] | None]], Dataset] | None = None,
+    personal: Callable[[InputRows], Dataset] | None = None,
     chunk_sets: Iterable[ChunkSet] = (),
 ) -> Dataset:
     raw = path.read_bytes() if isinstance(path, Path) else path
@@ -299,7 +296,7 @@ def load_dataset(
 
 def resolve_rows(
     dataset_hash: str,
-    rows: dict[int, dict[str, object] | None],
+    rows: InputRows,
     versions: Versions,
     fingerprints: Manifest,
     chunk_sets: Iterable[ChunkSet] = (),

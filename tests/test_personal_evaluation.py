@@ -1,5 +1,5 @@
 from tests.test_bounded_ask import chat as chat
-from tests.test_candidate_review import candidate
+from tests.test_candidate_review import candidate, submit
 from tests.test_evaluate_cli import HIT
 from tests.test_local_api import listening
 from tests.test_search_snapshot import cli
@@ -19,11 +19,13 @@ def test_personal_cases_use_only_retrieval_and_explain_exclusions(tmp_path, chat
             api, candidate(api, "no_answer", filters={"source_key": "guide.txt"})
         )["candidate_id"]
         pending = candidate(api)["candidate_id"]
+        rejected = submit(api, candidate(api), "reject").json()["candidate_id"]
     generation = publish(tmp_path, added="new")
     report = cli(tmp_path, *PERSONAL)
-    assert report["total"] == 4 and report["snapshot_id"] == generation
+    assert report["total"] == 5 and report["snapshot_id"] == generation
     assert {i["case_id"]: (i["reason"], i["status"]) for i in report["issues"]} == {
         pending: ("pending", "pending"),
+        rejected: ("rejected", "invalid"),
         stale: ("scope_changed", "stale"),
     }
     assert set(report["cases"]) == {positive, negative}
@@ -39,7 +41,6 @@ def test_personal_cases_use_only_retrieval_and_explain_exclusions(tmp_path, chat
 def test_personal_job_freezes_selection_on_a_single_snapshot(tmp_path, monkeypatch):
     from threading import Event
 
-    from tests.test_candidate_review import submit
     from tests.test_local_api import completed, embedding_service
 
     entered, release = Event(), Event()
