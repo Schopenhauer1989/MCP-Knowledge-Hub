@@ -124,6 +124,10 @@ def run_workspace_command(args: argparse.Namespace, config: Config) -> int:
                 workspace.manifest, config.retrieval.allowed_collections, Event()
             )
             if args.command == "candidate":
+                if args.action == "generate":
+                    from . import questions
+
+                    return questions.command(args, config, workspace)
                 return candidates.command(args, Candidates(workspace, authorized))
             if args.command == "feedback":
                 service = LocalFeedback(
@@ -226,6 +230,13 @@ def main(*, subscribers: tuple[Subscriber, ...] = ()) -> int:
         dest="action", required=True
     )
     candidate.add_parser("list")
+    generate = candidate.add_parser(
+        "generate",
+        allow_abbrev=False,
+        description="Read JSON on stdin with collection, selections [{document_id, document_version_id, optional span {start,end}}], language (en, zh-CN, ja), kind (keyword, paraphrase, distinguish, multi_evidence) and optional count. Preview before confirming. Ctrl+C stops generation.",
+    )
+    generate.add_argument("--confirm", metavar="PREVIEW_TOKEN")
+    generate.add_argument("--allow-remote", action="store_true")
     consent = candidate.add_parser(
         "from-feedback",
         allow_abbrev=False,

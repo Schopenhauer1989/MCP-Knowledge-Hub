@@ -2,6 +2,7 @@ import sqlite3
 
 from ..contracts.candidates import ReviewCandidate
 from ..contracts.feedback import Feedback
+from ..contracts.questions import QuestionReport
 
 
 class FeedbackStore:
@@ -16,6 +17,12 @@ class FeedbackStore:
         db.execute("""
             CREATE TABLE IF NOT EXISTS candidates (
                 candidate_id TEXT PRIMARY KEY, data TEXT NOT NULL
+            )
+        """)
+
+        self.db.execute("""
+            CREATE TABLE IF NOT EXISTS question_jobs (
+                job_id TEXT PRIMARY KEY, digest TEXT NOT NULL, report TEXT NOT NULL
             )
         """)
 
@@ -59,4 +66,22 @@ class FeedbackStore:
         self.db.execute(
             "INSERT INTO candidates VALUES (?, ?)",
             (candidate.candidate_id, candidate.model_dump_json(exclude_none=True)),
+        )
+
+    def create_generation(self, digest: str, report: QuestionReport):
+        self.db.execute(
+            "INSERT INTO question_jobs VALUES (?, ?, ?)",
+            (report.job_id, digest, report.model_dump_json()),
+        )
+
+    def generation(self, job_id: str):
+        row = self.db.execute(
+            "SELECT digest, report FROM question_jobs WHERE job_id=?", (job_id,)
+        ).fetchone()
+        return (row[0], QuestionReport.model_validate_json(row[1])) if row else None
+
+    def update_generation(self, report: QuestionReport):
+        self.db.execute(
+            "UPDATE question_jobs SET report=? WHERE job_id=?",
+            (report.model_dump_json(), report.job_id),
         )

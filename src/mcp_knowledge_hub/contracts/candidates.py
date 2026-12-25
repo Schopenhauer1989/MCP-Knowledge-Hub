@@ -30,6 +30,7 @@ class ModelSource(Contract):
     job_id: str = Field(pattern=r"\S")
     batch: PositiveInt
     model_id: str = Field(pattern=r"\S")
+    document_ids: tuple[str, ...] = ()
 
 
 Source = Annotated[FeedbackSource | ModelSource, Field(discriminator="kind")]
