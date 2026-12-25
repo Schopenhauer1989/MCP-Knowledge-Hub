@@ -124,6 +124,10 @@ def run_workspace_command(args: argparse.Namespace, config: Config) -> int:
                 workspace.manifest, config.retrieval.allowed_collections, Event()
             )
             if args.command == "candidate":
+                if args.action == "generate":
+                    from . import questions
+
+                    return questions.command(args, config, workspace)
                 return candidates.command(args, Candidates(workspace, authorized))
             if args.command == "feedback":
                 service = LocalFeedback(
@@ -226,6 +230,36 @@ def main(*, subscribers: tuple[Subscriber, ...] = ()) -> int:
         dest="action", required=True
     )
     candidate.add_parser("list")
+    withdraw = candidate.add_parser(
+        "withdraw",
+        description="Preview withdrawal. Use the original contribution's candidate ID, "
+        "or repeat the candidate ID for a single source. Cancel by omitting --confirm. "
+        "Delete exported copies separately.",
+    )
+    withdraw.add_argument("candidate_id")
+    withdraw.add_argument("contribution_id")
+    withdraw.add_argument("--confirm")
+    candidate.add_parser("tuning-set").add_argument("--collection", required=True)
+    generate = candidate.add_parser(
+        "generate",
+        allow_abbrev=False,
+        description="Read JSON on stdin with collection, selections [{document_id, document_version_id, optional span {start,end}}], language (en, zh-CN, ja), kind (keyword, paraphrase, distinguish, multi_evidence) and optional count. Preview before confirming. Ctrl+C stops generation.",
+    )
+    generate.add_argument("--confirm", metavar="PREVIEW_TOKEN")
+    generate.add_argument("--allow-remote", action="store_true")
+    candidate.add_parser("show").add_argument("candidate_id")
+    review = candidate.add_parser(
+        "review",
+        help="Read a versioned review decision as JSON from stdin",
+        description=(
+            "Use candidate show to inspect the current revision. Read JSON from stdin, "
+            'e.g. {"revision":1,"action":"request_info"}. Actions include reject, '
+            "request_info, edit (query, filters, answerable, ranges), merge (other_id, "
+            "other_revision), and approve (originals in range order or no_answer set "
+            "to the scope you verified)."
+        ),
+    )
+    review.add_argument("candidate_id")
     consent = candidate.add_parser(
         "from-feedback",
         allow_abbrev=False,

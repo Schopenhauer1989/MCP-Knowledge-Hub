@@ -27,6 +27,7 @@ from ..contracts.storage import (
     SnapshotMember,
 )
 from ..core.bm25 import Tokenizer
+from .feedback import attached_feedback
 from .sparse import SparseIndexes
 from .vectors import VectorStore, Writer
 
@@ -84,9 +85,11 @@ class Manifest:
         root: Path | None,
         *,
         inspect_only: bool = False,
+        feedback_path: Path | None = None,
     ):
         self.sparse = SparseIndexes(root, writer, self._is_draft)
         self._db = db
+        self._feedback_path = feedback_path
         self.interrupted = Event()
         self._running: dict[str, Event] = {}
         self._writer = writer
@@ -695,7 +698,13 @@ class Manifest:
         rebuilt: tuple[SnapshotMember, ...] = (),
     ) -> None:
         build = index.build
-        with self._writer.access(), self._db:
+        with (
+            self._writer.access(),
+            attached_feedback(
+                self._db, self._feedback_path if removed else None
+            ) as feedback,
+            self._db,
+        ):
             if context.run_id is None:
                 raise ValueError("Missing run")
             self.check_cancelled(context.run_id)
@@ -800,6 +809,8 @@ class Manifest:
                 """,
                 ((document_id,) for document_id in removed),
             )
+            if feedback:
+                feedback.forget_documents(removed)
             if removed:
                 deleted_at = datetime.now(UTC).isoformat(timespec="microseconds")
                 self._db.executemany(

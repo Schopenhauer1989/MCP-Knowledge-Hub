@@ -111,6 +111,9 @@ type GenerationCapability = Literal["tools", "streaming", "structured_output"]
 
 
 class LLMComponent(Component, CapabilityPolicy[GenerationCapability]):
+    context_tokens: PositiveInt | None = Field(
+        default=None, exclude_if=lambda value: value is None
+    )
     capabilities: Capabilities = Capabilities()
     deployment: str | None = Field(default=None, exclude_if=lambda value: value is None)
 
@@ -232,7 +235,20 @@ class Plugin(CapabilityPolicy[str]):
     params: dict[str, JsonValue] = {}
 
 
+class QuestionGeneration(Settings):
+    default_count: PositiveInt = 5
+    max_count: PositiveInt = 20
+    batch_size: PositiveInt = 5
+    input_tokens: PositiveInt = 8192
+    output_tokens: PositiveInt = 4096
+    timeout_ms: PositiveInt = 60000
+
+
 class Config(Settings):
+    question_generation: QuestionGeneration = Field(
+        default_factory=QuestionGeneration,
+        exclude_if=lambda v: v == QuestionGeneration(),
+    )
     plugins: list[Plugin] = Field(
         default_factory=list, exclude_if=lambda value: not value
     )

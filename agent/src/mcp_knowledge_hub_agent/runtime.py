@@ -427,11 +427,7 @@ class _Model:
         run = self.run
         if run.rounds >= run.limits.rounds:
             run.stop(AgentReason.ROUND_LIMIT)
-        prompt_bytes = len(
-            request.model_dump_json(
-                include={"messages", "tool_specs", "output_schema"}
-            ).encode()
-        )
+        prompt_bytes = request.prompt_bytes
         available = run.limits.tokens - run.tokens - prompt_bytes
         if available <= 0:
             run.stop(AgentReason.TOKEN_LIMIT)
@@ -458,10 +454,7 @@ class _Model:
             if isinstance(result, ContractError):
                 raise Stopped.from_error(result, AgentReason.MODEL_FAILED)
             if usage := result.usage:
-                cost = max(
-                    usage.input_tokens + usage.output_tokens, usage.total_tokens or 0
-                )
-                run.tokens += cost - reserved
+                run.tokens += usage.budget_tokens - reserved
                 if run.tokens > run.limits.tokens:
                     run.stop(AgentReason.TOKEN_LIMIT)
             return result

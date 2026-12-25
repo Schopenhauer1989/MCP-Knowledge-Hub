@@ -5,7 +5,7 @@ from math import log2
 from statistics import fmean
 
 from ..contracts.dataset import CandidateLabel, ChunkTarget, Evidence, issue_statuses
-from ..contracts.documents import Read
+from ..contracts.documents import Excerpt, Read
 from ..contracts.evaluation import (
     COMPLETED_STATUSES,
     EvaluationBatch,
@@ -16,7 +16,7 @@ from ..contracts.execution import EvidenceReference
 
 
 def evidence_coverage(
-    target: Evidence | Read, hits: Collection[RankedHit | EvidenceReference]
+    target: Evidence | Read, hits: Collection[Excerpt | EvidenceReference]
 ) -> float:
     intervals = sorted(
         (span.start, span.end)
