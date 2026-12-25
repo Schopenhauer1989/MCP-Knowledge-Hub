@@ -1,20 +1,15 @@
 import json
 from collections import defaultdict
-from collections.abc import Collection, Mapping
+from collections.abc import Collection, Iterable
 from dataclasses import dataclass, replace
 from hashlib import sha256
 from itertools import product
 from pathlib import Path
 
 from ..application.comparison import Report, fingerprint
-from ..application.dataset import (
-    Manifest,
-    Versions,
-    parse_manifest,
-    read_row,
-    resolve_rows,
-)
+from ..application.dataset import Manifest, parse_manifest, read_row, resolve_rows
 from ..contracts.dataset import DatasetIssue
+from ..contracts.documents import DocumentVersion
 from ..contracts.evaluation import EvaluationBatch
 from ..contracts.storage import Snapshot
 from ..plugins.loaders import Loader
@@ -182,8 +177,14 @@ class Selection:
         (match,) = matches
         return match
 
-    def load(self, path: Path, manifest: Path, versions: Versions, snapshot: Snapshot):
-        indexed = tuple(versions.items() if isinstance(versions, Mapping) else versions)
+    def load(
+        self,
+        path: Path,
+        manifest: Path,
+        versions: Iterable[tuple[str, DocumentVersion]],
+        snapshot: Snapshot,
+    ):
+        indexed = tuple(versions)
         paths = {m.document.source_key for m in snapshot.members}
         actual = {key.partition("/")[0] for key in paths}
         expected = set(LANGUAGES) if self.lang == "all" else {self.lang}

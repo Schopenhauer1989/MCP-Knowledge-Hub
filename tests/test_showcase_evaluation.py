@@ -14,6 +14,13 @@ def open_demo(root: Path, lang: str):
     return Path(demo["workspace"]), {r["id"]: r for r in map(json.loads, rows)}
 
 
+def reingest_demo(workspace: Path):
+    result = invoke(
+        workspace, "ingest", str(workspace / "corpus"), "--collection", "demo"
+    )
+    assert result["status"] == "published"
+
+
 def test_showcase_tuning_is_separate_from_acceptance(tmp_path, local_model):
     workspace, rows = open_demo(tmp_path, "en")
     for split, quota in (("tuning", 4), ("acceptance", 2)):
@@ -53,12 +60,7 @@ def test_showcase_excludes_only_affected_questions_on_damaged_copies(
     aliases = json.loads(manifest.read_text())
     updated = workspace / "corpus/en/git-merge-base.md"
     updated.write_bytes(updated.read_bytes() + b"\nNew revision\n")
-    assert (
-        invoke(workspace, "ingest", str(workspace / "corpus"), "--collection", "demo")[
-            "status"
-        ]
-        == "published"
-    )
+    reingest_demo(workspace)
     aliases["en/git-merge-base.md"]["normalized_sha256"] = sha256(
         updated.read_bytes()
     ).hexdigest()
@@ -202,12 +204,7 @@ def test_negative_cases_require_the_entire_reviewed_target_corpus(
     workspace, rows = open_demo(tmp_path, "en")
     page = workspace / "corpus/en/git-am.md"
     page.write_bytes(page.read_bytes() + b"\ngit diff --color-words\n")
-    assert (
-        invoke(workspace, "ingest", str(workspace / "corpus"), "--collection", "demo")[
-            "status"
-        ]
-        == "published"
-    )
+    reingest_demo(workspace)
     for source in ("en", "ja"):
         report = invoke(
             workspace, "evaluate", "--showcase", "tuning", "--source-lang", source
