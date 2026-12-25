@@ -6,20 +6,33 @@
 
 手元の文書を検索できる知識ベースにまとめ、MCP 経由で AI アシスタントに接続できます。どの検索結果からも、根拠となった原文をたどれます。
 
-| はじめに | 試せること |
+## 活用例
+
+| 用途 | 試せること |
 | --- | --- |
-| [クイックスタート](#クイックスタート) | コマンドラインでマニュアルを 2 冊検索し、原文を照合する。 |
-| [画面で試す](#画面で試す) | Docker または wheel で Dashboard を構築し、検索結果から原文をたどる。 |
+| ローカルの技術文書 | [Git コマンドを探し](#クイックスタート)、Kubernetes のワークロードの選び方も調べます。 |
+| 個人のナレッジベース | [メモを登録](#自分の文書を検索する)し、再起動後に再試行の上限を原文で確認します。 |
+| AI コーディング支援 | [Codex に依頼](#codex-に接続する)して、コマンドとその根拠を示してもらいます。 |
+| LLM Wiki | 公開前に[下書きの記述を検証](#llm-wiki)し、出典を添えます。 |
+| RAG の開発と改善 | [検索漏れを調べ](#検索漏れの調査と比較実験)、同じ質問で検索設定を比較します。 |
 
-![ナレッジベースの demo に guide.md と ops.md が並び、選択した guide.md の登録済みバージョンが表示されています。](docs/screenshots/ja-library.png)
+## 画面プレビュー
 
-文書の保存と検索は手元のマシンで行います。引用から文書の版と該当箇所を確認し、Trace で順位が決まった経緯を調べられます。モデルの変更やベクトル検索とキーワード検索の併用も可能です。
+次のコミットに含まれる変更を確認するには？ [インストール版の Dashboard](#画面で試す) で、Git のページから `git diff --staged` の説明まで、1 回の検索をたどってみましょう。
+
+| [1. ナレッジベース](docs/screenshots/ja-library.png) | [2. 検索結果](docs/screenshots/ja-results.png) |
+| --- | --- |
+| ![ナレッジベースで demo の ja/git-diff.md と登録済みのバージョンを確認。](docs/screenshots/ja-library.png) | ![プレイグラウンドにステージ済みの変更を表示するコマンドとトレースへのリンクが表示されます。](docs/screenshots/ja-results.png) |
+
+| [3. トレース](docs/screenshots/ja-trace.png) | [4. 引用元](docs/screenshots/ja-source.png) |
+| --- | --- |
+| ![同じトレースでベクトル検索、BM25 検索、統合、コンテキスト選択の所要時間を確認。](docs/screenshots/ja-trace.png) | ![引用を開くと文書のバージョン、文字範囲、日本語のコマンド例が表示されます。](docs/screenshots/ja-source.png) |
+
+## クイックスタート
 
 各手順はこのリリース候補のソースツリーのルートで、`MKH__` の設定がない Bash から始めます。インストールの検証は Linux x86_64（WSL2 上の Ubuntu）と Chromium で行いました。ネイティブの Windows、macOS、ARM、その他のブラウザーは未検証です。
 
 初回の依存関係の取得、ビルド、埋め込みモデルのダウンロードにはネット接続が必要です。準備後の検索はオフラインで実行でき、生成モデル、Agent、Codex、API キーは不要です。
-
-## クイックスタート
 
 uv と Python 3.13 を使います。Python のソースを直接インストールすると CLI と MCP サーバーが使えます。ビルド済みの Dashboard は含まれません。
 
@@ -30,21 +43,16 @@ knowledge-hub prepare-model --download
 knowledge-hub prepare-model --check
 ```
 
-デフォルトは英語の Git 文書です。`knowledge-hub demo --lang ja` で、ステージ済みの変更だけを表示するコマンド `git diff --staged` を `ja/git-diff.md` で確認できます。`knowledge-hub demo --dataset kubernetes --lang all` では、同じコレクションで 3 言語の文書を検索します。以下の手順では中国語のサンプルマニュアル 2 冊を指定します。
+モデルのチェックで `"required": []` を確認します。同梱の [tldr Git](src/mcp_knowledge_hub/showcase/git/NOTICE.txt) 日本語版 59 ページを検索します。
 
 ```bash
 sample=$(mktemp)
-knowledge-hub demo --fixture micro | tee "$sample"
+knowledge-hub demo --dataset git --lang ja | tee "$sample"
 ```
 
-モデルの確認で `"required": []`、デモの取り込みで `published` が表示されます。実行のたびに新しい作業領域ができるので、`workspace` のパスを控えてください。`answers` の 2 件を中国語のマニュアルと照合します。
+取り込み結果が `published` になったら、`answers` の 質問 **git diff でステージ済みの変更だけを表示するには？** を探します。`ja/git-diff.md` で「ステージ済み (追加済みだが未コミット) の変更のみを表示する」の下にあるのが `git diff --staged` です。`git diff` だけではステージ前の変更が表示されます。
 
-| 検索語 | 原文 | 意味 |
-| --- | --- | --- |
-| 超时重试次数 | 演示服务发生超时时最多重试两次。 | タイムアウト時の再試行は最大 2 回。 |
-| 触发告警的条件 | 连续三次探测失败后触发告警。 | 監視のチェックが 3 回連続で失敗するとアラートが出る。 |
-
-同じシェルで各結果の `evidence.evidence_id` から原文を読み直し、`trace_id` から検索過程を確認します。`text` と `document_version_id` がデモと一致し、両方の Trace に `success` が表示されれば成功です。
+デモを実行するたびに新しい `workspace` が作られます。パスを控え、同じシェルで引用を読み直してトレースを開きます。`document_version_id`、`source_ranges`、`text` がデモの根拠と一致し、同じ `trace_id` と `success` が表示されることを確認します。詳細は `knowledge-hub trace show ID` で確認できます。
 
 ```bash
 workspace=$(python -c 'import json,sys; print(json.load(open(sys.argv[1]))["workspace"])' "$sample")
@@ -53,13 +61,18 @@ python - "$sample" <<'PY'
 import json, subprocess, sys
 for answer in json.load(open(sys.argv[1]))["answers"]:
     subprocess.run(["knowledge-hub", "read", answer["evidence"]["evidence_id"]], check=True)
-    subprocess.run(["knowledge-hub", "trace", "show", answer["trace_id"]], check=True)
+    trace = json.loads(subprocess.check_output(["knowledge-hub", "trace", "show", answer["trace_id"]]))
+    print(trace["trace_id"], trace["status"])
 PY
 ```
 
+長い文書でも試せます。上のデモコマンドを `knowledge-hub demo --dataset kubernetes --lang ja | tee "$sample"` に替えて同じ手順で確かめます。**Pod が再スケジュールされても安定したネットワーク識別子と永続ストレージが必要な場合、どのワークロードを使いますか？** `ja/controllers/statefulset.md` で **StatefulSet** の「安定した一意のネットワーク識別子」と「安定した永続ストレージ」の両方を探し、再スケジュール時の説明も確認します。
+
+引用は同梱の文書に対応します。[Kubernetes v1.34 のワークロード](src/mcp_knowledge_hub/showcase/kubernetes/NOTICE.txt)は各言語 20 ページで、サイト用の記法を取り除いてあります。引数なしの `demo` は英語の Git を使います。どちらの資料でも `--lang` で `en`、`zh-CN`、`ja`、3 言語混在の `all` を選べます。
+
 ## 画面で試す
 
-新しいシェルで次のどちらかを選びます。Dashboard からローカルデータを管理できるため、信頼できるマシンとネットワークで使い、ポートはループバックにだけ公開してください。
+リポジトリのルートで新しい Bash を開き、次のどちらかを選びます。Dashboard からローカルデータを管理できるため、信頼できるマシンとネットワークで使い、ポートはループバックにだけ公開してください。
 
 ### Docker
 
@@ -74,7 +87,7 @@ docker run --rm -v "$mount" "$image" prepare-model --download
 volume=$(docker volume create)
 hub=(docker run --rm -v "$mount:ro" -v "$volume:/data")
 sample=$(mktemp)
-"${hub[@]}" "$image" demo --fixture micro | tee "$sample"
+"${hub[@]}" "$image" demo --dataset git --lang ja | tee "$sample"
 workspace=$(python3 -c 'import json,sys; print(json.load(open(sys.argv[1]))["workspace"])' "$sample")
 echo "$volume $workspace"
 "${hub[@]}" -w "$workspace" -p 127.0.0.1:18008:18008 "$image" start --container --port 18008
@@ -95,7 +108,7 @@ uv venv --python 3.13
 source .venv/bin/activate
 uv pip install mcp_knowledge_hub-*.whl
 knowledge-hub prepare-model --download
-knowledge-hub demo --fixture micro | tee demo.json
+knowledge-hub demo --dataset git --lang ja | tee demo.json
 workspace=$(python -c 'import json; print(json.load(open("demo.json"))["workspace"])')
 cd "$workspace"
 knowledge-hub start --port 18008
@@ -103,21 +116,20 @@ knowledge-hub start --port 18008
 
 ### 検索結果を確かめる
 
-サーバーを起動したまま <http://127.0.0.1:18008/> を開きます。サイドバーで **日本語** を選び、**ナレッジベース** を開きます。冒頭の画面のように `demo` で絞り込み、`guide.md` を選んで **バージョン** を控えてください。
+<http://127.0.0.1:18008/> を開きます。初回は英語です。サイドバーの **Language** で **日本語** を選びます。再読み込み後も設定は残ります。表示言語を変えても、検索語と引用の原文は翻訳されません。
 
-**プレイグラウンド** で `demo` を選び、`超时重试次数` と入力して **検索を実行** を押します。
+1. **ナレッジベース** で `demo` を選び、`git-diff.md` を開きます。出典が `ja/git-diff.md` であることを確かめ、**バージョン** を控えます。
+2. **プレイグラウンド** で `demo` を選び、`git diff でステージ済みの変更だけを表示するには？` と入力して **検索を実行** を押します。`git diff --staged` を含む段落が上から何番目か確認します。
+3. **検索結果** の横の **トレース** を開き、リンクの ID と詳細画面上部の ID を照合します。CLI での検索も含め、検索ごとに別の ID が付きます。
+4. **コンテキスト** で同じ番号の **コンテキストの引用** を開きます。**ドキュメントのバージョン** と文字範囲 `[start, end)`（末尾を含まない）が、この作業領域の作成時に出力された根拠と一致するか確認します。引用を開いたまま言語を切り替えても、コマンドと日本語の説明はそのままです。
 
-![demo で超时重试次数を検索すると、利用マニュアルの接続に関する箇所が先頭に表示され、右側にトレースへのリンクがあります。](docs/screenshots/ja-results.png)
+Ctrl+C で停止します。wheel の場合、インストール先の環境を有効にし、同じ `workspace` で再起動します。
 
-**検索結果** の右側にある **トレース** を開き、画面上部の ID がリンクの ID と一致することを確認します。ID は検索ごとに変わります。
+## 検索漏れの調査と比較実験
 
-![同じ検索のトレースの詳細で、ベクトル検索、BM25 検索、結果の統合、コンテキストの各段階が成功しています。](docs/screenshots/ja-trace.png)
+コマンドが見つからなければ、そのトレースの **候補の順位** を見ます。ベクトル検索か BM25 で対象ページを取得できたか、統合後に順位が下がったか、コンテキストから外れたり途中で切れたりしたかを順に調べます。検索が正常に完了しても、必要な事実がすべて引用に含まれるかは別途確認します。
 
-下にスクロールし、**コンテキスト** で **コンテキストの引用 #1** を開きます。**ドキュメントのバージョン** を先ほど控えた `guide.md` のバージョンと照合し、タイムアウト時の再試行が最大 2 回であることを中国語の原文で確かめます。
-
-![最初の引用にマニュアルのバージョン、原文の範囲と「演示服务发生超时时最多重试两次。」という記述が表示されています。](docs/screenshots/ja-source.png)
-
-Ctrl+C で停止できます。wheel の場合は同じ仮想環境を有効にして元の `workspace` で起動コマンドを再実行します。
+比較するときは索引と調整用の質問を固定し、設定を 1 つだけ変更します。質問ごとに 2 回のトレースを見比べ、根拠の網羅率と応答時間を確認します。独立した検証用の質問は候補を決めた後に使います。ここで試した質問は安定してヒットするものを選んでいるため、検索品質全体の評価には使えません。
 
 ## 自分の文書を検索する
 
@@ -160,7 +172,7 @@ knowledge-hub sync notes --dry-run
 
 まず公開デモで試してください。Codex CLI にはログインが必要です。検索語や取得した原文が外部モデルに送られ、料金が発生する場合があります。個人文書を接続する前に共有の許可を確認してください。ローカル検索の索引と Trace の履歴は作業領域に保存されます。メモや `result.json` とともに大切に管理してください。
 
-Stdio で接続するには以下の設定を Codex のユーザー設定ファイル（通常は `~/.codex/config.toml`）に追加します。2 か所のパスを、仮想環境を有効にして `command -v knowledge-hub` で調べた絶対パスと、デモの `config.yaml` がある `workspace` に置き換えます。設定を変更したら Codex を再起動します。
+Stdio で接続するには以下の設定を Codex のユーザー設定ファイル（通常は `~/.codex/config.toml`）に追加します。2 か所のパスを、仮想環境を有効にして `command -v knowledge-hub` で調べた絶対パスと、ホスト上の Git デモの `config.yaml` がある `workspace` に置き換えます。設定を変更したら Codex を再起動します。
 
 ```toml
 [mcp_servers.knowledge-hub]
@@ -169,14 +181,21 @@ args = ["mcp"]
 cwd = "/absolute/path/to/demo-workspace"
 ```
 
-> `demo` コレクションで `超时重试次数` と `触发告警的条件` を検索して、それぞれの原文を読み直してください。再試行の上限とアラート条件を、中国語の原文と各検索の `trace_id` を添えて教えてください。
+> `demo` コレクションで「git diff でステージ済みの変更だけを表示するには？」を検索し、引用元を読み直してください。コマンドと説明の原文、文書のバージョン、検索の `trace_id` を示してください。根拠が足りなければその旨を伝えてください。
 
-上の表と引用を照合し、その作業領域で各 ID を `knowledge-hub trace show ID` に渡します。自分のメモを調べる場合は `cwd` を `~/my-hub` の絶対パスに変更し、`default` を指定します。
+`ja/git-diff.md` でコマンドと説明を確かめます。接続を切り、同じ作業領域で `knowledge-hub trace show ID` を実行します。過去に確認したのは、Codex CLI 0.179.0 から Stdio と Streamable HTTP で従来の中国語マニュアルを調べる手順です。今回の Git の調査と下記の Wiki 作成は利用例です。
+
+## LLM Wiki
+
+原資料は `notes` に置き、Wiki の下書きはその外に保存します。メモを共有する権限を確認してから、`cwd` を `~/my-hub` の絶対パスに替え、クライアントを再起動します。`default` から再試行の上限を調べ、原文と文書のバージョン、引用 ID を添えて Wiki の下書きを作るよう依頼します。接続を切って `~/my-hub` で `knowledge-hub read ID` を実行し、根拠のない記述は保留します。
+
+このプロジェクトの MCP ツールは読み取り専用です。編集と公開は Wiki 側の権限に従ってレビューしてください。メモを更新して再度取り込んだ後は、引用を確認し直します。
 
 ## オプション
 
-- 回答が必要なら生成モデルを設定し、追加検索には Agent を有効化できます。原文を送る前にプロバイダーの設定を確認してください。
-- 正解を付けた JSONL の質問集で `knowledge-hub evaluate --dataset PATH` を実行し、検索を評価します。根拠をどれだけ取得できたか、どれくらい時間がかかったかを比較できます。サンプルの採点スクリプトは開発時の検証専用です。
+- モデルを変更したり、ベクトル検索とキーワード検索を組み合わせたりできます。オプションの `zh` と `ja` は追加の分かち書きに使えます。この手順では不要です。
+- 回答を生成するにはモデルの接続先を設定します。追加検索には別途 `agent` パッケージを使えます。有効にする前に外部に送る内容を確認してください。
+- `knowledge-hub evaluate --dataset PATH` で正解を付けた独自の JSONL 質問集を評価できます。設定の自動提案、適用、ロールバックは今後の機能です。
 
 ## 困ったときは
 
@@ -187,4 +206,4 @@ cwd = "/absolute/path/to/demo-workspace"
 | モデルが見つからない | 同じユーザーと CLI で `knowledge-hub prepare-model --download`、続けて `knowledge-hub prepare-model --check` を実行します。オフラインで使う場合は、モデルのリビジョンディレクトリ全体を `knowledge-hub prepare-model` が示す `cache` にコピーします。 |
 | `BUSY` | 取り込み前にサーバーを停止し、その作業領域を使っている MCP クライアントを切断します。 |
 | 画面が開かない | 表示されたポートを確認し、Docker か wheel のビルドをデモの作業領域から起動します。 |
-| 結果がない | 取り込み結果が `published` であることを確認し、マニュアルなら `demo`、メモなら `default` を選んで、例の検索語をもう一度試します。 |
+| 結果がない | 取り込み結果が `published` であることを確認し、デモなら `demo`、メモなら `default` を選んで、例の検索語をもう一度試します。 |
