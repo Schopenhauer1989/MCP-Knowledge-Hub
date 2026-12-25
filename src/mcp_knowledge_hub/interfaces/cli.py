@@ -237,6 +237,19 @@ def main(*, subscribers: tuple[Subscriber, ...] = ()) -> int:
     )
     generate.add_argument("--confirm", metavar="PREVIEW_TOKEN")
     generate.add_argument("--allow-remote", action="store_true")
+    candidate.add_parser("show").add_argument("candidate_id")
+    review = candidate.add_parser(
+        "review",
+        help="Read a versioned review decision as JSON from stdin",
+        description=(
+            "Use candidate show to inspect the current revision. Read JSON from stdin, "
+            'e.g. {"revision":1,"action":"request_info"}. Actions include reject, '
+            "request_info, edit (query, filters, answerable, ranges), merge (other_id, "
+            "other_revision), and approve (originals in range order or no_answer set "
+            "to the scope you verified)."
+        ),
+    )
+    review.add_argument("candidate_id")
     consent = candidate.add_parser(
         "from-feedback",
         allow_abbrev=False,
@@ -249,6 +262,9 @@ def main(*, subscribers: tuple[Subscriber, ...] = ()) -> int:
     )
     feedback.add_parser("list").add_argument("--trace-id")
     feedback.add_parser("delete").add_argument("feedback_id")
+    diagnose = feedback.add_parser("diagnose")
+    diagnose.add_argument("feedback_id")
+    diagnose.add_argument("--threshold", type=float, default=1.0)
     no_answer = feedback.add_parser("no-answer")
     no_answer.add_argument("trace_id")
     irrelevant = feedback.add_parser("irrelevant")

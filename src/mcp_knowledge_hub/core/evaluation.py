@@ -5,15 +5,19 @@ from math import log2
 from statistics import fmean
 
 from ..contracts.dataset import CandidateLabel, ChunkTarget, Evidence, issue_statuses
+from ..contracts.documents import Excerpt, Read
 from ..contracts.evaluation import (
     COMPLETED_STATUSES,
     EvaluationBatch,
     MetricResult,
     RankedHit,
 )
+from ..contracts.execution import EvidenceReference
 
 
-def _coverage(target: Evidence, hits: tuple[RankedHit, ...]) -> float:
+def evidence_coverage(
+    target: Evidence | Read, hits: Collection[Excerpt | EvidenceReference]
+) -> float:
     intervals = sorted(
         (span.start, span.end)
         for hit in hits
@@ -33,7 +37,7 @@ type Target = Evidence | ChunkTarget | str
 
 def _fraction(target: Target, hits: tuple[RankedHit, ...]) -> float:
     if isinstance(target, Evidence):
-        return _coverage(target, hits)
+        return evidence_coverage(target, hits)
     if isinstance(target, ChunkTarget):
         return any(target in hit.chunks for hit in hits)
     return any(target == hit.document_version_id for hit in hits)

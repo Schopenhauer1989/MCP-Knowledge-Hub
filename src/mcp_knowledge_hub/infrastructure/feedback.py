@@ -85,3 +85,20 @@ class FeedbackStore:
             "UPDATE question_jobs SET report=? WHERE job_id=?",
             (report.model_dump_json(), report.job_id),
         )
+
+    def candidate(self, candidate_id: str):
+        row = self.db.execute(
+            "SELECT data FROM candidates WHERE candidate_id = ?", (candidate_id,)
+        ).fetchone()
+        return ReviewCandidate.model_validate_json(row[0]) if row else None
+
+    def update_candidate(self, candidate: ReviewCandidate):
+        self.db.execute(
+            "UPDATE candidates SET data = ? WHERE candidate_id = ?",
+            (candidate.model_dump_json(exclude_none=True), candidate.candidate_id),
+        )
+
+    def delete_candidate(self, candidate_id: str):
+        self.db.execute(
+            "DELETE FROM candidates WHERE candidate_id = ?", (candidate_id,)
+        )
