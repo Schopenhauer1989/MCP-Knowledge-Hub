@@ -99,17 +99,34 @@ def missing_record(event: TraceEvent, refs: Mapping[str, EvidenceReference]) -> 
     return ranked is None or any(item.chunk_id not in refs for item in ranked)
 
 
+def observe_stage(
+    event: TraceEvent | None, refs: Mapping[str, EvidenceReference], complete: bool
+) -> StageDiagnosis:
+    if event is None:
+        return StageDiagnosis(status="not_executed" if complete else "missing_record")
+    limits = event.context or event.rerank or event
+    return StageDiagnosis(
+        status="missing_record" if missing_record(event, refs) else event.kind,
+        top_k=limits.top_k,
+        max_tokens=event.context.max_tokens if event.context else None,
+        candidates=tuple(positions(event, refs)),
+    )
+
+
 def inspect_stage(
-    event: TraceEvent,
+    name: str,
+    stage: StageDiagnosis,
     refs: Mapping[str, EvidenceReference],
     target: Read,
     threshold: float,
 ):
+    if stage.status != "success":
+        return stage.model_copy(update={"candidates": ()})
     candidates = []
     visible = []
     ranks = []
     checks = ()
-    for hit in positions(event, refs):
+    for hit in stage.candidates:
         before = tuple(refs[c] for c in hit.chunk_ids if c in refs)
         after = (hit.reference,) if hit.reference and hit.retained else ()
         prior = evidence_coverage(target, before)
@@ -120,7 +137,7 @@ def inspect_stage(
         if hit.rank and kept:
             visible.extend(after)
             ranks.append(hit.rank)
-        if event.fusion and not hit.retained:
+        if name == "fusion" and not hit.retained:
             checks = ("route_contributions", "fusion_limit")
         if (
             hit.original_rank
@@ -128,7 +145,7 @@ def inspect_stage(
             and (hit.original_rank < hit.rank or not hit.retained)
         ):
             checks = ("rerank_order",)
-        if event.context and hit.reason and kept < prior:
+        if name == "context" and hit.reason and kept < prior:
             checks = ("context_budget", "merged_ranges")
 
     def reached(end: int):
@@ -136,17 +153,16 @@ def inspect_stage(
         return value > 0 and value >= threshold
 
     coverage = evidence_coverage(target, visible)
-    if event.route and not coverage:
+    if name in ("dense", "bm25") and not coverage:
         checks = ("filters", "recall_limit", "index")
     first = None
     if coverage > 0 and coverage >= threshold:
         index = bisect_left(range(len(visible) + 1), True, key=reached)
         first = ranks[index - 1]
-    limits = event.context or event.rerank or event
     return StageDiagnosis(
-        status=event.kind,
-        top_k=limits.top_k,
-        max_tokens=event.context.max_tokens if event.context else None,
+        status=stage.status,
+        top_k=stage.top_k,
+        max_tokens=stage.max_tokens,
         candidates=tuple(candidates),
         coverage=coverage,
         first_rank=first,
@@ -164,33 +180,19 @@ def diagnose(
         for key, ref in (event.references or {}).items()
     }
 
-    def observations(target: Read | None):
-        stages = {}
-        for name in ("dense", "bm25", "fusion", "rerank", "context"):
-            event = events.get(name)
-            if not event:
-                stages[name] = StageDiagnosis(
-                    status="not_executed"
-                    if trace.status in ("success", "degraded")
-                    else "missing_record"
-                )
-                continue
-            if missing_record(event, refs):
-                stages[name] = StageDiagnosis(status="missing_record")
-            elif target is None or event.kind != "success":
-                limits = event.context or event.rerank or event
-                stages[name] = StageDiagnosis(
-                    status=event.kind,
-                    top_k=limits.top_k,
-                    max_tokens=event.context.max_tokens if event.context else None,
-                    candidates=tuple(positions(event, refs)),
-                )
-            else:
-                stages[name] = inspect_stage(event, refs, target, threshold)
-        return stages
-
+    complete = trace.status in ("success", "degraded")
+    stages = {
+        name: observe_stage(events.get(name), refs, complete)
+        for name in ("dense", "bm25", "fusion", "rerank", "context")
+    }
     segments = tuple(
-        SegmentDiagnosis(target=target, stages=observations(target))
+        SegmentDiagnosis(
+            target=target,
+            stages={
+                name: inspect_stage(name, stage, refs, target, threshold)
+                for name, stage in stages.items()
+            },
+        )
         for target in targets
     )
     return Diagnosis(
@@ -198,6 +200,6 @@ def diagnose(
         source_readable=readable,
         status=trace.status,
         segments=segments,
-        stages=observations(None) if not targets else {},
+        stages=stages if not targets else {},
         threshold=threshold,
     )

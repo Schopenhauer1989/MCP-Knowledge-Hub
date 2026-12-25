@@ -274,3 +274,12 @@ def test_legacy_trace_with_missing_route_references_cannot_prove_a_miss(tmp_path
     assert stages["dense"]["status"] == "missing_record"
     assert stages["dense"]["coverage"] is None and not stages["dense"]["checks"]
     assert stages["context"]["coverage"] == 1
+    with listening(tmp_path) as api:
+        assert api.delete(f"feedback/{saved['feedback_id']}").is_success
+        negative = api.post("traces/legacy/feedback", json={"kind": "no_answer"}).json()
+        replay = api.get(f"feedback/{negative['feedback_id']}/diagnosis").json()
+        dense = replay["stages"]["dense"]
+        assert dense["status"] == "missing_record"
+        assert dense["top_k"] == 30
+        [candidate] = dense["candidates"]
+        assert candidate["rank"] == 1 and candidate["reference"] is None
