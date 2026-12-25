@@ -1,0 +1,38 @@
+{
+  "en/controllers/cron-jobs.md": {
+    "normalized_sha256": "dd10e770356840683f8d74787dd9d0eddcf02ea89f6eabb485f4e2dbf075efb7",
+    "relative_path": "en/controllers/cron-jobs.md"
+  },
+  "en/controllers/job.md": {
+    "normalized_sha256": "607ab17f91fba297f3d6d525e352a44bd84a1a0c2c892d1e656e0d04847a0e05",
+    "relative_path": "en/controllers/job.md"
+  },
+  "en/controllers/ttlafterfinished.md": {
+    "normalized_sha256": "7275ec971333997812cbf84d3e923dd93d199052b1cabfa0d09cc86a25882209",
+    "relative_path": "en/controllers/ttlafterfinished.md"
+  },
+  "ja/controllers/cron-jobs.md": {
+    "normalized_sha256": "5002b2211c5bc2e90f5c54f03eae98a1903059bec7a544607899b5ee0c7e9a79",
+    "relative_path": "ja/controllers/cron-jobs.md"
+  },
+  "ja/controllers/job.md": {
+    "normalized_sha256": "516b3bf024f76c376fca50bf111448e0866971c2d12e4c5f1d6561d7f1827a84",
+    "relative_path": "ja/controllers/job.md"
+  },
+  "ja/controllers/ttlafterfinished.md": {
+    "normalized_sha256": "471a0aa1e94a22fbb3c46c080b55ce8e0228687c2dce6c3207a561ca480feb01",
+    "relative_path": "ja/controllers/ttlafterfinished.md"
+  },
+  "zh-CN/controllers/cron-jobs.md": {
+    "normalized_sha256": "92ba716dca309381067b469aa41b65fa60687acad1fc3604a6eefbbc4a386ef6",
+    "relative_path": "zh-CN/controllers/cron-jobs.md"
+  },
+  "zh-CN/controllers/job.md": {
+    "normalized_sha256": "c8f9250722207367c55d9d182fe2242395940c1583eed94c3bd159fe9ef07d0b",
+    "relative_path": "zh-CN/controllers/job.md"
+  },
+  "zh-CN/controllers/ttlafterfinished.md": {
+    "normalized_sha256": "86653bc7e6126c05606a9228d4842a9832f16a61fd611e4e65d120eac9541f12",
+    "relative_path": "zh-CN/controllers/ttlafterfinished.md"
+  }
+}

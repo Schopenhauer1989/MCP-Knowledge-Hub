@@ -1,0 +1,38 @@
+{
+  "en/controllers/deployment.md": {
+    "normalized_sha256": "ba4aba4bb13f65b6241a0c48f85d7a04ae77e4ccd48a4017f6f9cdda93365bb7",
+    "relative_path": "en/controllers/deployment.md"
+  },
+  "en/controllers/statefulset.md": {
+    "normalized_sha256": "30f257b65eacc030be50b975431c500b48d840632920285133d899a193b24e12",
+    "relative_path": "en/controllers/statefulset.md"
+  },
+  "en/pods/pod-lifecycle.md": {
+    "normalized_sha256": "75774ad507daefd37236802af67c4a12ab5a4f36ff9dff7198e8a34eba36fa19",
+    "relative_path": "en/pods/pod-lifecycle.md"
+  },
+  "ja/controllers/deployment.md": {
+    "normalized_sha256": "939c723339d2377bd48c4d8aeaa240e971572a1821d90f5160f08e5579aa9d81",
+    "relative_path": "ja/controllers/deployment.md"
+  },
+  "ja/controllers/statefulset.md": {
+    "normalized_sha256": "edd8214de6a612ce1ad3b09e59f8628d6e8c06da57b2779847b46f80f5c7de29",
+    "relative_path": "ja/controllers/statefulset.md"
+  },
+  "ja/pods/pod-lifecycle.md": {
+    "normalized_sha256": "79b551e143e401484c1be14b98dbdd9c3b95e2d171ca1d82ac0a893ddbb5aa83",
+    "relative_path": "ja/pods/pod-lifecycle.md"
+  },
+  "zh-CN/controllers/deployment.md": {
+    "normalized_sha256": "60783ffc756446c58e7fa02c8a00e7a7c61970efe930e371a860ef26082314ec",
+    "relative_path": "zh-CN/controllers/deployment.md"
+  },
+  "zh-CN/controllers/statefulset.md": {
+    "normalized_sha256": "5f4be40c5fce5d016c45412d06f18f9299bac7ea3834c14b4c541ca4249cda85",
+    "relative_path": "zh-CN/controllers/statefulset.md"
+  },
+  "zh-CN/pods/pod-lifecycle.md": {
+    "normalized_sha256": "223d25449b66072b81a7bc69dc2c53394f843ccdc2bfbaf0dabaa477e343615a",
+    "relative_path": "zh-CN/pods/pod-lifecycle.md"
+  }
+}
