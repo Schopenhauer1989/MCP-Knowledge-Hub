@@ -129,7 +129,91 @@ knowledge-hub start --port 18008
 
 如果没找到命令，在该次 Trace 的 **候选排名** 中逐步检查。向量检索或 BM25 是否找到目标页？融合后排名是否下降？最终上下文是否排除或截断了这段原文？检索成功只说明操作顺利执行，还要逐项核实引用是否包含所需事实。
 
-对照时固定索引和调优题，每次只改一项。逐题对照两次 Trace，再比较证据覆盖和延迟。独立验收题留到选定方案后使用。上手问句经过挑选，便于稳定命中，不能据此推断总体检索质量。
+快速上手选的是稳定命中的问句。换成一组调优题，能找全多少证据？在已激活的 CLI 环境中分别试跑下面两组实验，只用调优集。独立验收题留到选定方案后再用。
+
+### 运行对照实验
+
+先用 `dataset=git`，再换成 `dataset=kubernetes` 重跑。记下每次打印的工作区路径，再分别用 `cd` 进入对应目录做下文的复查。每组在同一索引上跑两次相同的题。先核对 `config.yaml` 的默认值。环境变量只改本次命令的一个参数，`--variable` 声明改动项。实验不会改写已保存的配置。
+
+```bash
+dataset=git
+lang=zh-CN
+(
+  set -e
+  sample=$(mktemp)
+  knowledge-hub demo --dataset "$dataset" --lang "$lang" > "$sample"
+  workspace=$(python -c 'import json,sys; print(json.load(open(sys.argv[1]))["workspace"])' "$sample")
+  cd "$workspace"
+  pwd
+  knowledge-hub evaluate --showcase tuning --variant-id control > base.json
+  case "$dataset" in
+    git)
+      MKH__RETRIEVAL__FUSION__RANK_CONSTANT=1 knowledge-hub evaluate --showcase tuning \
+        --variant-id rrf1 --baseline base.json --variable retrieval.fusion.rank_constant > trial.json ;;
+    kubernetes)
+      MKH__RETRIEVAL__CONTEXT__MAX_TOKENS=512 knowledge-hub evaluate --showcase tuning \
+        --variant-id short --baseline base.json --variable retrieval.context.max_tokens > trial.json ;;
+  esac
+)
+```
+
+### 中文实测
+
+| 最终上下文 | Git · RRF 常数 60 → 1 | Kubernetes · Token 预算 4096 → 512 |
+| --- | --- | --- |
+| MRR | 0.885 → 0.885 | 0.596 → 0.500 |
+| 命中题数 | 16 → 16 | 13 → 9 |
+| 完全命中题数 | 16 → 16 | 12 → 6 |
+| 召回率 | 100% → 100% | 78.13% → 48.75% |
+| 证据覆盖率 | 100% → 100% | 78.13% → 48.75% |
+| 上下文 Token 总数 | 30,512 → 30,345 | 39,198 → 10,240 |
+| 请求 P99（毫秒） | 302 → 305 | 354 → 360 |
+
+每次 20 题均执行成功。质量只看两次都有效的 16 道正例，精确关键词、自然语言改写、相似概念辨别、多证据各 4 道。单个目标要覆盖完整标注区间才算命中。命中任一目标即为 Hit，全部命中才算 Full Hit。MRR 取首次命中排名的倒数再求平均，未命中记零。召回率先算每题命中的目标占比再平均，证据覆盖率则给局部可见的文字计分。4 道无答案题只计入开销，纯检索无法判断拒答是否正确。
+
+Git 四类题的首次命中排名均未改变。Kubernetes 缩短上下文后，关键词、改写和多证据各少了 2 道完全命中，辨别题持平，没有新增完全命中。`jobs-07-zh-CN` 和 `selection-07-zh-CN` 的向量候选列表和融合结果也有变化，不能把所有差异都归因于预算。
+
+### 回查两次 Trace
+
+对照 `base.json` 和 `trial.json`。确认 `snapshot_id`、`dataset_hash` 一致，`comparison.changed` 只有声明项，`comparison.incompatible` 和 `comparison.excluded` 为空。另查 `issues`、`quality_exclusions`、逐题状态和 `comparison.new_failures`。执行失败或条件不可比时，不能据此判定排名退化。
+
+在 `comparison.metrics` 下查 `custom.context.evidence.*` 和 `custom.request.latency_p99_ms`。跳过不可比的指标和差值为 `null` 的项。各指标只比较配对的 `cases`，分母见 `common`。按延迟指标的配对题号分别汇总两份报告的 `cases[id].tokens_used`。用 `showcase.groups[].ids` 按题型分组。以下命令打印一条逐题对照、目标区间和两次 BM25 召回中与之相交的片段 ID。
+
+```bash
+python - <<'PY'
+import json
+r = json.load(open("trial.json"))
+case, i = ("history-08-zh-CN", 0) if r["showcase"]["dataset"] == "git" else ("updates-07-zh-CN", -1)
+metric = r["comparison"]["metrics"]["custom.context.evidence.recall"]
+row = next(x for x in metric["cases"] if x["case_id"] == case)
+print(row)
+target = r["showcase"]["targets"][case]["evidence"][i]
+print(target)
+for name in ("base", "trial"):
+    hits = json.load(open(name + ".json"))["cases"][case]["stages"]["bm25"]["hits"]
+    for h in hits:
+        if h["document_version_id"] == target["document_version_id"] and any(
+            s["start"] < target["end_char"] and s["end"] > target["start_char"]
+            for s in h["source_ranges"]
+        ):
+            print(name, h["chunks"][0]["chunk_id"])
+PY
+```
+
+先用 `baseline_trace_id` 和 base 片段，再用 `trace_id` 和 trial 片段。用实际 ID 替换占位符。
+
+```bash
+knowledge-hub trace show TRACE_ID
+knowledge-hub trace show TRACE_ID --chunk-id CHUNK_ID
+knowledge-hub read EVIDENCE_ID
+```
+
+用 `stages.bm25.reference.evidence_id` 回读原片段，有上下文引用时再读 `stages.context.reference.evidence_id`。核对文档版本，看可见 `source_ranges` 的并集能否覆盖左闭右开的目标字符区间。在 `events[].fusion` 查各路贡献，在 `events[].context.hits` 查截断。两组均未执行重排。如果两路都没返回匹配片段，只能确认在各自的召回上限内未找到它。
+
+- **Git · `history-08-zh-CN`** 要列出已合并分支并统计提交次数。`git for-each-ref --merged HEAD refs/heads/` 两次向量第 6、BM25 第 4。RRF 对各路的 `1/(常数 + 排名)` 求和。常数降至 1 后，有两条候选反超了目标，它们都在一路排第 2、另一路排第 12。目标从融合第 2 落到第 4。上下文名次随之下降，但两次都能在 `[248,293)` 读到目标 `[249,291)`。`git rev-list` 计数命令一直第 1，MRR 看不出另一条证据的退步。
+- **Kubernetes · `updates-07-zh-CN`** 问上线停滞时会不会自动回滚。对应片段两次均为向量第 5、BM25 第 2、融合第 1，合并后仍排第 1。预算 4096 时，`[28301,28434)` 包含目标 `[28301,28381)` 中的“Deployment 不执行任何操作”。预算 512 时，`max_tokens` 让可见区间止于 28295。五项证据只剩四项，只看排名就会漏掉这次截断。
+
+每种设置离线实测一次。Wheel 0.1.0，WSL2 上的 Ubuntu 22.04，i7-14650HX，工作区位于内存盘，Python 3.13.14，Chroma 1.5.9，Xenova/bge-small-zh-v1.5 修订 `75c43b069aac4d136ba6bc1122f995fedcfd2781`。向量和 BM25 各取前 30，融合取 20，上下文最多 5 组。无查询缓存、无预热、并发 1。20 次请求的 P99 就是最大值。排名和耗时会波动，小样本不足以证明普遍收益。
 
 ## 建立个人库
 

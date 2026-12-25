@@ -129,7 +129,91 @@ Stop with Ctrl+C. For the wheel, restart from the same `workspace` with the inst
 
 If the command is missing, check **Candidate ranking** in that Trace. Did either vector search or BM25 find the page? Did its rank drop after fusion? Did the final context exclude or truncate it? A successful search only confirms that the operation ran. Check the cited text for each required fact.
 
-For a controlled comparison, keep the index and tuning questions fixed. Change one setting, then compare both Traces for each question alongside coverage and latency. Save independent questions for the final check. These walkthrough queries were chosen for reliable hits. They cannot predict overall retrieval quality.
+Quick Start uses reliable hits. How much evidence do we actually get across a set of questions? Try the two comparisons below in the activated CLI. Use only the tuning split. Keep the independent acceptance questions for a final check.
+
+### Run a pair
+
+Run once with `dataset=git`, then again with `dataset=kubernetes`. Save both printed paths. Use `cd` to enter each workspace for the checks below. Each pair reuses one index and the same questions. Check the defaults in `config.yaml`. The environment variable changes one setting for one command. `--variable` declares the change. Nothing updates your saved configuration.
+
+```bash
+dataset=git
+lang=en
+(
+  set -e
+  sample=$(mktemp)
+  knowledge-hub demo --dataset "$dataset" --lang "$lang" > "$sample"
+  workspace=$(python -c 'import json,sys; print(json.load(open(sys.argv[1]))["workspace"])' "$sample")
+  cd "$workspace"
+  pwd
+  knowledge-hub evaluate --showcase tuning --variant-id control > base.json
+  case "$dataset" in
+    git)
+      MKH__RETRIEVAL__FUSION__RANK_CONSTANT=1 knowledge-hub evaluate --showcase tuning \
+        --variant-id rrf1 --baseline base.json --variable retrieval.fusion.rank_constant > trial.json ;;
+    kubernetes)
+      MKH__RETRIEVAL__CONTEXT__MAX_TOKENS=512 knowledge-hub evaluate --showcase tuning \
+        --variant-id short --baseline base.json --variable retrieval.context.max_tokens > trial.json ;;
+  esac
+)
+```
+
+### What changed in English?
+
+| Final context | Git · RRF constant 60 → 1 | Kubernetes · token budget 4096 → 512 |
+| --- | --- | --- |
+| MRR | 0.833 → 0.875 | 0.688 → 0.656 |
+| Hit (questions) | 16 → 16 | 12 → 11 |
+| Full Hit (questions) | 15 → 16 | 11 → 6 |
+| Recall | 96.88% → 100% | 71.88% → 55% |
+| Evidence coverage | 96.88% → 100% | 71.88% → 55% |
+| Total context tokens | 32,119 → 31,119 | 36,434 → 10,240 |
+| Request P99 (ms) | 293 → 298 | 350 → 348 |
+
+All 20 requests per run succeeded. Quality uses the same 16 positives, four each for exact terms, paraphrases, contrasts and multi-evidence questions. A target needs its entire annotated span. Hit requires at least one target. Full Hit requires all of them. MRR averages the reciprocal rank of the first hit (zero for a miss). Recall averages the fraction of targets hit per question. Coverage gives partial credit for visible characters. Four unanswerable questions count toward cost only. Retrieval alone gives no refusal score.
+
+Git's reciprocal rank rose on one exact and one multi-evidence question and fell on another multi-evidence question. Shorter Kubernetes contexts lost five full hits (one exact, one contrast, three multi-evidence) and gained none. Other cases stayed level on those measures.
+
+### Follow both Traces
+
+Check `trial.json` against `base.json`. Expect matching `snapshot_id` and `dataset_hash`, only the declared path in `comparison.changed`, and empty `comparison.incompatible` and `comparison.excluded`. Check `issues`, `quality_exclusions`, case status and `comparison.new_failures` separately. Execution failures and incompatible runs cannot establish a ranking loss.
+
+Skip incompatible metrics and null deltas. Use only each metric's paired `cases` and `common` count under `comparison.metrics`. Look for `custom.context.evidence.*` and `custom.request.latency_p99_ms`. Sum `cases[id].tokens_used` in each report over the paired latency IDs. Group by `showcase.groups[].ids`. This extracts one paired row and finds the BM25 chunk overlapping the target in each run.
+
+```bash
+python - <<'PY'
+import json
+r = json.load(open("trial.json"))
+case, i = ("history-08-en", 0) if r["showcase"]["dataset"] == "git" else ("updates-07-en", -1)
+metric = r["comparison"]["metrics"]["custom.context.evidence.recall"]
+row = next(x for x in metric["cases"] if x["case_id"] == case)
+print(row)
+target = r["showcase"]["targets"][case]["evidence"][i]
+print(target)
+for name in ("base", "trial"):
+    hits = json.load(open(name + ".json"))["cases"][case]["stages"]["bm25"]["hits"]
+    for h in hits:
+        if h["document_version_id"] == target["document_version_id"] and any(
+            s["start"] < target["end_char"] and s["end"] > target["start_char"]
+            for s in h["source_ranges"]
+        ):
+            print(name, h["chunks"][0]["chunk_id"])
+PY
+```
+
+Use `baseline_trace_id` with the base chunk, then `trace_id` with the trial chunk. Substitute your IDs.
+
+```bash
+knowledge-hub trace show TRACE_ID
+knowledge-hub trace show TRACE_ID --chunk-id CHUNK_ID
+knowledge-hub read EVIDENCE_ID
+```
+
+Read `stages.bm25.reference.evidence_id` for the original chunk, then `stages.context.reference.evidence_id` if present. Match the document version and union of visible `source_ranges` against the target's half-open character interval. Inspect `events[].fusion` for route contributions and `events[].context.hits` for truncation. No reranker ran. If neither route returned a matching chunk, the Trace only establishes a miss within the cutoffs.
+
+- **Git · `history-08-en`** asks for merged branches and a commit count. Both runs put `git for-each-ref --merged HEAD refs/heads/` first in BM25 and outside the dense top 30. RRF adds `1/(constant + rank)` per returning route. With 60, this single vote ranked 23rd and missed the fusion cutoff of 20. With 1, it ranked second in fusion and context, exposing `[364,409)` around the target `[365,407)`. The `git rev-list` count moved from first to third. Both facts now appear, but reciprocal rank fell from 1 to ½.
+- **Kubernetes · `updates-07-en`** asks whether a stalled Deployment rolls back automatically. Dense rank 13, BM25 rank 2 and fusion rank 4 stayed fixed. The merged group was first both times. With 4096 tokens, `[39963,40239)` included “Kubernetes takes no action” in the target `[39972,40103)`. With 512, `max_tokens` cut the group at 39961. Four of five facts survived. A rank alone can hide this loss.
+
+One offline run per setting, wheel 0.1.0, Ubuntu 22.04 on WSL2, i7-14650HX, RAM-backed workspace, Python 3.13.14, Chroma 1.5.9, Xenova/bge-small-zh-v1.5 revision `75c43b069aac4d136ba6bc1122f995fedcfd2781`. Dense and BM25 each return up to 30 chunks, fusion 20, context five groups. No query cache or warmup, concurrency one. At 20 requests P99 is the slowest request. Rankings and timing can vary. This small sample cannot establish a general gain.
 
 ## Your own library
 

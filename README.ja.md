@@ -129,7 +129,91 @@ Ctrl+C で停止します。wheel の場合、インストール先の環境を�
 
 コマンドが見つからなければ、そのトレースの **候補の順位** を見ます。ベクトル検索か BM25 で対象ページを取得できたか、統合後に順位が下がったか、コンテキストから外れたり途中で切れたりしたかを順に調べます。検索が正常に完了しても、必要な事実がすべて引用に含まれるかは別途確認します。
 
-比較するときは索引と調整用の質問を固定し、設定を 1 つだけ変更します。質問ごとに 2 回のトレースを見比べ、根拠の網羅率と応答時間を確認します。独立した検証用の質問は候補を決めた後に使います。ここで試した質問は安定してヒットするものを選んでいるため、検索品質全体の評価には使えません。
+クイックスタートでは、安定してヒットする質問を選びました。複数の質問で必要な根拠がどこまでそろうか、CLI の環境を有効にして調整用の質問だけで比べてみましょう。独立した検証用の質問は候補を決めた後に使います。
+
+### 2 つの設定を比べる
+
+まず `dataset=git`、次に `dataset=kubernetes` に替えて実行します。表示される作業ディレクトリをそれぞれ控え、後で `cd` で各ディレクトリに移動して結果を調べます。資料ごとに同じ索引と質問を使います。`config.yaml` で初期値を確認できます。環境変数でそのコマンドの設定を 1 項目だけ変更し、`--variable` で変更項目を指定します。保存済みの設定は変わりません。
+
+```bash
+dataset=git
+lang=ja
+(
+  set -e
+  sample=$(mktemp)
+  knowledge-hub demo --dataset "$dataset" --lang "$lang" > "$sample"
+  workspace=$(python -c 'import json,sys; print(json.load(open(sys.argv[1]))["workspace"])' "$sample")
+  cd "$workspace"
+  pwd
+  knowledge-hub evaluate --showcase tuning --variant-id control > base.json
+  case "$dataset" in
+    git)
+      MKH__RETRIEVAL__FUSION__RANK_CONSTANT=1 knowledge-hub evaluate --showcase tuning \
+        --variant-id rrf1 --baseline base.json --variable retrieval.fusion.rank_constant > trial.json ;;
+    kubernetes)
+      MKH__RETRIEVAL__CONTEXT__MAX_TOKENS=512 knowledge-hub evaluate --showcase tuning \
+        --variant-id short --baseline base.json --variable retrieval.context.max_tokens > trial.json ;;
+  esac
+)
+```
+
+### 日本語での実測結果
+
+| 最終コンテキスト | Git · RRF の定数 60 → 1 | Kubernetes · トークン上限 4096 → 512 |
+| --- | --- | --- |
+| MRR | 0.825 → 0.906 | 0.531 → 0.469 |
+| ヒットした質問数 | 16 → 16 | 10 → 8 |
+| 根拠がすべてそろった質問数 | 13 → 16 | 9 → 4 |
+| 再現率 | 90.63% → 100% | 59.38% → 37.50% |
+| 根拠の網羅率 | 90.63% → 100% | 59.38% → 37.85% |
+| コンテキストの合計トークン数 | 33,023 → 32,141 | 32,494 → 10,240 |
+| リクエストの P99（ミリ秒） | 290 → 331 | 359 → 318 |
+
+各回 20 問すべての検索が正常に完了しました。品質を比べるのは両方で有効な 16 問です。キーワード、言い換え、類似概念の区別、複数の根拠が必要な質問が 4 問ずつあります。指定範囲がすべて見えている根拠が 1 つでもあれば Hit、全部そろえば Full Hit です。MRR は最初にヒットした順位の逆数の平均で、ヒットなしは 0 です。再現率は必要な根拠のうちヒットした割合を質問ごとに求めて平均します。網羅率は部分的に見えた文字も数えます。答えのない 4 問はコストのみに含めました。検索だけでは回答を控えたかどうかは判定できません。
+
+Git では類似概念の区別 2 問と複数の根拠を要する 1 問で最初のヒットの順位が上がり、残りは横ばいでした。Kubernetes では上限を下げるとキーワード 1 問、類似概念の区別 2 問、複数の根拠を要する 2 問で Full Hit を失い、新たな Full Hit はありませんでした。`jobs-01-ja` ではベクトル検索と統合の結果も異なり、すべての差を上限だけで説明することはできません。
+
+### 両方のトレースをたどる
+
+`base.json` と `trial.json` の `snapshot_id` と `dataset_hash` が一致し、`comparison.changed` が指定した 1 項目のみで、`comparison.incompatible` と `comparison.excluded` が空か確認します。`issues`、`quality_exclusions`、質問ごとの状態、`comparison.new_failures` も点検します。実行に失敗した場合や比較条件が合わない場合は、順位の悪化とは判定できません。
+
+`comparison.metrics` の `custom.context.evidence.*` と `custom.request.latency_p99_ms` を開き、比較できない指標や差分が `null` の項目を除きます。各指標で対になった `cases` だけを比べます。分母は `common` です。応答時間の比較に使った質問 ID について両レポートの `cases[id].tokens_used` をそれぞれ合計します。分類は `showcase.groups[].ids` で確認できます。次のコマンドは 1 問の比較結果と対象範囲、範囲に重なる両方の BM25 のチャンク ID を表示します。
+
+```bash
+python - <<'PY'
+import json
+r = json.load(open("trial.json"))
+case, i = ("history-08-ja", 0) if r["showcase"]["dataset"] == "git" else ("selection-05-ja", -1)
+metric = r["comparison"]["metrics"]["custom.context.evidence.recall"]
+row = next(x for x in metric["cases"] if x["case_id"] == case)
+print(row)
+target = r["showcase"]["targets"][case]["evidence"][i]
+print(target)
+for name in ("base", "trial"):
+    hits = json.load(open(name + ".json"))["cases"][case]["stages"]["bm25"]["hits"]
+    for h in hits:
+        if h["document_version_id"] == target["document_version_id"] and any(
+            s["start"] < target["end_char"] and s["end"] > target["start_char"]
+            for s in h["source_ranges"]
+        ):
+            print(name, h["chunks"][0]["chunk_id"])
+PY
+```
+
+まず `baseline_trace_id` と base のチャンク、次に `trace_id` と trial のチャンクを使い、実際の ID に置き換えて実行します。
+
+```bash
+knowledge-hub trace show TRACE_ID
+knowledge-hub trace show TRACE_ID --chunk-id CHUNK_ID
+knowledge-hub read EVIDENCE_ID
+```
+
+`stages.bm25.reference.evidence_id` で元のチャンクを、存在すれば `stages.context.reference.evidence_id` で返された部分を読み直します。文書のバージョンを照合し、見えている `source_ranges` を合わせて対象の文字範囲（終端を除く）を覆うか確認します。`events[].fusion` で各経路の寄与を、`events[].context.hits` で切り詰めの有無を確認します。再ランキングはどちらの実験でも無効です。両経路に該当箇所がなければ、取得上限内で見つからなかったことまでしか分かりません。
+
+- **Git · `history-08-ja`** はマージ済みブランチの一覧とコミット数を求めます。`git for-each-ref --merged HEAD refs/heads/` は両方でベクトル検索 28 位、BM25 で 1 位。RRF は経路ごとに `1/(定数 + 順位)` を加算します。定数 60 では統合後 6 位でコンテキストの上限 5 件から外れました。1 にすると BM25 の首位がより強く効き、統合後もコンテキストでも 3 位になりました。`[292,337)` に必要な `[293,335)` が含まれます。`git rev-list` はどちらも首位なので、この質問の順位の逆数は変わらず、根拠が 2 つそろったことは Full Hit に表れます。
+- **Kubernetes · `selection-05-ja`** は DaemonSet の Pod と Node の選択条件を区別する質問です。Node 側の根拠は両方でベクトル検索 11 位、BM25 で 1 位、統合後もコンテキストでも 3 位です。上限 4096 では `[2601,2974)` に必要な `[2601,2763)` が収まりました。512 では `max_tokens` により `[2601,2619)` で切れ、`.spec.temp` までしか読めません。Pod 側は残り、再現率は ½、網羅率は (1 + 18/162) ÷ 2 ≈ 55.56% です。
+
+各設定でオフライン実行は 1 回です。Wheel 0.1.0、WSL2 上の Ubuntu 22.04、i7-14650HX、RAM ディスク上の作業領域、Python 3.13.14、Chroma 1.5.9、Xenova/bge-small-zh-v1.5 リビジョン `75c43b069aac4d136ba6bc1122f995fedcfd2781` を使用しました。ベクトル検索と BM25 は各 30 件、統合後は 20 件、コンテキストは 5 グループまでです。クエリキャッシュとウォームアップなし、同時実行数 1。20 件の P99 は最大値です。順位や時間は変動するため、少数の質問から普遍的な効果は判断できません。
 
 ## 自分の文書を検索する
 
