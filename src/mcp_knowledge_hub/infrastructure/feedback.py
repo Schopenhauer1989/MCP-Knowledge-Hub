@@ -1,5 +1,6 @@
 import sqlite3
 
+from ..contracts.candidates import ReviewCandidate
 from ..contracts.feedback import Feedback
 
 
@@ -9,6 +10,12 @@ class FeedbackStore:
         db.execute("""
             CREATE TABLE IF NOT EXISTS feedback (
                 feedback_id TEXT PRIMARY KEY, trace_id TEXT NOT NULL, data TEXT NOT NULL
+            )
+        """)
+
+        db.execute("""
+            CREATE TABLE IF NOT EXISTS candidates (
+                candidate_id TEXT PRIMARY KEY, data TEXT NOT NULL
             )
         """)
 
@@ -33,3 +40,23 @@ class FeedbackStore:
 
     def delete(self, feedback_id: str):
         self.db.execute("DELETE FROM feedback WHERE feedback_id = ?", (feedback_id,))
+
+    def candidates(self):
+        rows = self.db.execute("SELECT data FROM candidates ORDER BY rowid")
+        return [ReviewCandidate.model_validate_json(data) for (data,) in rows]
+
+    def linked_candidate(self, feedback_id: str):
+        row = self.db.execute(
+            """
+            SELECT data FROM candidates, json_each(data, '$.sources') AS source
+            WHERE json_extract(source.value, '$.feedback_id') = ?
+            """,
+            (feedback_id,),
+        ).fetchone()
+        return ReviewCandidate.model_validate_json(row[0]) if row else None
+
+    def add_candidate(self, candidate: ReviewCandidate):
+        self.db.execute(
+            "INSERT INTO candidates VALUES (?, ?)",
+            (candidate.candidate_id, candidate.model_dump_json(exclude_none=True)),
+        )
