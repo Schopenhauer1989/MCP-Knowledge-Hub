@@ -213,7 +213,9 @@ Read `stages.bm25.reference.evidence_id` for the original chunk, then `stages.co
 - **Git · `history-08-en`** asks for merged branches and a commit count. Both runs put `git for-each-ref --merged HEAD refs/heads/` first in BM25 and outside the dense top 30. RRF adds `1/(constant + rank)` per returning route. With 60, this single vote ranked 23rd and missed the fusion cutoff of 20. With 1, it ranked second in fusion and context, exposing `[364,409)` around the target `[365,407)`. The `git rev-list` count moved from first to third. Both facts now appear, but reciprocal rank fell from 1 to ½.
 - **Kubernetes · `updates-07-en`** asks whether a stalled Deployment rolls back automatically. Dense rank 13, BM25 rank 2 and fusion rank 4 stayed fixed. The merged group was first both times. With 4096 tokens, `[39963,40239)` included “Kubernetes takes no action” in the target `[39972,40103)`. With 512, `max_tokens` cut the group at 39961. Four of five facts survived. A rank alone can hide this loss.
 
-One offline run per setting, wheel 0.1.0, Ubuntu 22.04 on WSL2, i7-14650HX, RAM-backed workspace, Python 3.13.14, Chroma 1.5.9, Xenova/bge-small-zh-v1.5 revision `75c43b069aac4d136ba6bc1122f995fedcfd2781`. Dense and BM25 each return up to 30 chunks, fusion 20, context five groups. No query cache or warmup, concurrency one. At 20 requests P99 is the slowest request. Rankings and timing can vary. This small sample cannot establish a general gain.
+The table shows one offline run per setting. A repeat in fresh workspaces reproduced both examples, but Git MRR was 0.865 → 0.906.
+
+We used wheel 0.1.0, Ubuntu 22.04 on WSL2, i7-14650HX, RAM-backed workspace, Python 3.13.14, Chroma 1.5.9, Xenova/bge-small-zh-v1.5 revision `75c43b069aac4d136ba6bc1122f995fedcfd2781`. Dense and BM25 each return up to 30 chunks, fusion 20, context five groups. No query cache or warmup, concurrency one. At 20 requests P99 is the slowest request. Rankings and timing can vary. This small sample cannot establish a general gain.
 
 ## Your own library
 
