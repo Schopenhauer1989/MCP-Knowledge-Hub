@@ -18,6 +18,8 @@ knowledge-hub evaluate --showcase tuning > baseline.json
 
 每语 20 道调优题。选定方案后用 `--showcase acceptance` 单独核验每语 10 道验收题。不同方向复用题目，分开看报告。`showcase.groups` 列出问句语言、目标语言、题型及各指标有效题数 `n_valid`。`showcase.targets` 给出配对题号、实际文档版本和左闭右开的字符区间，混合库还列出各阶段异语命中的排名（从 1 开始）。按题号查 `cases` 和 `metrics` 中的 `case_values`，用 `issues` 与 `quality_exclusions` 核对排除项。无答案题不进正例分母，纯检索未判定拒答时该项得分为 `null`。
 
+无答案题的审核范围是目标语言的整套语料。缺页或重新导入后任一页的规范化文本有变，该语言的无答案题会标为 `stale`。工作区中缺少所选题号时，`issues` 以 `missing_case` 标出，行号为 `null`。按 `showcase.input_issues` 的行号检查无法解析或无法匹配已审核题号的记录。这些记录不另计题数。
+
 ## 可复算的微型评估样例
 
 两份简短虚构手册，三个有答案的问题和一个无答案问题。用于验证评估器的区间数学和输入隔离，不能用来判断真实模型优劣。所有区间按 NFC、LF、保留文件末尾换行的 Unicode 码点计算。

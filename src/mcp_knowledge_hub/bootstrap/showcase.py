@@ -1,16 +1,23 @@
 import json
 from collections import defaultdict
+from collections.abc import Collection, Mapping
 from dataclasses import dataclass, replace
 from hashlib import sha256
+from itertools import product
 from pathlib import Path
 
 from ..application.comparison import Report, fingerprint
-from ..application.dataset import Manifest, Versions, parse_manifest, resolve_rows
-from ..contracts.base import decode_json
+from ..application.dataset import (
+    Manifest,
+    Versions,
+    parse_manifest,
+    read_row,
+    resolve_rows,
+)
 from ..contracts.dataset import DatasetIssue
 from ..contracts.evaluation import EvaluationBatch
 from ..contracts.storage import Snapshot
-from ..observability.redaction import identifier
+from ..plugins.loaders import Loader
 from ..showcase import DATASETS, LANGUAGES
 from .evaluation import evaluate
 from .schema import Evaluation
@@ -31,9 +38,13 @@ def _bundle(dataset: str):
     return b"".join(lines), aliases
 
 
-def stage_evaluation(workspace: Path, dataset: str, lang: str):
+def _paths(workspace: Path, dataset: str, lang: str):
     questions = workspace / f"{dataset}.{lang}.jsonl"
-    manifest = questions.with_suffix(".manifest.json")
+    return questions, questions.with_suffix(".manifest.json")
+
+
+def stage_evaluation(workspace: Path, dataset: str, lang: str):
+    questions, manifest = _paths(workspace, dataset, lang)
     raw, aliases = _bundle(dataset)
     questions.write_bytes(raw)
     entries = {key: entry.model_dump() for key, entry in aliases.items()}
@@ -87,33 +98,44 @@ def _index_questions(bundle: bytes, raw: bytes):
         if question["id"] in reviewed:
             raise ValueError("duplicate showcase id")
         reviewed[question["id"]] = question
-    rows = {}
+    input_issues = []
     topics = defaultdict(set)
     by_id = defaultdict(list)
     for line, value in enumerate(raw.splitlines(), 1):
-        row = decode_json(value)
-        if not isinstance(row, dict) or not isinstance(row.get("id"), str):
-            raise ValueError("invalid showcase question")
-        rows[line] = row
+        row = read_row(value)
+        if row is None:
+            input_issues.append({"line": line, "reason": "invalid_json"})
+            continue
         tags = _tags(row)
-        by_id[row["id"]].append(row)
         if "topic" in tags and "split" in tags:
             topics[tags["topic"]].add(tags["split"])
+        key = row.get("id")
+        if not isinstance(key, str) or key not in reviewed:
+            reason = "id: missing" if "id" not in row else "unreviewed_case"
+            input_issues.append({"line": line, "reason": reason})
+            continue
+        by_id[key].append((line, row))
 
     leaked = {
-        item["id"]
-        for item in rows.values()
+        key
+        for key, matches in by_id.items()
+        for _, item in matches
         if len(topics[_tags(item).get("topic", "")]) > 1
     }
-    return reviewed, rows, leaked, by_id
+    return reviewed, by_id, leaked, input_issues
 
 
-def _pair(source: dict, matches: list[dict], original: dict | None, aliases: Manifest):
+def _pair(
+    source: dict,
+    matches: list[tuple[int, dict]],
+    original: dict | None,
+    aliases: Manifest,
+):
     if not matches or original is None:
         return source, "missing_equivalent"
     if len(matches) > 1:
         return source, "ambiguous_equivalent"
-    target = matches[0]
+    _, target = matches[0]
     if reason := _invalid(target, original, aliases):
         return (
             source,
@@ -127,7 +149,10 @@ def _pair(source: dict, matches: list[dict], original: dict | None, aliases: Man
     }, None
 
 
-type Groups = dict[tuple[str, str], dict[int, str]]
+@dataclass(frozen=True)
+class Groups:
+    members: dict[tuple[str, str], list[str]]
+    input_issues: list[dict]
 
 
 @dataclass(frozen=True)
@@ -148,20 +173,17 @@ class Selection:
 
     @classmethod
     def open(cls, workspace: str, split: str, source: str | None):
-        (path,) = (
-            path
-            for dataset in DATASETS
-            for lang in (*LANGUAGES, "all")
-            if (path := Path(workspace) / f"{dataset}.{lang}.jsonl").is_file()
-        )
-        dataset, lang = path.stem.split(".")
-        return (
-            path,
-            path.with_suffix(".manifest.json"),
-            cls(dataset, lang, split, source or lang),
-        )
+        matches = []
+        for dataset, lang in product(DATASETS, (*LANGUAGES, "all")):
+            questions, manifest = _paths(Path(workspace), dataset, lang)
+            if questions.is_file():
+                selection = cls(dataset, lang, split, source or lang)
+                matches.append((questions, manifest, selection))
+        (match,) = matches
+        return match
 
     def load(self, path: Path, manifest: Path, versions: Versions, snapshot: Snapshot):
+        indexed = tuple(versions.items() if isinstance(versions, Mapping) else versions)
         paths = {m.document.source_key for m in snapshot.members}
         actual = {key.partition("/")[0] for key in paths}
         expected = set(LANGUAGES) if self.lang == "all" else {self.lang}
@@ -173,36 +195,42 @@ class Selection:
         }
         if actual != expected or not paths <= allowed:
             raise ValueError("showcase collection mismatch")
+        loader = Loader(collection_id="demo", source_root=corpus)
+        changed = {path.partition("/")[0] for path in allowed - paths}
+        for key, version in indexed:
+            _, reviewed_page = loader.load(key)
+            if version.normalized_text_hash != reviewed_page.normalized_text_hash:
+                changed.add(key.partition("/")[0])
         raw, fingerprints = path.read_bytes(), manifest.read_bytes()
         aliases = parse_manifest(fingerprints)
         bundle, published = _bundle(self.dataset)
-        reviewed, rows, leaked, by_id = _index_questions(bundle, raw)
+        reviewed, by_id, leaked, input_issues = _index_questions(bundle, raw)
         selected = {}
-        groups: Groups = defaultdict(dict)
+        groups = Groups(defaultdict(list), input_issues)
         issues = []
-        for line, row in rows.items():
-            key = row["id"]
-            original = reviewed.get(key)
-            tags = _tags(original or row)
-            source = tags.get("lang", "")
-            if source not in LANGUAGES or tags.get("split") != self.split:
+        for key, original in reviewed.items():
+            tags = _tags(original)
+            source = tags["lang"]
+            if tags["split"] != self.split or self.source not in ("all", source):
                 continue
-            if self.source != "all" and source != self.source:
+            matches = by_id[key]
+            groups.members[source, tags["type"]].extend([key] * max(1, len(matches)))
+            if not matches:
+                issues.append(DatasetIssue(None, key, "missing_case"))
                 continue
-            groups[source, tags["type"] if original else "unknown"][line] = identifier(
-                key
-            )
-            if len(by_id[key]) > 1:
-                reason = "duplicate_id"
-            elif key in leaked:
+            if len(matches) > 1:
+                issues.extend(
+                    DatasetIssue(line, key, "duplicate_id") for line, _ in matches
+                )
+                continue
+            line, row = matches[0]
+            if key in leaked:
                 reason = "topic_leakage"
             elif row.get("reviewed") is False:
                 issues.append(DatasetIssue(line, key, "needs_review", "pending"))
                 continue
             else:
-                reason = (
-                    _invalid(row, original, aliases) if original else "unreviewed_case"
-                )
+                reason = _invalid(row, original, aliases)
             if not reason and self.mode == "cross":
                 target_id = f"{tags['parallel']}-{self.lang}"
                 if target_id in leaked:
@@ -213,7 +241,7 @@ class Selection:
                     )
             if reason:
                 issues.append(DatasetIssue(line, key, reason))
-            elif any(
+            elif (not row["answerable"] and self.target(source) in changed) or any(
                 aliases[span["document_version_id"]]
                 != published.get(span["document_version_id"])
                 for span in row["evidence"]
@@ -234,7 +262,7 @@ class Selection:
                 self.source,
             ]
         )
-        data = resolve_rows(version, selected, versions, aliases)
+        data = resolve_rows(version, selected, iter(indexed), aliases)
         return replace(data, issues=tuple(issues) + data.issues), groups
 
     async def summary(
@@ -242,12 +270,13 @@ class Selection:
         batch: EvaluationBatch,
         config: Evaluation,
         groups: Groups,
+        metric_names: Collection[str],
         snapshot: Snapshot,
     ):
         details = []
-        for (source, kind), members in groups.items():
-            samples = tuple(s for s in batch.samples if s.case_id in members.values())
-            issues = tuple(i for i in batch.issues if i.line in members)
+        for (source, kind), members in groups.members.items():
+            samples = tuple(s for s in batch.samples if s.case_id in members)
+            issues = tuple(i for i in batch.issues if i.case_id in members)
             subset = batch.model_copy(update={"samples": samples, "issues": issues})
             metrics = await evaluate(subset, config)
             details.append(
@@ -255,13 +284,20 @@ class Selection:
                     "source": source,
                     "target": self.target(source),
                     "type": kind,
-                    "ids": list(members.values()),
+                    "ids": list(members),
                     "total": len(members),
                     "metrics": {
-                        name: metric.model_dump(
+                        name: metrics[name].model_dump(
                             include={"value", "status", "reason", "n_valid"}
                         )
-                        for name, metric in metrics.items()
+                        if name in metrics
+                        else {
+                            "value": None,
+                            "status": "skipped",
+                            "reason": "no_valid_samples",
+                            "n_valid": 0,
+                        }
+                        for name in metric_names
                     },
                 }
             )
@@ -293,6 +329,7 @@ class Selection:
             "mode": self.mode,
             "split": self.split,
             "groups": details,
+            "input_issues": groups.input_issues,
             "targets": targets,
         }
 

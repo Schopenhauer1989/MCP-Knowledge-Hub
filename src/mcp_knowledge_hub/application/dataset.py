@@ -122,6 +122,7 @@ def safe_issue_reason(reason: str) -> str:
         "topic_leakage",
         "missing_audit",
         "unreviewed_case",
+        "missing_case",
         "missing_equivalent",
         "unreviewed_equivalent",
         "ambiguous_equivalent",
@@ -163,7 +164,7 @@ def export_pending(
             print(line, file=output)
 
 
-def _read_row(line: bytes) -> dict[str, object] | None:
+def read_row(line: bytes) -> dict[str, object] | None:
     try:
         value = decode_json(line.decode("utf-8"))
     except (ValueError, RecursionError):
@@ -273,7 +274,7 @@ def load_dataset(
     raw = path.read_bytes()
     fingerprints = manifest.read_bytes() if manifest else b"{}"
     dataset_hash = sha256(sha256(raw).digest() + fingerprints).hexdigest()
-    rows = dict(enumerate((_read_row(line) for line in raw.splitlines()), 1))
+    rows = dict(enumerate((read_row(line) for line in raw.splitlines()), 1))
     return resolve_rows(
         dataset_hash, rows, versions, parse_manifest(fingerprints), chunk_sets
     )

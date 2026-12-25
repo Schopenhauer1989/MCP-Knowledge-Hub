@@ -194,7 +194,7 @@ The Hub's MCP tools are read-only. Review edits and publish through your Wiki's 
 ## Optional features
 
 - Change models or combine vector search with keyword search. Optional `zh` and `ja` dependencies provide additional tokenizers. The walkthrough needs neither.
-- For generated answers, configure a model provider. The optional `agent` package adds follow-up retrieval. Review what the provider will receive before enabling it.
+- For generated answers, configure a model provider. For follow-up retrieval, the `agent` extra installs `mcp-knowledge-hub-agent`. Review what the provider will receive before enabling it.
 - Evaluate your own labeled JSONL with `knowledge-hub evaluate --dataset PATH`. Automatic recommendations, configuration changes and rollback are future work.
 
 ## Troubleshooting

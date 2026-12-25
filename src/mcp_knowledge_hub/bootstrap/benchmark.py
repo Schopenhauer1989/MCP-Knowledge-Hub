@@ -85,7 +85,7 @@ def benchmark(
         versions = (
             (m.document.source_key, catalog.version(m)) for m in snapshot.members
         )
-        groups = {}
+        groups = None
         if selection:
             if manifest is None:
                 raise ValueError("missing showcase manifest")
@@ -128,9 +128,11 @@ def benchmark(
         )
     metrics = asyncio.run(evaluate(result.batch, config.evaluation))
     report = result.report(experiment, metrics, _revision())
-    if selection:
+    if selection and groups is not None:
         details = asyncio.run(
-            selection.summary(result.batch, config.evaluation, groups, snapshot)
+            selection.summary(
+                result.batch, config.evaluation, groups, metrics.keys(), snapshot
+            )
         )
         return ShowcaseReport(**report.model_dump(), showcase=details)
     return report

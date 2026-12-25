@@ -194,7 +194,7 @@ cwd = "/absolute/path/to/demo-workspace"
 ## 可选功能
 
 - 可更换模型，组合向量与关键词检索。可选依赖 `zh`、`ja` 提供额外分词器，上述步骤无需安装。
-- 生成回答需要配置模型服务，另装可选的 `agent` 包可进行补检。启用前请确认服务商会收到哪些内容。
+- 生成回答需要配置模型服务。选择 `agent` 可选依赖组会安装 `mcp-knowledge-hub-agent`，用于补检。启用前请确认服务商会收到哪些内容。
 - 用 `knowledge-hub evaluate --dataset PATH` 评估自己的已标注 JSONL 题集。自动推荐、应用配置与回滚属于后续规划。
 
 ## 常见问题

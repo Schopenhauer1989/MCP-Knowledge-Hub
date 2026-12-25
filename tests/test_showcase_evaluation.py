@@ -64,8 +64,13 @@ def test_showcase_excludes_only_affected_questions_on_damaged_copies(
     ).hexdigest()
     aliases["en/git-diff.md"] = aliases["ja/git-diff.md"]
     manifest.write_text(json.dumps(aliases))
-    rows["history-02-ja"]["tags"][4] = "topic:log-all-refs-graph"
-    rows["history-09-en"]["tags"][4] = "topic:bisect-replay"
+    for key, topic in (
+        ("history-02-ja", "topic:log-all-refs-graph"),
+        ("history-09-en", "topic:bisect-replay"),
+    ):
+        rows[key]["tags"] = [
+            topic if tag.startswith("topic:") else tag for tag in rows[key]["tags"]
+        ]
     rows["history-06-en"]["evidence"] = rows["history-06-ja"]["evidence"]
     rows["working-tree-09-en"]["reference_answer"] = ""
     rows["remotes-09-en"]["reviewed"] = False
@@ -189,3 +194,80 @@ def test_mixed_showcase_tracks_other_languages_without_filtering_them(
             (workspace / (old + suffix)).rename(workspace / (new + suffix))
         error = invoke(workspace, *args, status=2)
         assert "error" in error
+
+
+def test_negative_cases_require_the_entire_reviewed_target_corpus(
+    tmp_path, local_model
+):
+    workspace, rows = open_demo(tmp_path, "en")
+    page = workspace / "corpus/en/git-am.md"
+    page.write_bytes(page.read_bytes() + b"\ngit diff --color-words\n")
+    assert (
+        invoke(workspace, "ingest", str(workspace / "corpus"), "--collection", "demo")[
+            "status"
+        ]
+        == "published"
+    )
+    for source in ("en", "ja"):
+        report = invoke(
+            workspace, "evaluate", "--showcase", "tuning", "--source-lang", source
+        )
+        negatives = {
+            key
+            for key, row in rows.items()
+            if f"lang:{source}" in row["tags"]
+            and "split:tuning" in row["tags"]
+            and not row["answerable"]
+        }
+        assert {i["case_id"] for i in report["issues"]} == negatives
+        assert {i["status"] for i in report["issues"]} == {"stale"}
+        assert len(report["cases"]) == report["metrics"][FULL_HIT]["n_valid"] == 16
+
+
+def test_showcase_reconciles_missing_questions_and_reports_bad_lines(
+    tmp_path, local_model
+):
+    workspace, rows = open_demo(tmp_path, "en")
+    del rows["history-01-en"]
+    del rows["history-03-en"]["id"]
+    lines = [
+        "{" if key == "history-05-en" else json.dumps(row) for key, row in rows.items()
+    ]
+    lines.append("not JSON")
+    (workspace / "git.en.jsonl").write_text("\n".join(lines))
+    report = invoke(workspace, "evaluate", "--showcase", "tuning")
+    assert report["total"] == 20
+    assert len(report["cases"]) == 17
+    assert report["metrics"][FULL_HIT]["n_valid"] == 13
+    assert {i["case_id"]: i["reason"] for i in report["issues"]} == {
+        "history-01-en": "missing_case",
+        "history-03-en": "missing_case",
+        "history-05-en": "missing_case",
+    }
+    view = report["showcase"]
+    assert {i["line"]: i["reason"] for i in view["input_issues"]} == {
+        list(rows).index("history-03-en") + 1: "id: missing",
+        list(rows).index("history-05-en") + 1: "invalid_json",
+        len(lines): "invalid_json",
+    }
+    assert all(group["total"] == 4 for group in view["groups"])
+
+
+def test_pending_group_keeps_metrics_observed_in_other_groups(tmp_path, local_model):
+    workspace, rows = open_demo(tmp_path, "en")
+    for row in rows.values():
+        if {"lang:en", "type:exact", "split:tuning"}.issubset(row["tags"]):
+            row["reviewed"] = False
+    (workspace / "git.en.jsonl").write_text(
+        "".join(json.dumps(row) + "\n" for row in rows.values())
+    )
+    report = invoke(workspace, "evaluate", "--showcase", "tuning")
+    exact = next(g for g in report["showcase"]["groups"] if g["type"] == "exact")
+    assert exact["metrics"]["custom.request.pending"]["value"] == 4
+    assert report["metrics"][FULL_HIT]["n_valid"] == 12
+    assert exact["metrics"][FULL_HIT] == {
+        "value": None,
+        "status": "skipped",
+        "reason": "no_valid_samples",
+        "n_valid": 0,
+    }
