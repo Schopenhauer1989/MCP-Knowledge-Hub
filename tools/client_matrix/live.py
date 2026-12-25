@@ -235,7 +235,14 @@ def capture(root: Path, hub: Path, wheels: Path):
                 prompt = fault_workspace(directory, hub)
             else:
                 (directory / "demo").write_text(
-                    run(hub, "demo", cwd=directory, XDG_DATA_HOME=str(directory))
+                    run(
+                        hub,
+                        "demo",
+                        "--fixture",
+                        "micro",
+                        cwd=directory,
+                        XDG_DATA_HOME=str(directory),
+                    )
                 )
                 prompt = QUESTION
             invoke(directory, hub, profile, transport, guided, prompt, client)
