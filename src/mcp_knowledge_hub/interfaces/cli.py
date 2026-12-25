@@ -102,7 +102,7 @@ def selected_ranges(args: argparse.Namespace):
     )
 
 
-def inspect_snapshot(args: argparse.Namespace, config: Config) -> int:
+def run_workspace_command(args: argparse.Namespace, config: Config) -> int:
     from ..application.catalog import Catalog, SearchUnavailable, Unavailable
     from ..application.feedback import LocalFeedback
     from . import documents, feedback
@@ -366,7 +366,7 @@ def main(*, subscribers: tuple[Subscriber, ...] = ()) -> int:
                     "document",
                     "select",
                 ):
-                    return inspect_snapshot(args, config)
+                    return run_workspace_command(args, config)
                 record = read_trace(config.workspace, args.trace_id)
                 if args.chunk_id is not None:
                     print(replay(record, args.chunk_id).model_dump_json())

@@ -65,6 +65,8 @@ def test_only_the_visible_prefix_of_this_result_can_be_marked_correct(tmp_path):
             == 404
         )
         assert api.get("feedback").json() == []
+        submitted = api.post(path, json=dict(mark, span={"start": 0, "end": 1}))
+        assert submitted.is_success
     partial = cli(
         tmp_path,
         "feedback",
@@ -75,6 +77,7 @@ def test_only_the_visible_prefix_of_this_result_can_be_marked_correct(tmp_path):
         "0",
         "1",
     )
+    assert partial == submitted.json()
     [selected] = partial["ranges"]
     assert (selected["start"], selected["end"]) == (0, 1)
 
@@ -175,6 +178,31 @@ def test_missing_ranges_use_versions_in_the_original_snapshot(tmp_path):
             api.post(path, json={"kind": "missing", "ranges": [new]}).status_code == 404
         )
         assert len(api.get("feedback").json()) == 3
+
+
+def test_historical_marks_stay_with_the_original_results_after_republication(tmp_path):
+    configure(tmp_path)
+    generation = publish(tmp_path, guide="hello world", other="welcome")
+    with listening(tmp_path) as api:
+        query = {"collection": "demo", "query": "hello"}
+        result = api.post("search", json=query).json()
+        empty = api.post(
+            "search", json=dict(query, filters={"source_key": "absent"})
+        ).json()
+    publish(tmp_path, guide="new", other="changed")
+    with listening(tmp_path) as api:
+        first, second = result["context"]
+        path = f"traces/{result['trace_id']}/feedback"
+        whole = {"kind": "correct", "evidence_id": first["evidence_id"]}
+        partial = dict(whole, span={"start": 1, "end": 4})
+        unrelated = {"kind": "irrelevant", "evidence_id": second["evidence_id"]}
+        for mark in [whole, partial, unrelated]:
+            saved = api.post(path, json=mark).json()
+            assert saved["snapshot_id"] == generation
+            assert saved["evidence_id"] == mark["evidence_id"]
+        assert len(api.get("feedback").json()) == 3
+    negative = cli(tmp_path, "feedback", "no-answer", empty["trace_id"])
+    assert negative["kind"] == "no_answer" and negative["snapshot_id"] == generation
 
 
 def test_no_answer_is_explicit_and_excludes_positive_or_missing_evidence(tmp_path):
